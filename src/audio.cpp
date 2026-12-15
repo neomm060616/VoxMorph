@@ -1,0 +1,199 @@
+#define NOMINMAX
+#include "../vendor/miniaudio.h"
+#include <windows.h>
+#include <atomic>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <thread>
+#include <chrono>
+using namespace std;
+#define API extern "C" __declspec(dllexport)
+using i64=long long;
+struct Block { i64 pts; int n; const float* in; float* out; };
+struct Processor { virtual bool process(Block)=0; virtual ~Processor()=default; };
+struct Params { float pitch,formant,wet,hp,gate,gain,limit; };
+template<class T,int N> struct Queue {
+ T data[N]; atomic<unsigned> w{0},r{0};
+ unsigned size(){unsigned a=r;return w-a;}
+ bool put(T x){unsigned a=w;if(a-r>=N)return false;data[a%N]=x;w.store(a+1,memory_order_release);return true;}
+ bool get(T& x){unsigned a=r;if(w==a)return false;x=data[a%N];r.store(a+1,memory_order_release);return true;}
+ void clear(){r=w.load();}
+};
+struct DSP:Processor {
+ Params target{},v{}; Queue<Params,128> commands;
+ float ring[4096]{},phase=0,low=0,env=0,gate=0,fade=0;
+ int pos=0;
+ // Three parallel moving resonances shape the vocal envelope.
+ struct Band {float a=0,b=0;
+ float run(float x,float f){float high=x-a-.26f*b;b+=f*high;a+=f*b;return .26f*b;}
+ } band[3],base[3];
+ float tap(float t){float k=t*1152+4;int n=int(k);float u=k-n;return ring[(pos-n)&4095]*(1-u)+ring[(pos-n-1)&4095]*u;}
+ bool process(Block b) override {
+  Params next;for(int j=0;j<128&&commands.get(next);j++)target=next;
+  for(int i=0;i<b.n;i++){
+   #define S(x) v.x+=(target.x-v.x)*.002f
+   S(pitch);S(formant);S(wet);S(hp);S(gate);S(gain);S(limit);
+   float x=b.in[i];low+=.0117f*(x-low);x-=low*v.hp;
+   env=max(fabs(x),env*.9994f);gate+=.004f*(min(1.f,env*145)-gate);
+   x*=1-v.gate*(1-gate);
+   ring[pos]=x;
+   phase+=(1-exp2f(v.pitch/12))/1152;phase-=floorf(phase);
+   float q=phase+.5f;q-=floorf(q);
+   float w=.5f-.5f*cosf(6.2831853f*phase);
+   float y=tap(phase)*w+tap(q)*(1-w);
+   pos=(pos+1)&4095;
+   float f=exp2f(v.formant/12),delta=0;
+   for(int j=0;j<3;j++){
+    float center=.0785f+.137f*j;
+    delta+=band[j].run(y,center*f)-base[j].run(y,center);
+   }
+   y+=.85f*delta;
+   y=(x+(y-x)*v.wet)*exp2f(v.gain/6.0206f);
+   if(!isfinite(y))return false;
+   if(fabs(y)>.7f)y+=v.limit*(copysignf(.7f+.28f*tanhf((fabs(y)-.7f)/.28f),y)-y);
+   fade=min(1.f,fade+.002f);b.out[i]=clamp(y,-1.f,1.f)*fade;
+  }return true;
+ }
+};
+struct Packet {i64 pts;int n;float data[480];};
+atomic<int> fault{0},mute{0},monitor{0},compareRaw{0},recording{0},diskError{0},busy{0};
+atomic<i64> pts{0},gap{-1},lastTick{0},recFrames{0};
+atomic<unsigned> histogram[201]{};
+atomic<int> drops{0},overloads{0};
+atomic<float> peakIn{0},peakOut{0},cost{0};
+Queue<Packet,256> files;
+struct Output {
+ Queue<Packet,16> fifo;Packet item{};int index=0;float phase=0,x=0,y=0;bool ready=false;
+ atomic<int> under{0},high{0},ppm{0},minimum{16};atomic<i64> cursor{0};
+ bool take(float &v){
+  if(index>=item.n){if(!fifo.get(item))return false;index=0;cursor=item.pts;}
+  v=item.data[index++];return true;
+ }
+ void render(float* out,int n){
+  int level=fifo.size();high=max(level,high.load());minimum=min(level,minimum.load());
+  if(!ready){if(level<2)return;ready=take(x)&&take(y);phase=0;}
+  int adjust=clamp((level-3)*160,-800,800);ppm=adjust;
+  for(int i=0;i<n;i++){
+   while(phase>=1){x=y;if(!take(y)){ready=false;under++;return;}phase-=1;}
+   out[i]=x+(y-x)*phase;phase+=1+adjust*.000001f;
+  }
+ }
+};
+Output *phones=nullptr,*cable=nullptr;
+DSP *dsp=nullptr;
+ma_context ctx;ma_device mic,devP,devC;bool init=false,m=false,p=false,c=false;
+ma_device_info *ins,*outs;ma_uint32 ni,no;
+atomic<bool> active{false};
+void notifyDevice(const ma_device_notification* e){
+ if(active&&(e->type==ma_device_notification_type_stopped||e->type==ma_device_notification_type_rerouted||e->type==ma_device_notification_type_interruption_began))fault=1;
+}
+void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
+ if(!active||fault)return;
+ if(out){
+  auto o=(Output*)d->pUserData;
+  if(mute||(o==phones&&!monitor)){o->fifo.clear();o->ready=false;o->index=o->item.n;return;}
+  o->render((float*)out,count);
+  if(fault||mute)memset(out,0,count*sizeof(float));return;
+ }
+ auto t=chrono::steady_clock::now();lastTick=GetTickCount64();
+ const float *src=(const float*)in;
+ float a=0,b=0;
+ while(count){
+  int n=min(480,(int)count);Packet packet;packet.pts=pts;packet.n=n;
+  if(!dsp->process({packet.pts,n,src,packet.data})){fault=2;return;}
+  bool silent=mute;
+  for(int j=0;j<n;j++){
+   if(silent)packet.data[j]=0;
+   a=max(a,abs(src[j]));b=max(b,abs(packet.data[j]));
+  }
+  busy=1;
+  if(recording&&!files.put(packet)){drops++;gap=packet.pts;}
+  busy=0;
+  if(cable&&!silent&&!cable->fifo.put(packet)){gap=packet.pts;fault=3;}
+  if(phones&&monitor&&!silent){
+   if(compareRaw)copy_n(src,n,packet.data);
+   if(!phones->fifo.put(packet)){gap=packet.pts;fault=3;}
+  }
+  pts+=n;src+=n;count-=n;
+ }
+ peakIn=max(peakIn.load()*.92f,a);peakOut=max(peakOut.load()*.92f,b);
+ cost=chrono::duration<float,milli>(chrono::steady_clock::now()-t).count();
+ histogram[min(200,int(cost.load()*100))]++;if(cost>10&&++overloads>=3)fault=4;
+}
+thread writer;
+void header(FILE* f,int n){
+ unsigned h[]={0x46464952u,unsigned(36+n*2),0x45564157u,0x20746d66u,16,65537,48000,96000,1048578,0x61746164u,unsigned(n*2)};
+ rewind(f);fwrite(h,1,44,f);
+}
+API void finish(){
+ recording=0;while(busy)Sleep(1);if(writer.joinable())writer.join();
+}
+API int record(const wchar_t* name){
+ finish();FILE* f=_wfopen(name,L"wbx");if(!f)return 0;
+ header(f,0);files.clear();recFrames=0;diskError=0;recording=1;
+ writer=thread([f]{
+  Packet z;short samples[480];i64 expected=-1;
+  while(recording||busy||files.size()){
+   if(!files.get(z)){Sleep(3);continue;}
+   if(expected>=0&&expected!=z.pts)gap=z.pts;
+   expected=z.pts+z.n;
+   for(int i=0;i<z.n;i++)samples[i]=short(z.data[i]*32767);
+   if(fwrite(samples,2,z.n,f)!=size_t(z.n)||recFrames>2000000000){diskError=1;recording=0;break;}
+   recFrames+=z.n;
+  }
+  header(f,recFrames);if(fclose(f))diskError=1;
+ });
+ return 1;
+}
+API void halt(){
+ active=false;
+ if(m)ma_device_uninit(&mic);
+ if(p)ma_device_uninit(&devP);
+ if(c)ma_device_uninit(&devC);
+ m=p=c=false;finish();delete dsp;delete phones;delete cable;dsp=nullptr;phones=cable=nullptr;
+}
+API int scan(){
+ if(active)return -1;
+ if(!init){ma_backend backend=ma_backend_wasapi;if(ma_context_init(&backend,1,nullptr,&ctx)!=MA_SUCCESS)return -1;init=true;}
+ ni=no=0;return ma_context_get_devices(&ctx,&outs,&no,&ins,&ni);
+}
+API int endpoint(int input,unsigned i,wchar_t* buf,int id){
+ if(i>=(input?ni:no))return 0;auto& info=input?ins[i]:outs[i];
+ if(id)lstrcpynW(buf,info.id.wasapi,512);else MultiByteToWideChar(CP_UTF8,0,info.name,-1,buf,512);
+ return 1;
+}
+bool openDevice(ma_device& dev,int id,Output* o){
+ auto cfg=ma_device_config_init(o?ma_device_type_playback:ma_device_type_capture);
+ auto& ioID=o?outs[id].id:ins[id].id;
+ if(o){cfg.playback.pDeviceID=&ioID;cfg.playback.format=ma_format_f32;cfg.playback.channels=1;}
+ else{cfg.capture.pDeviceID=&ioID;cfg.capture.format=ma_format_f32;cfg.capture.channels=1;}
+ cfg.sampleRate=48000;cfg.periodSizeInFrames=240;cfg.periods=3;cfg.wasapi.noAutoStreamRouting=MA_TRUE;
+ cfg.pUserData=o;cfg.notificationCallback=notifyDevice;cfg.dataCallback=callback;
+ return ma_device_init(&ctx,&cfg,&dev)==MA_SUCCESS;
+}
+API int start(int input,int head,int virt,Params* par){
+ halt();for(auto& sample:histogram)sample=0;fault=0;pts=0;gap=-1;overloads=drops=0;mute=monitor=compareRaw=0;peakIn=peakOut=cost=0;diskError=0;
+ if(unsigned(input)>=ni||head>=int(no)||virt>=int(no))return 1;
+ dsp=new DSP;dsp->v=dsp->target=*par;
+ if(!(m=openDevice(mic,input,nullptr))){halt();return 1;}
+ if(head>=0&&!(p=openDevice(devP,head,phones=new Output))){halt();return 2;}
+ if(virt>=0&&!(c=openDevice(devC,virt,cable=new Output))){halt();return 3;}
+ active=true;lastTick=GetTickCount64();
+ if((p&&ma_device_start(&devP))||(c&&ma_device_start(&devC))||ma_device_start(&mic)){halt();return 4;}
+ return 0;
+}
+API void change(Params* par,int muted,int listen,int raw){
+ mute=muted;monitor=listen;compareRaw=raw;
+ if(dsp&&!dsp->commands.put(*par))fault=5;
+}
+API void stats(double* a){
+ if(active&&GetTickCount64()-lastTick>1800)fault=1;
+ unsigned sum=0;for(auto& sample:histogram)sum+=sample.load();unsigned cum=0;a[22]=a[23]=0;for(int i=0;i<=200&&sum;i++){cum+=histogram[i];if(cum*2<sum)a[22]=(i+1)*.01;if(cum*100<sum*95)a[23]=(i+1)*.01;}
+ a[0]=peakIn;a[1]=peakOut;a[2]=cost;a[3]=pts;a[4]=fault;a[5]=drops;a[6]=gap;a[7]=recFrames;a[8]=diskError;a[9]=overloads;
+ int j=10;for(auto o:{phones,cable}){
+ if(o){a[j]=o->under;a[j+1]=o->fifo.size();a[j+2]=o->high;a[j+3]=o->ppm;a[j+4]=o->minimum;a[j+5]=o->cursor;}j+=6;}
+}
+
+
+

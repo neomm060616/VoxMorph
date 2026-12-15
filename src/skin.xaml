@@ -1,0 +1,40 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<Style TargetType="Button">
+ <Setter Property="Background" Value="{DynamicResource card}"/><Setter Property="Foreground" Value="{DynamicResource ink}"/>
+ <Setter Property="BorderBrush" Value="{DynamicResource line}"/><Setter Property="Padding" Value="14,6"/><Setter Property="MinHeight" Value="36"/><Setter Property="Cursor" Value="Hand"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+ <Border x:Name="frame" Background="{TemplateBinding Background}" CornerRadius="8" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+ <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="True"/></Border>
+ <ControlTemplate.Triggers>
+ <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource primary}"/><Setter TargetName="frame" Property="Opacity" Value=".83"/></Trigger>
+ <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource primary}"/></Trigger>
+ <Trigger Property="IsPressed" Value="True"><Setter TargetName="frame" Property="Opacity" Value=".68"/></Trigger>
+ <Trigger Property="IsEnabled" Value="False"><Setter TargetName="frame" Property="Opacity" Value=".51"/></Trigger>
+ </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+</Style>
+<Style TargetType="ComboBox">
+<Setter Property="Height" Value="40"/><Setter Property="Foreground" Value="{DynamicResource ink}"/>
+<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+<Grid>
+<ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}">
+<ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+<Border x:Name="box" CornerRadius="7" BorderThickness="1" Background="{DynamicResource field}" BorderBrush="{DynamicResource line}"><Path Margin="0,0,16,0" HorizontalAlignment="Right" VerticalAlignment="Center" Data="M0 0 L5 5 L10 0" Stroke="{DynamicResource sub}" StrokeThickness="1.6"/></Border>
+<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource primary}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
+</ToggleButton>
+<TextBlock Text="{TemplateBinding Text}" VerticalAlignment="Center" Margin="13,0,38,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
+<Popup Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True">
+<Border Background="{DynamicResource card}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="6" Padding="4" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}">
+<ScrollViewer MaxHeight="300"><ItemsPresenter/></ScrollViewer></Border></Popup>
+</Grid></ControlTemplate></Setter.Value></Setter>
+</Style>
+<Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="{DynamicResource ink}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+<Border Name="item" Background="{DynamicResource card}" Padding="12,9" CornerRadius="4"><ContentPresenter/></Border>
+<ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="item" Property="Background" Value="{DynamicResource tint}"/></Trigger></ControlTemplate.Triggers>
+</ControlTemplate></Setter.Value></Setter></Style>
+<Style TargetType="Slider"><Setter Property="Height" Value="32"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+<Grid VerticalAlignment="Center"><Track Name="PART_Track">
+<Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge"><RepeatButton.Template><ControlTemplate><Border Background="{DynamicResource primary}" Height="6" CornerRadius="3"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+<Track.Thumb><Thumb Width="15" Height="15"><Thumb.Template><ControlTemplate><Ellipse Fill="{DynamicResource primary}"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+<Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge"><RepeatButton.Template><ControlTemplate><Border Background="{DynamicResource line}" Height="6" CornerRadius="3"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
+</Track></Grid></ControlTemplate></Setter.Value></Setter></Style>
+</ResourceDictionary>
