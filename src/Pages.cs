@@ -119,7 +119,7 @@ partial class MainWindow {
  }
  void export(){
   var d=new Microsoft.Win32.SaveFileDialog{FileName="VoiceChanger-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt",Filter="诊断日志|*.txt"};
-  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoiceChanger 0.2.0 WASAPI 48000 mono\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
+  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoiceChanger 0.3.0 WASAPI 48000 mono\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
  }
  F settings(){
   var path=T(conf.path,14,"sub");path.ToolTip=conf.path;
@@ -128,7 +128,7 @@ partial class MainWindow {
    box(stack(title("录音文件"),gap(18),T("录音目录"),gap(),row("* 9 122",box(path,"field",10),null,chooseDir),gap(),row("* 140",T("WAV · 48 kHz / 16-bit PCM",15,"sub"),btn("打开文件夹",folder)))),gap(16),
    box(stack(title("账号"),gap(18),row("* 140",label("\uE77B",user),btn("退出登录",logout)))));
   diag=T("",16);diag.LineHeight=36;
-  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.2.0 测试版"),line(),T("配置             "+(aiMode?"AI":"DSP")+" · 48 kHz · 单声道"),line(),diag,gap(26),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
+  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.3.0 测试版"),line(),T("配置             "+(aiMode?"AI":"DSP")+" · 48 kHz · 单声道"),line(),diag,gap(26),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
  }
  void go(int n){page=n;render();}
  void setTheme(bool d){conf.dark=d;save();render();}

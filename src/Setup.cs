@@ -17,7 +17,7 @@ class Installer {
  static string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"实时变声器.lnk");
  static string desk=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"实时变声器.lnk");
  static string self=Assembly.GetExecutingAssembly().Location;
- static string[] names={"VoiceChanger.exe","VoiceCore.dll","LICENSE.txt","Setup.exe","onnxruntime.dll","content.onnx","voice.onnx"};
+ static string[] names={"VoiceChanger.exe","VoiceCore.dll","LICENSE.txt","Setup.exe","onnxruntime.dll","content.onnx","voice.onnx","DirectML.dll"};
  static Window win;
  static bool working,done;
  static string target;
@@ -77,7 +77,7 @@ class Installer {
     if(i==3)File.Copy(self,tmp);
     else using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream(n))
      using(var dest=File.Create(tmp))source.CopyTo(dest);
-    step(8+i*10,"正在解压 "+n);
+    step(8+i*9,"正在解压 "+n);
    }
    try{
     foreach(string n in names){
@@ -104,7 +104,7 @@ class Installer {
   shortcut(link,app,oldApp);
   if(desktop)shortcut(desk,app,oldApp);else if(old!=null&&owned(desk,oldApp))File.Delete(desk);
   using(var r=Registry.CurrentUser.CreateSubKey(key)){
-   r.SetValue("DisplayName","实时变声器");r.SetValue("DisplayVersion","0.2.0");r.SetValue("DisplayIcon",app);
+   r.SetValue("DisplayName","实时变声器");r.SetValue("DisplayVersion","0.3.0");r.SetValue("DisplayIcon",app);
    r.SetValue("UninstallString","\""+Path.Combine(p,"Setup.exe")+"\" /remove");r.SetValue("InstallLocation",p);
   }
   if(old!=null&&!same(p,old))removeFiles(old);
@@ -159,6 +159,9 @@ class Installer {
  }
  [STAThread]static int Main(string[] args){
   try{
+   if(args.Length==2&&args[0]=="/currentUser"){
+    install(validate(args[1]),true,(v,s)=>{});return 0;
+   }
    if(args.Length==1&&args[0]=="/check"){
     extract(Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"..","build","install-test")),(v,s)=>{});return 0;
    }

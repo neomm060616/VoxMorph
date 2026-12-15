@@ -16,10 +16,10 @@ static Clock::time_point epoch;
 struct Track{
  ma_device dev{};
  vector<float> data;
- vector<double> events;
+ vector<double> events;vector<pair<double,double>> levels;
  int quiet=0;
  float threshold=.012f;
- explicit Track(int seconds){data.reserve((seconds+5)*48000);events.reserve(seconds*4);}
+ explicit Track(int seconds){levels.reserve((seconds+5)*500);data.reserve((seconds+5)*48000);events.reserve(seconds*4);}
  static void cb(ma_device* d,void*,const void* input,ma_uint32 n){
   auto& t=*static_cast<Track*>(d->pUserData);
   double ms=chrono::duration<double,milli>(Clock::now()-epoch).count();
@@ -27,6 +27,7 @@ struct Track{
   if(t.data.size()+n>t.data.capacity())return;
   t.data.insert(t.data.end(),x,x+n);
   double sum=0;for(unsigned i=0;i<n;i++)sum+=x[i]*x[i];
+  t.levels.emplace_back(ms,sqrt(sum/n));
   if(sum>n*t.threshold*t.threshold){
    if(t.quiet>=48000/2)t.events.push_back(ms);
    t.quiet=0;

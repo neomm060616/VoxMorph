@@ -37,6 +37,7 @@ partial class MainWindow:Window {
  [DllImport(dll)] static extern int scan();
  [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int endpoint(int input,int i,StringBuilder text,int id);
  [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int startEngine(int mic,int phone,int cable,float[] args,string runtime,string dir);
+ [DllImport(dll)] static extern int gpuActive();
  [DllImport(dll)] static extern int aiStatus(out float ms,out int blocks);
  string modelDir{get{return string.IsNullOrEmpty(conf.modelDir)?AppDomain.CurrentDomain.BaseDirectory:conf.modelDir;}}
  void selectEngine(bool useAI){
@@ -156,6 +157,7 @@ partial class MainWindow:Window {
   for(int i=0;endpoint(input,i,sb,0)!=0;i++){
    string n=sb.ToString();endpoint(input,i,sb,1);
    bool isCable=n.IndexOf(input==1?"CABLE Output":"CABLE Input",StringComparison.OrdinalIgnoreCase)>=0;
+   if(input==0 && n.IndexOf("VB-Audio Virtual Cable",StringComparison.OrdinalIgnoreCase)>=0){if(n.IndexOf("16 Ch",StringComparison.OrdinalIgnoreCase)>=0)continue;isCable=true;}
    result.Add(new Device{index=i,name=n,id=sb.ToString(),cable=isCable});
   }return result;
  }
@@ -205,7 +207,7 @@ partial class MainWindow:Window {
    if(++ticks%10==0)note(report());
   }
   state.Text=running?(muted?"●  已静音":aiMode&&phase<3?"●  预备中":"●  运行中"):error.StartsWith("已静音")?"●  已静音":"●  未启动";
-  if(page==0&&aiMode)engine.Text="AI · "+(!running?"未启动":muted?"已静音":phase==1?"加载中 · 静音":phase==2?"缓冲中 · 静音":"推理中");
+  if(page==0&&aiMode)engine.Text="AI · "+(!running?"未启动":muted?"已静音":phase==1?"加载中 · 静音":phase==2?"缓冲中 · 静音":gpuActive()!=0?"GPU 推理":"CPU 推理");
   warning.Text=error;warning.ToolTip=error;
   if(page==0){
    for(int i=0;i<2;i++){int n=Math.Min(100,(int)(metrics[i]*100));levels[i].Width=Math.Max(0,((Border)levels[i].Parent).ActualWidth*n/100);perc[i].Text=n+"%";}

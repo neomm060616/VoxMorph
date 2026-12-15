@@ -73,7 +73,7 @@ struct Output {
  }
  void render(float* out,int n){
   int level=fifo.size();high=max(level,high.load());minimum=min(level,minimum.load());
-  if(!ready){if(level<2)return;ready=take(x)&&take(y);phase=0;}
+  if(!ready){if(level<4)return;ready=take(x)&&take(y);phase=0;}
   int adjust=clamp((level-3)*160,-800,800);ppm=adjust;
   for(int i=0;i<n;i++){
    while(phase>=1){x=y;if(!take(y)){ready=false;under++;return;}phase-=1;}
@@ -89,6 +89,11 @@ atomic<bool> active{false};
 void notifyDevice(const ma_device_notification* e){
  if(active&&(e->type==ma_device_notification_type_stopped||e->type==ma_device_notification_type_rerouted||e->type==ma_device_notification_type_interruption_began))fault=1;
 }
+#ifdef VOX_TRACE
+using Trace=void(*)(i64,i64,const float*,int);
+Trace trace=nullptr;
+API void attachTrace(Trace t){trace=t;}
+#endif
 void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
  if(!active||fault)return;
  if(out){
@@ -105,6 +110,9 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
   Block block{packet.pts,n,src,packet.data};
   if(ai){if(!ai->process(block))return;}
   else if(!dsp->process(block)){fault=2;return;}
+#ifdef VOX_TRACE
+  if(trace)trace(packet.pts,ai?ai->current.pts+ai->position-n:packet.pts,packet.data,n);
+#endif
   bool silent=mute;
   for(int j=0;j<n;j++){
    if(silent)packet.data[j]=0;
@@ -171,8 +179,12 @@ bool openDevice(ma_device& dev,int id,Output* o){
  auto& ioID=o?outs[id].id:ins[id].id;
  if(o){cfg.playback.pDeviceID=&ioID;cfg.playback.format=ma_format_f32;cfg.playback.channels=1;}
  else{cfg.capture.pDeviceID=&ioID;cfg.capture.format=ma_format_f32;cfg.capture.channels=1;}
+ if(o&&o==cable){cfg.playback.shareMode=ma_share_mode_exclusive;cfg.wasapi.noAutoConvertSRC=MA_TRUE;}
  cfg.sampleRate=48000;cfg.periodSizeInFrames=240;cfg.periods=3;cfg.wasapi.noAutoStreamRouting=MA_TRUE;
  cfg.pUserData=o;cfg.notificationCallback=notifyDevice;cfg.dataCallback=callback;
+ if(ma_device_init(&ctx,&cfg,&dev)==MA_SUCCESS)return true;
+ if(!o||o!=cable)return false;
+ cfg.playback.shareMode=ma_share_mode_shared;cfg.wasapi.noAutoConvertSRC=MA_FALSE;
  return ma_device_init(&ctx,&cfg,&dev)==MA_SUCCESS;
 }
 API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runtime,const wchar_t* dir){

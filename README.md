@@ -1,6 +1,6 @@
-# VoxMorph 实时变声器 0.2.0 · Windows 11 x64 测试版
+# VoxMorph 实时变声器 0.3.0 · Windows 11 x64 测试版
 
-首次从源码构建，请先看下方「构建与实现」。构建后双击 release\VoiceChanger-Setup-x64.exe，确认后按当前用户安装，开始菜单搜索“实时变声器”。也可直接运行 build\VoiceChanger.exe，保留同目录的 VoiceCore.dll、onnxruntime.dll、content.onnx 和 voice.onnx。安装包未签名。无需安装开发工具，依赖 Windows 11 自带的 .NET Framework 4.8 或更高版本、WPF、UCRT 和 WASAPI。程序离线运行，默认低延迟 DSP。自然音色 AI 使用 RVC v2 和 ONNX Runtime CPU。使用方法见 [模型导入](docs/模型导入.md)、[第三方来源](docs/第三方来源.md) 和 [验收记录](docs/AI验收.md)。
+首次从源码构建，请先看下方「构建与实现」。构建后双击 release\VoiceChanger-Setup-x64.exe，确认后按当前用户安装，开始菜单搜索“实时变声器”。也可直接运行 build\VoiceChanger.exe，保留同目录的 VoiceCore.dll、DirectML.dll、onnxruntime.dll、content.onnx 和 voice.onnx。安装包未签名。无需安装开发工具，依赖 Windows 11 自带的 .NET Framework 4.8 或更高版本、WPF、UCRT 和 WASAPI。程序离线运行，默认低延迟 DSP。自然音色 AI 使用 RVC v2 和 ONNX Runtime DirectML（NVIDIA 显卡）或 CPU。使用方法见 [模型导入](docs/模型导入.md)、[第三方来源](docs/第三方来源.md) 和 [验收记录](docs/GPU读回.md)。
 
 ## 第一次使用
 
@@ -19,7 +19,7 @@
 
 ~~~powershell
 pwsh -NoProfile -File .\init-account.ps1  # 只在首次构建前运行
- # 从已安装的 0.2.0 复制三项依赖到 build，或用以下两行重建（Python 3.13.9，初次需联网）
+ # 从已安装的 0.3.0 复制四项依赖到 build，或用以下两行重建（Python 3.13.9，初次需联网）
 python -m pip install torch==2.8.0 onnx==1.19.1 numpy==2.3.4 onnxruntime==1.32.0
 pwsh -NoProfile -File .\tools\prepare-ai.ps1
 pwsh -NoProfile -File .\build.ps1 -Test

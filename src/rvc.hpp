@@ -3,13 +3,29 @@
 #define ORT_API_MANUAL_INIT
 #include "../vendor/ort/onnxruntime_cxx_api.h"
 #include "../vendor/mobile-rvc/pitch.hpp"
+#include <dxgi.h>
 #include <random>
 #include <memory>
 #include <cstring>
 #include <string>
 
 namespace vc {
-constexpr int hop=6720, window=9680, frame=400;
+constexpr int window=9680, frame=400;
+inline HMODULE runtimeHandle=nullptr;
+inline int nvidia(){
+ IDXGIFactory* factory=nullptr;
+ if(FAILED(CreateDXGIFactory(__uuidof(IDXGIFactory),(void**)&factory)))return -1;
+ int index=-1;IDXGIAdapter* adapter=nullptr;
+ for(UINT i=0;factory->EnumAdapters(i,&adapter)==S_OK;i++){
+  DXGI_ADAPTER_DESC desc{};
+  if(SUCCEEDED(adapter->GetDesc(&desc))&&desc.VendorId==0x10de){
+   index=i;
+   fprintf(stderr,"DirectML device %d %ls\n",index,desc.Description);
+  }
+  adapter->Release();if(index>=0)break;
+ }
+ factory->Release();return index;
+}
 inline void loadRuntime(const std::wstring& path){
  static HMODULE module=nullptr;
  if(module)return;
@@ -18,7 +34,7 @@ inline void loadRuntime(const std::wstring& path){
  auto entry=(decltype(&OrtGetApiBase))GetProcAddress(h,"OrtGetApiBase");
  auto api=entry?entry()->GetApi(ORT_API_VERSION):nullptr;
  if(!api){FreeLibrary(h);throw std::runtime_error("ORT 1.22.1");}
- Ort::InitApi(api);module=h;
+ Ort::InitApi(api);module=runtimeHandle=h;
 }
 struct Model {
  Ort::Env env{ORT_LOGGING_LEVEL_ERROR,"VoxMorph"};
@@ -29,6 +45,7 @@ struct Model {
  std::vector<int64_t> mask=std::vector<int64_t>(window,1);
  std::vector<float> features=std::vector<float>(60*768),noise=std::vector<float>(60*192),src=std::vector<float>(9600);
  float tail[800]{},kernel[49]{};
+ int hop=6720,future=2880,alignment=0;
  double phase=0;
  float envelope=0,gate=0;
  std::mt19937 rng{772};
@@ -37,6 +54,17 @@ struct Model {
   opts.SetIntraOpNumThreads(6);opts.SetInterOpNumThreads(1);
   opts.AddConfigEntry("session.intra_op.allow_spinning","0");
   opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+  int id=nvidia();
+  if(id>=0){
+   hop=4320;future=1920;
+   using Append=OrtStatus*(__stdcall*)(OrtSessionOptions*,int);
+   auto append=(Append)GetProcAddress(runtimeHandle,"OrtSessionOptionsAppendExecutionProvider_DML");
+   if(!append)throw std::runtime_error("DML unavailable");
+   opts.DisableMemPattern();opts.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
+   Ort::ThrowOnError(append(opts,id));
+  }
+  Ort::ThrowOnError(Ort::GetApi().AddFreeDimensionOverrideByName(opts,"batch",1));
+  Ort::ThrowOnError(Ort::GetApi().AddFreeDimensionOverrideByName(opts,"time",9680));
   enc=Ort::Session(env,(dir+L"\\content.onnx").c_str(),opts);
   gen=Ort::Session(env,(dir+L"\\voice.onnx").c_str(),opts);
   if(enc.GetInputCount()!=2||gen.GetInputCount()!=4)throw std::runtime_error("model inputs");
@@ -90,7 +118,7 @@ struct Model {
     p+=step;p-=floor(p);
     src[i*frame+j]=step?float(.1*sin(6.283185307*p)+.003*normal(rng)):normal(rng)/30;
    }
-   if(i==13)phase=p;
+   if(i+1==hop/480)phase=p;
   }
   for(auto& a:noise)a=normal(rng);
   const char* gn[]={"phone","pitch","noise","source"},*go[]={"audio"};
@@ -98,27 +126,30 @@ struct Model {
   auto wave=gen.Run(Ort::RunOptions{nullptr},gn,gi,4,go,1);
   auto y=result(wave[0],{1,1,9600});
   for(int j=0;j<9600;j++)if(!std::isfinite(y[j]))throw std::runtime_error("non-finite");
-  // 40 ms left decoder context, 20 ms overlap, 10 ms SOLA search.
-  y+=1600;
+  // Keep the full decoder context, 20 ms overlap, 10 ms SOLA search.
+  int left=9600-(hop+future)*5/6;
+  y+=left;
   int best=0;double score=-1e30;
   for(int k=0;k<=400;k++){
    double num=0,den=1e-8;
    for(int j=0;j<800;j++){double z=y[k+j];num+=z*tail[j];den+=z*z;}
    double s=num/sqrt(den);if(s>score){score=s;best=k;}
   }
+  alignment=best*6/5;
   y+=best;
   for(int i=0;i<800;i++){
    float w=.5f-.5f*cosf(3.14159265f*i/799);y[i]=tail[i]*(1-w)+y[i]*w;
   }
-  std::copy_n(y+5600,800,tail);
+  std::copy_n(y+hop*5/6,800,tail);
+  int offset=9600-(hop+future)/3-320;
   double energy=0;
-  for(int j=6080;j<6560;j++)energy+=samples[j]*samples[j];
+  for(int j=offset;j<offset+480;j++)energy+=samples[j]*samples[j];
   for(int i=0;i<hop;i++){
    int j=i*5/6;float t=(i*5%6)/6.f;
    // Use the aligned input envelope only to suppress hallucinations in silent blocks.
    if(i%3==0){
     int k=i/3;
-    energy+=samples[6560+k]*samples[6560+k]-samples[6080+k]*samples[6080+k];
+    energy+=samples[offset+480+k]*samples[offset+480+k]-samples[offset+k]*samples[offset+k];
     envelope=std::max(float(energy/480),envelope*.994f);
    }
    float goal=std::clamp((envelope-4e-6f)/1.2e-5f,0.f,1.f);
@@ -128,6 +159,7 @@ struct Model {
  }
 };
 }
+
 
 
 
