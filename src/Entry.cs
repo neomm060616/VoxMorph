@@ -26,7 +26,7 @@ partial class MainWindow {
   home=Path.GetFullPath("build/check");
   var w=new MainWindow();w.logged=false;w.conf.dark=false;w.render();w.snap("login");
   if(w.verify(w.user,Guid.NewGuid().ToString()))throw new Exception("negative");if(Environment.GetEnvironmentVariable("VOICE_AUTH_TEST")=="1"){var test=Console.ReadLine();if(!string.IsNullOrEmpty(test)&&!w.verify(w.user,test))throw new Exception("invalid");}w.remember();if(!w.remembered())throw new Exception();File.Delete(w.session);if(w.remembered())throw new Exception();
-  w.logged=true;w.conf=new Config();w.refresh();w.render();w.snap("desk");w.snap("small");w.setTheme(true);w.snap("purple");w.setTheme(false);w.go(1);w.snap("routing");w.go(2);w.snap("settings");
+  w.logged=true;w.conf=new Config();w.refresh();w.render();w.snap("desk");w.snap("small");w.selectEngine(true);w.snap("ai-mode");w.selectEngine(false);w.setTheme(true);w.snap("purple");w.setTheme(false);w.go(1);w.snap("routing");w.go(2);w.snap("settings");
   w.conf.presets["check"]=w.conf.current;w.save();if(new MainWindow().conf.presets["check"].values[0]!=-3)throw new Exception();
   Console.WriteLine("OK");
 #else

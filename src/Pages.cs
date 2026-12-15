@@ -37,6 +37,19 @@ partial class MainWindow {
  }
  F sw(int i,string label){return btn(label+(val[i]>0?"  ✓":"  关"),delegate{val[i]=1-val[i];apply();render();},val[i]>0?"selected":"");}
  F effects(){
+  if(aiMode){
+   var path=T(modelDir,14,"sub");path.ToolTip=modelDir;
+   var browse=btn("选择模型目录",delegate{
+    using(var d=new Forms.FolderBrowserDialog{SelectedPath=modelDir,Description="请选择含 content.onnx 和 voice.onnx 的可信本地文件夹"}){
+     if(d.ShowDialog()!=Forms.DialogResult.OK)return;
+     if(!File.Exists(Path.Combine(d.SelectedPath,"content.onnx"))||!File.Exists(Path.Combine(d.SelectedPath,"voice.onnx"))){error="目录缺少 content.onnx 或 voice.onnx";return;}
+     conf.modelDir=d.SelectedPath;save();error="";render();
+    }
+   },"accent");
+   var reset=btn("恢复内置模型",delegate{conf.modelDir="";save();error="";render();});
+   reset.IsEnabled=browse.IsEnabled=!running;
+   return box(stack(title("自然音色 AI"),gap(14),T(string.IsNullOrEmpty(conf.modelDir)?"VCTK · All F     /     RVC v2 · 40 kHz":"本地模型     /     RVC v2 · 40 kHz"),gap(),box(path,"field",10),gap(),row("* 12 *",browse,null,reset),gap(),T("停止后可更换模型。加载或推理异常时保持静音。",14,"sub")));
+  }
   return box(stack(row("* 114",title("DSP 参数"),btn("重置参数",delegate{conf.current.values=(float[])defaults.First().Value.Clone();apply();render();})),gap(4),slider(0,"音高",-12,12),gap(2),slider(1,"共振峰",-8,8),gap(2),slider(2,"效果强度",0,100),gap(6),
   
   row("145 *",btn(advanced?"⌃  收起参数":"⌄  高级参数",delegate{advanced=!advanced;render();}),pad(T("高通 · 降噪 · 增益 · 限幅",14,"sub"),16)),
@@ -68,16 +81,17 @@ partial class MainWindow {
   engine=T("●    DSP · "+(running?"运行中":mic!=null&&!needScan?"已就绪":"待检测"),15,running?"ok":"sub");engine.HorizontalAlignment=H.Right;
   latency=T("未测量",15);latency.HorizontalAlignment=H.Right;
   var left=stack(deviceBox(false),gap(10),box(row("182 18 124 *",run,null,mute,engine)),gap(14),
-    box(stack(title("输入与输出电平"),gap(11),meter(0),gap(9),meter(1),line(),row("* 136",label("\uE823","内部处理耗时"),latency))),gap(10),effects());
+    box(stack(title("输入与输出电平"),gap(11),meter(0),gap(9),meter(1),line(),row("* 136",label("\uE823",aiMode?"单块推理耗时":"内部处理耗时"),latency))),gap(10),effects());
   var fast=defaults.Keys.Select(x=>btn(x,()=>choose(x),conf.selected==x?"selected":"")).ToArray();
   var store=btn("保存预设",storePreset,"accent");store.Height=42;
   var presets=box(stack(title("预设"),gap(18),combo(defaults.Keys.Concat(conf.presets.Keys).ToList(),conf.selected,choose),gap(15),store,gap(16),row("* 8 * 8 *",fast[0],null,fast[1],null,fast[2])));
-  var dsp=btn(stack(label("\uE9D9","DSP"),gap(9),T("首版可用",14,"ok")),delegate{},"accent");dsp.Height=100;dsp.Focusable=false;dsp.IsHitTestVisible=false;
-  var ai=btn(stack(label("\uE950","AI"),gap(9),T("待开发",14,"sub")),null);ai.Background=color("tint");
+  presets.IsEnabled=!aiMode;presets.Opacity=aiMode?.55:1;
+  var dsp=btn(stack(label("\uE9D9","低延迟 DSP"),gap(9),T(!aiMode?"当前模式":"切换",14,"sub")),()=>selectEngine(false),!aiMode?"accent":"");dsp.Height=100;
+  var ai=btn(stack(label("\uE950","自然音色 AI"),gap(9),T(aiMode?"当前模式":"切换",14,"sub")),()=>selectEngine(true),aiMode?"accent":"");
   var mode=box(stack(title("变声模式"),gap(16),row("* 14 *",dsp,null,ai)));
   var rb=btn(rec?"停止录音":"开始录音",recordToggle,rec?"selected":"");rb.IsEnabled=running;
   clock=T("",16,"sub");clock.HorizontalAlignment=H.Right;
-  var compare=btn(raw?"结束原声对比":"按住对比原声",delegate{});compare.IsEnabled=listening;
+  var compare=btn(raw?"结束原声对比":"按住对比原声",delegate{});compare.IsEnabled=listening&&!aiMode;
   compare.PreviewMouseLeftButtonDown+=delegate{raw=true;apply();};
   compare.PreviewMouseLeftButtonUp+=delegate{raw=false;apply();};compare.LostMouseCapture+=delegate{raw=false;apply();};
   var tools=box(stack(title("快捷工具"),gap(16),row("* 130",label("\uE7F6","耳机监听"),listenButton()),gap(18),
@@ -105,7 +119,7 @@ partial class MainWindow {
  }
  void export(){
   var d=new Microsoft.Win32.SaveFileDialog{FileName="VoiceChanger-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt",Filter="诊断日志|*.txt"};
-  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoiceChanger 0.1.0 WASAPI 48000 mono\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
+  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoiceChanger 0.2.0 WASAPI 48000 mono\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
  }
  F settings(){
   var path=T(conf.path,14,"sub");path.ToolTip=conf.path;
@@ -114,7 +128,7 @@ partial class MainWindow {
    box(stack(title("录音文件"),gap(18),T("录音目录"),gap(),row("* 9 122",box(path,"field",10),null,chooseDir),gap(),row("* 140",T("WAV · 48 kHz / 16-bit PCM",15,"sub"),btn("打开文件夹",folder)))),gap(16),
    box(stack(title("账号"),gap(18),row("* 140",label("\uE77B",user),btn("退出登录",logout)))));
   diag=T("",16);diag.LineHeight=36;
-  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.1.0 测试版"),line(),T("配置             DSP · 48 kHz · 单声道"),line(),diag,gap(26),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
+  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.2.0 测试版"),line(),T("配置             "+(aiMode?"AI":"DSP")+" · 48 kHz · 单声道"),line(),diag,gap(26),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
  }
  void go(int n){page=n;render();}
  void setTheme(bool d){conf.dark=d;save();render();}

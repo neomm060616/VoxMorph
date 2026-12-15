@@ -17,7 +17,7 @@ class Installer {
  static string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"实时变声器.lnk");
  static string desk=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"实时变声器.lnk");
  static string self=Assembly.GetExecutingAssembly().Location;
- static string[] names={"VoiceChanger.exe","VoiceCore.dll","LICENSE.txt","Setup.exe"};
+ static string[] names={"VoiceChanger.exe","VoiceCore.dll","LICENSE.txt","Setup.exe","onnxruntime.dll","content.onnx","voice.onnx"};
  static Window win;
  static bool working,done;
  static string target;
@@ -40,7 +40,7 @@ class Installer {
   var drive=new DriveInfo(p.Substring(0,3));
   if(same(p,Environment.GetFolderPath(Environment.SpecialFolder.Windows))||same(p,Environment.GetFolderPath(Environment.SpecialFolder.System)))throw new Exception("请选择应用程序目录。");
   if(!drive.IsReady||drive.DriveType==DriveType.Network)throw new Exception("请选择可用的本机磁盘。");
-  if(drive.AvailableFreeSpace<4194304)throw new Exception("磁盘剩余空间不足，请预留 4 MB。");
+  if(drive.AvailableFreeSpace<805306368)throw new Exception("磁盘剩余空间不足，请预留 768 MB。");
   if(File.Exists(p))throw new Exception("该路径指向文件，请选择文件夹。");
   if(!same(previous(),p)&&names.Any(n=>File.Exists(Path.Combine(p,n))||Directory.Exists(Path.Combine(p,n))))throw new Exception("已有同名文件，请换一个文件夹以免覆盖。");
   if(same(self,Path.Combine(p,"Setup.exe")))throw new Exception("请从下载的安装包运行升级。");
@@ -77,7 +77,7 @@ class Installer {
     if(i==3)File.Copy(self,tmp);
     else using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream(n))
      using(var dest=File.Create(tmp))source.CopyTo(dest);
-    step(15+i*15,"正在解压 "+n);
+    step(8+i*10,"正在解压 "+n);
    }
    try{
     foreach(string n in names){
@@ -104,7 +104,7 @@ class Installer {
   shortcut(link,app,oldApp);
   if(desktop)shortcut(desk,app,oldApp);else if(old!=null&&owned(desk,oldApp))File.Delete(desk);
   using(var r=Registry.CurrentUser.CreateSubKey(key)){
-   r.SetValue("DisplayName","实时变声器");r.SetValue("DisplayVersion","0.1.0");r.SetValue("DisplayIcon",app);
+   r.SetValue("DisplayName","实时变声器");r.SetValue("DisplayVersion","0.2.0");r.SetValue("DisplayIcon",app);
    r.SetValue("UninstallString","\""+Path.Combine(p,"Setup.exe")+"\" /remove");r.SetValue("InstallLocation",p);
   }
   if(old!=null&&!same(p,old))removeFiles(old);

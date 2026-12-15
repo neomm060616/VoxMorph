@@ -12,3 +12,7 @@
 *.user
 .env*
 .vs/
+*.onnx
+*.pth
+*.pt
+__pycache__/

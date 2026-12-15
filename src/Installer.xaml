@@ -27,7 +27,7 @@
 <Grid Margin="39,54,39,34">
 <StackPanel>
 <TextBlock Name="heading" Text="安装实时变声器" FontSize="27" FontWeight="Bold"/>
-<TextBlock Name="intro" Text="仅为当前 Windows 用户安装  ·  版本 0.1.0" FontSize="14" Foreground="#697791" Margin="0,10,0,0"/>
+<TextBlock Name="intro" Text="仅为当前 Windows 用户安装  ·  版本 0.2.0" FontSize="14" Foreground="#697791" Margin="0,10,0,0"/>
 <StackPanel Name="options" Margin="0,34,0,0">
 <Grid><TextBlock Text="安装位置" FontSize="15" FontWeight="SemiBold"/><Button Name="reset" HorizontalAlignment="Right" Background="White" Content="恢复默认" FontSize="13"/></Grid>
 <Grid Margin="0,10,0,0" Height="46">
@@ -45,7 +45,7 @@
 </StackPanel>
 <StackPanel VerticalAlignment="Bottom">
 <Button Name="install" Height="51" Foreground="White" FontWeight="SemiBold" FontSize="17" Content="立即安装" IsDefault="True"><Button.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#1E66F5"/><GradientStop Color="#5743EA" Offset="1"/></LinearGradientBrush></Button.Background></Button>
-<TextBlock Name="foot" Text="安装包不含 VB-CABLE 驱动，本机试听和录音无需驱动。" HorizontalAlignment="Center" Foreground="#74819B" FontSize="12" Margin="0,15,0,0"/>
+<TextBlock Name="foot" Text="含本地 AI 模型。第三方送麦需另装 VB-CABLE。" HorizontalAlignment="Center" Foreground="#74819B" FontSize="12" Margin="0,15,0,0"/>
 </StackPanel>
 </Grid></Grid></Grid></Border></Window>
 

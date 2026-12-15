@@ -1,4 +1,4 @@
-#define NOMINMAX
+﻿#define NOMINMAX
 #include "../vendor/miniaudio.h"
 #include <windows.h>
 #include <atomic>
@@ -63,6 +63,7 @@ atomic<unsigned> histogram[201]{};
 atomic<int> drops{0},overloads{0};
 atomic<float> peakIn{0},peakOut{0},cost{0};
 Queue<Packet,256> files;
+#include "ai_worker.hpp"
 struct Output {
  Queue<Packet,16> fifo;Packet item{};int index=0;float phase=0,x=0,y=0;bool ready=false;
  atomic<int> under{0},high{0},ppm{0},minimum{16};atomic<i64> cursor{0};
@@ -101,7 +102,9 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
  float a=0,b=0;
  while(count){
   int n=min(480,(int)count);Packet packet;packet.pts=pts;packet.n=n;
-  if(!dsp->process({packet.pts,n,src,packet.data})){fault=2;return;}
+  Block block{packet.pts,n,src,packet.data};
+  if(ai){if(!ai->process(block))return;}
+  else if(!dsp->process(block)){fault=2;return;}
   bool silent=mute;
   for(int j=0;j<n;j++){
    if(silent)packet.data[j]=0;
@@ -112,7 +115,7 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
   busy=0;
   if(cable&&!silent&&!cable->fifo.put(packet)){gap=packet.pts;fault=3;}
   if(phones&&monitor&&!silent){
-   if(compareRaw)copy_n(src,n,packet.data);
+   if(!ai&&compareRaw)copy_n(src,n,packet.data);
    if(!phones->fifo.put(packet)){gap=packet.pts;fault=3;}
   }
   pts+=n;src+=n;count-=n;
@@ -151,7 +154,7 @@ API void halt(){
  if(m)ma_device_uninit(&mic);
  if(p)ma_device_uninit(&devP);
  if(c)ma_device_uninit(&devC);
- m=p=c=false;finish();delete dsp;delete phones;delete cable;dsp=nullptr;phones=cable=nullptr;
+ m=p=c=false;finish();delete ai;ai=nullptr;delete dsp;delete phones;delete cable;dsp=nullptr;phones=cable=nullptr;
 }
 API int scan(){
  if(active)return -1;
@@ -172,10 +175,11 @@ bool openDevice(ma_device& dev,int id,Output* o){
  cfg.pUserData=o;cfg.notificationCallback=notifyDevice;cfg.dataCallback=callback;
  return ma_device_init(&ctx,&cfg,&dev)==MA_SUCCESS;
 }
-API int start(int input,int head,int virt,Params* par){
+API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runtime,const wchar_t* dir){
  halt();for(auto& sample:histogram)sample=0;fault=0;pts=0;gap=-1;overloads=drops=0;mute=monitor=compareRaw=0;peakIn=peakOut=cost=0;diskError=0;
  if(unsigned(input)>=ni||head>=int(no)||virt>=int(no))return 1;
- dsp=new DSP;dsp->v=dsp->target=*par;
+ if(dir){try{ai=new AiWorker(runtime,dir);}catch(...){return 5;}}
+ else{dsp=new DSP;dsp->v=dsp->target=*par;}
  if(!(m=openDevice(mic,input,nullptr))){halt();return 1;}
  if(head>=0&&!(p=openDevice(devP,head,phones=new Output))){halt();return 2;}
  if(virt>=0&&!(c=openDevice(devC,virt,cable=new Output))){halt();return 3;}
@@ -183,6 +187,7 @@ API int start(int input,int head,int virt,Params* par){
  if((p&&ma_device_start(&devP))||(c&&ma_device_start(&devC))||ma_device_start(&mic)){halt();return 4;}
  return 0;
 }
+API int start(int i,int h,int v,Params* par){return startEngine(i,h,v,par,nullptr,nullptr);}
 API void change(Params* par,int muted,int listen,int raw){
  mute=muted;monitor=listen;compareRaw=raw;
  if(dsp&&!dsp->commands.put(*par))fault=5;
@@ -194,6 +199,7 @@ API void stats(double* a){
  int j=10;for(auto o:{phones,cable}){
  if(o){a[j]=o->under;a[j+1]=o->fifo.size();a[j+2]=o->high;a[j+3]=o->ppm;a[j+4]=o->minimum;a[j+5]=o->cursor;}j+=6;}
 }
+
 
 
 
