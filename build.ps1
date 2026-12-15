@@ -29,12 +29,12 @@ g++ -DMA_ENABLE_ONLY_SPECIFIC_BACKENDS -DMA_ENABLE_WASAPI -DMA_NO_ENGINE -DMA_NO
  if($LASTEXITCODE){throw "acoustic compile"}
  & .\build\coretest.exe
  if($LASTEXITCODE){throw "core test"}
- & "$fx\csc.exe" @refs /define:TEST /out:build\Check.exe src\App.cs src\Pages.cs src\Entry.cs
+ & "$fx\csc.exe" @refs /define:TEST /out:build\Check.exe src\App.cs src\Pages.cs src\Workbench.cs src\Entry.cs
  if($LASTEXITCODE){throw 'compile tests'}
  & .\build\Check.exe
  if($LASTEXITCODE){throw 'ui'}
 }
-& "$fx\csc.exe" @refs /target:winexe /out:build\VoiceChanger.exe src\App.cs src\Pages.cs src\Entry.cs
+& "$fx\csc.exe" @refs /target:winexe /out:build\VoiceChanger.exe src\App.cs src\Pages.cs src\Workbench.cs src\Entry.cs
 if($LASTEXITCODE){throw 'compile app'}
 
 

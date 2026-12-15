@@ -63,9 +63,10 @@ atomic<unsigned> histogram[201]{};
 atomic<int> drops{0},overloads{0};
 atomic<float> peakIn{0},peakOut{0},cost{0};
 Queue<Packet,256> files;
+#include "mixer.hpp"
 #include "ai_worker.hpp"
 struct Output {
- Queue<Packet,16> fifo;Packet item{};int index=0;float phase=0,x=0,y=0;bool ready=false;
+ Queue<Packet,16> fifo;Packet item{};int index=0;float volume=1,phase=0,x=0,y=0;bool ready=false;
  atomic<int> under{0},high{0},ppm{0},minimum{16};atomic<i64> cursor{0};
  bool take(float &v){
   if(index>=item.n){if(!fifo.get(item))return false;index=0;cursor=item.pts;}
@@ -98,16 +99,31 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
  if(!active||fault)return;
  if(out){
   auto o=(Output*)d->pUserData;
-  if(mute||(o==phones&&!monitor)){o->fifo.clear();o->ready=false;o->index=o->item.n;return;}
+  if(mute||(o==phones&&!monitor)||(o==cable&&sendOff)){memset(out,0,count*sizeof(float));meters[o==phones?3:2].reset();o->fifo.clear();o->ready=false;o->index=o->item.n;return;}
   o->render((float*)out,count);
-  if(fault||mute)memset(out,0,count*sizeof(float));return;
+  float target=o==phones?listenGain.load():sendGain.load();
+  auto data=(float*)out;
+  for(unsigned i=0;i<count;i++){
+   o->volume+=(target-o->volume)*.004f;
+   data[i]=clamp(data[i]*o->volume,-1.f,1.f);
+  }
+  if(fault||mute||(o==cable&&sendOff)||(o==phones&&!monitor))memset(out,0,count*sizeof(float));
+  meters[o==phones?3:2].push(data,count);
+  if(o==cable)checkLoop.add(data,count);
+  return;
  }
  auto t=chrono::steady_clock::now();lastTick=GetTickCount64();
  const float *src=(const float*)in;
  float a=0,b=0;
  while(count){
   int n=min(480,(int)count);Packet packet;packet.pts=pts;packet.n=n;
-  Block block{packet.pts,n,src,packet.data};
+  float adjusted[480];float target=preGain;
+  for(int i=0;i<n;i++){
+   preNow+=(target-preNow)*.004f;
+   adjusted[i]=clamp(src[i]*preNow,-1.f,1.f);
+  }
+  meters[0].push(adjusted,n);
+  Block block{packet.pts,n,adjusted,packet.data};
   if(ai){if(!ai->process(block))return;}
   else if(!dsp->process(block)){fault=2;return;}
 #ifdef VOX_TRACE
@@ -118,13 +134,18 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
    if(silent)packet.data[j]=0;
    a=max(a,abs(src[j]));b=max(b,abs(packet.data[j]));
   }
+  meters[1].push(packet.data,n);
+  if(checkLoop.collecting){
+   if(meters[0].rms>.001f)checkLoop.inputSeen=true;
+   if(meters[1].rms>.0001f)checkLoop.engineSeen=true;
+  }
   busy=1;
   if(recording&&!files.put(packet)){drops++;gap=packet.pts;}
   busy=0;
-  if(cable&&!silent&&!cable->fifo.put(packet)){gap=packet.pts;fault=3;}
+  if(cable&&!silent&&!sendOff&&!cable->fifo.put(packet)){gap=packet.pts;fault=3;}
   if(phones&&monitor&&!silent){
-   if(!ai&&compareRaw)copy_n(src,n,packet.data);
-   if(!phones->fifo.put(packet)){gap=packet.pts;fault=3;}
+   if(compareRaw)copy_n(adjusted,n,packet.data);
+   if(!phones->fifo.put(packet))gap=packet.pts;
   }
   pts+=n;src+=n;count-=n;
  }
@@ -157,8 +178,15 @@ API int record(const wchar_t* name){
  });
  return 1;
 }
+API int beginCheck(){
+ if(!active||!c||sendOff||mute||fault)return 0;
+ for(unsigned i=0;i<ni;i++)if(strstr(ins[i].name,"CABLE Output")){
+  checkLoop.begin(&ctx,ins[i].id);return 1;
+ }
+ return 0;
+}
 API void halt(){
- active=false;
+ active=false;checkLoop.stop();
  if(m)ma_device_uninit(&mic);
  if(p)ma_device_uninit(&devP);
  if(c)ma_device_uninit(&devC);
@@ -189,12 +217,16 @@ bool openDevice(ma_device& dev,int id,Output* o){
 }
 API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runtime,const wchar_t* dir){
  halt();for(auto& sample:histogram)sample=0;fault=0;pts=0;gap=-1;overloads=drops=0;mute=monitor=compareRaw=0;peakIn=peakOut=cost=0;diskError=0;
+ for(auto& meter:meters)meter.reset();preNow=preGain;
+ if(head>=0&&head<int(no)&&(head==virt||strstr(outs[head].name,"VB-Audio Virtual Cable")))head=-1;
  if(unsigned(input)>=ni||head>=int(no)||virt>=int(no))return 1;
  if(dir){try{ai=new AiWorker(runtime,dir);}catch(...){return 5;}}
  else{dsp=new DSP;dsp->v=dsp->target=*par;}
  if(!(m=openDevice(mic,input,nullptr))){halt();return 1;}
  if(head>=0&&!(p=openDevice(devP,head,phones=new Output))){halt();return 2;}
+ if(p)phones->volume=listenGain;
  if(virt>=0&&!(c=openDevice(devC,virt,cable=new Output))){halt();return 3;}
+ if(c)cable->volume=sendGain;
  active=true;lastTick=GetTickCount64();
  if((p&&ma_device_start(&devP))||(c&&ma_device_start(&devC))||ma_device_start(&mic)){halt();return 4;}
  return 0;

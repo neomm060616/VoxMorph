@@ -45,6 +45,7 @@ struct Model {
  std::vector<int64_t> mask=std::vector<int64_t>(window,1);
  std::vector<float> features=std::vector<float>(60*768),noise=std::vector<float>(60*192),src=std::vector<float>(9600);
  float tail[800]{},kernel[49]{};
+ bool gpu=false;
  int hop=6720,future=2880,alignment=0;
  double phase=0;
  float envelope=0,gate=0;
@@ -56,7 +57,7 @@ struct Model {
   opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
   int id=nvidia();
   if(id>=0){
-   hop=4320;future=1920;
+   gpu=true;hop=chunkMs?chunkMs.load()*48:4320;future=1920;
    using Append=OrtStatus*(__stdcall*)(OrtSessionOptions*,int);
    auto append=(Append)GetProcAddress(runtimeHandle,"OrtSessionOptionsAppendExecutionProvider_DML");
    if(!append)throw std::runtime_error("DML unavailable");
@@ -96,11 +97,12 @@ struct Model {
   rvc::PitchAcParams cfg;cfg.time_step=.010;cfg.pitch_floor=60;
   double first=0;
   auto f=rvc::pitch_ac(x.data(),x.size(),16000,cfg,&first);
+  float ratio=exp2f(modelShift.load()/12.f),threshold=powf(10.f,gateDb.load()/10.f);
   int64_t pitch[60];float hz[60];
   for(int i=0;i<60;i++){
    int at=(int)std::round((i*.01+.005-first)*100);
    hz[i]=f.empty()?0:float(f[std::clamp(at,0,(int)f.size()-1)]);
-   hz[i]*=1.25992105f; // VCTK F: four semitones on model conditioning only
+   hz[i]*=ratio; // Pitch conditioning only, +4 semitones by default
    float mel=1127*log1pf(hz[i]/700);
    const float lo=1127*log1pf(50.f/700),hi=1127*log1pf(1100.f/700);
    pitch[i]=(int64_t)std::nearbyint(std::clamp((mel-lo)*254/(hi-lo)+1,1.f,255.f));
@@ -126,19 +128,20 @@ struct Model {
   auto wave=gen.Run(Ort::RunOptions{nullptr},gn,gi,4,go,1);
   auto y=result(wave[0],{1,1,9600});
   for(int j=0;j<9600;j++)if(!std::isfinite(y[j]))throw std::runtime_error("non-finite");
-  // Keep the full decoder context, 20 ms overlap, 10 ms SOLA search.
+  // Keep the full decoder context, 10-20 ms overlap, 10 ms SOLA search.
   int left=9600-(hop+future)*5/6;
   y+=left;
+  int blend=blendMs*40;
   int best=0;double score=-1e30;
   for(int k=0;k<=400;k++){
    double num=0,den=1e-8;
-   for(int j=0;j<800;j++){double z=y[k+j];num+=z*tail[j];den+=z*z;}
+   for(int j=0;j<blend;j++){double z=y[k+j];num+=z*tail[j];den+=z*z;}
    double s=num/sqrt(den);if(s>score){score=s;best=k;}
   }
   alignment=best*6/5;
   y+=best;
-  for(int i=0;i<800;i++){
-   float w=.5f-.5f*cosf(3.14159265f*i/799);y[i]=tail[i]*(1-w)+y[i]*w;
+  for(int i=0;i<blend;i++){
+   float w=.5f-.5f*cosf(3.14159265f*i/(blend-1));y[i]=tail[i]*(1-w)+y[i]*w;
   }
   std::copy_n(y+hop*5/6,800,tail);
   int offset=9600-(hop+future)/3-320;
@@ -152,7 +155,7 @@ struct Model {
     energy+=samples[offset+480+k]*samples[offset+480+k]-samples[offset+k]*samples[offset+k];
     envelope=std::max(float(energy/480),envelope*.994f);
    }
-   float goal=std::clamp((envelope-4e-6f)/1.2e-5f,0.f,1.f);
+   float goal=std::clamp((envelope-threshold)/(threshold*3),0.f,1.f);
    gate+=(goal>gate?.007f:.0015f)*(goal-gate);
    out[i]=gate*std::clamp(y[j]+t*(y[j+1]-y[j]),-.99f,.99f);
   }

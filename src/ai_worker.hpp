@@ -17,6 +17,7 @@ struct AiWorker {
  Queue<Packet,128> input,output;
  atomic<bool> quit{false};
  atomic<int> state{1},runs{0};
+ bool gpu=false;
  int hop=6720,preload=400;
  atomic<float> lastMs{0};
  thread worker;
@@ -29,9 +30,9 @@ struct AiWorker {
    try{
     vc::loadRuntime(runtime);
     vc::Model model(dir);
-    hop=model.hop;preload=hop==4320?160:400;
+    gpu=model.gpu;hop=model.hop;preload=gpu?hop/48+70:400;
     vector<float> in(hop),out(hop);
-    for(int k=0;k<(hop==4320?4:1)&&!quit;k++)model.convert(in.data(),out.data());
+    for(int k=0;k<(gpu?4:1)&&!quit;k++)model.convert(in.data(),out.data());
     fill_n(model.tail,800,0.f);
     state=2;
     int used=0;i64 startAt=0;
@@ -83,7 +84,7 @@ struct AiWorker {
  }
 };
 AiWorker* ai=nullptr;
-API int gpuActive(){return ai&&ai->state>=2&&ai->hop==4320;}
+API int gpuActive(){return ai&&ai->state>=2&&ai->gpu;}
 API int aiStatus(float* ms,int* count){
  if(!ai)return 0;
  *ms=ai->lastMs;*count=ai->runs;return ai->state;

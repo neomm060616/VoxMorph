@@ -21,11 +21,15 @@ using V=System.Windows.VerticalAlignment;
 using Forms=System.Windows.Forms;
 class Preset {
  public float[] values;
+ public Mix mix=new Mix();
  public string mic,output,head,engine="DSP",modelId=null;
  public int schemaVersion=1;
 }
 class Config {
  public bool dark;
+ public Mix ai=new Mix();
+ public string aiName="默认音色";
+ public Dictionary<string,Mix> voices=new Dictionary<string,Mix>();
  public string modelDir="";
  public string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"VoiceChanger","Recordings");
  public Dictionary<string,Preset> presets=new Dictionary<string,Preset>();
@@ -60,8 +64,8 @@ partial class MainWindow:Window {
  JavaScriptSerializer json=new JavaScriptSerializer();
  Dictionary<string,float[]> defaults=new Dictionary<string,float[]>{
  {"自然男声",new float[]{-3,-2,90,1,1,0,1}},{"清晰通话",new float[]{2,1,75,1,1,2,1}},{"低沉旁白",new float[]{-5,-3,95,0,1,1,1}}};
- string[] titles={"变声台","设备与路由","设置与诊断"};
- string[] icons={"\uE9D9","\uE7F4","\uE713"};
+ string[] titles={"变声台","设备与路由","设置与诊断","调音工作台"};
+ string[] icons={"\uE9D9","\uE7F4","\uE713","\uE9E9"};
  class Device {
  public int index;public string name,id;public bool cable;
  public override string ToString(){return name;}
@@ -168,13 +172,15 @@ partial class MainWindow:Window {
   var i=devices(1);outputs=devices(0);inputs=i.Where(x=>!x.cable).ToList();heads=outputs.Where(x=>!x.cable).ToList();
   hasCable=i.Any(x=>x.cable)&&outputs.Any(x=>x.cable);
   if(!hasCable)outputs=heads;
-  mic=pick(inputs,conf.current.mic??inputs.Where(x=>x.name.Contains("Realtek")).Select(x=>x.id).FirstOrDefault());dest=pick(outputs,conf.current.output);head=pick(heads,conf.current.head);
+  mic=pick(inputs,conf.current.mic??inputs.Where(x=>x.name.Contains("Realtek")).Select(x=>x.id).FirstOrDefault());dest=pick(outputs,conf.current.output);bool blocked=outputs.Any(x=>x.cable&&x.id==conf.current.head);
+  head=blocked?null:pick(heads,conf.current.head);
+  if(blocked)error="耳返已暂停 · 请改选耳机，不能监听 CABLE Input";
   if(dest!=null&&!dest.cable)head=dest;
   sync();
  }
  void sync(){conf.current.mic=mic==null?null:mic.id;conf.current.output=dest==null?null:dest.id;conf.current.head=head==null?null:head.id;}
  bool routed{get{return dest!=null&&dest.cable;}}
- void apply(){if(running)change(args,muted?1:0,listening?1:0,raw?1:0);}
+ void apply(){syncMix();if(running)change(args,muted?1:0,listening?1:0,raw?1:0);}
  void stop(){
   if(running){note("stop "+report());halt();}phase=0;running=rec=listening=muted=raw=false;
   Array.Clear(metrics,0,metrics.Length);save();
@@ -185,6 +191,7 @@ partial class MainWindow:Window {
   else if(needScan){refresh();}
   else if(mic==null)error="未找到麦克风，请连接设备后重新检测";
   else{
+   syncMix();
    int result=aiMode?startEngine(mic.index,head==null?-1:head.index,routed?dest.index:-1,args,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"onnxruntime.dll"),modelDir):start(mic.index,head==null?-1:head.index,routed?dest.index:-1,args);
    if(result!=0){error=new[]{"","麦克风不可用，请检查系统权限","监听设备不可用","虚拟输出不可用","音频流启动失败","AI 线程创建失败"}[result];needScan=true;}
    else{running=true;note("start "+(aiMode?"RVC":"DSP")+" "+mic+" / "+head+" / "+dest+" "+json.Serialize(args));}
@@ -214,6 +221,7 @@ partial class MainWindow:Window {
    clock.Text=rec?TimeSpan.FromSeconds(metrics[7]/48000).ToString(@"hh\:mm\:ss"):"00:00";
    latency.Text=running&&(!aiMode||blocks>0)?(aiMode?workerMs:metrics[2]).ToString("F2")+" ms":"未测量";
   }
+  if(page==3)updateBench();
   if(page==2)diag.Text="欠载次数     "+(metrics[10]+metrics[16])+"\n录音丢块     "+metrics[5]+"\n队列深度     "+metrics[11]+" / "+metrics[17]+"\n时钟修正     "+metrics[13]+" / "+metrics[19]+" ppm\n内部 P50 / P95   "+metrics[22].ToString("F2")+" / "+metrics[23].ToString("F2")+" ms\n本机虚拟麦克风 P95    未测量";
  }
 

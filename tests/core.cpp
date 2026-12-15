@@ -19,6 +19,18 @@ int main(){setbuf(stdout,NULL);
  short s;int energy=0;
  for(int i=0;i<48000;i++){assert(fread(&s,2,1,f));if(i<24000)energy+=abs(s);else assert(!s);}
  assert(energy>0);fclose(f);halt();
+ // Test actual callback routing without sending the source to a physical speaker.
+ dsp=new DSP;dsp->v=dsp->target=v;active=true;mute=0;monitor=compareRaw=1;
+ phones=new Output;cable=new Output;
+ Packet a{},b{};
+ for(int j=0;j<100;j++){
+  sendOff=j%2;callback(nullptr,nullptr,x,240);
+  assert(phones->fifo.get(a)&&!memcmp(a.data,x,sizeof x));
+  if(sendOff)assert(!cable->fifo.get(b));
+  else assert(cable->fifo.get(b)&&memcmp(b.data,x,sizeof x));
+ }
+ monitor=0;sendOff=false;callback(nullptr,nullptr,x,240);
+ assert(cable->fifo.get(b)&&!phones->fifo.get(a));halt();
  Output o;Packet z{};z.n=240;
  for(int i=0;i<16;i++)assert(o.fifo.put(z));assert(!o.fifo.put(z));
  o.render(y,240);assert(o.ppm>0);
