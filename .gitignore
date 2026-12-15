@@ -1,0 +1,14 @@
+/build/
+/release/
+/vendor/account.dat
+/vendor/username.txt
+/docs/SHA256.txt
+*.wav
+*.log
+*.bin
+*.exe
+*.dll
+*.zip
+*.user
+.env*
+.vs/
