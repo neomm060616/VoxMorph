@@ -88,16 +88,19 @@ partial class MainWindow {
  bool full084;
  volatile string gpu084="GPU —";
  bool probing084;
+ [DllImport(dll)] static extern uint inferencePid084();
+ [DllImport(dll)] static extern int inferenceHop084();
  void pollGpu084(){
   if(probing084)return;
   probing084=true;
   int pid;using(var proc=Process.GetCurrentProcess())pid=proc.Id;
+  uint worker=inferencePid084();
   Task.Run(delegate{
    try{
     string prefix="pid_"+pid+"_";
     var category=new PerformanceCounterCategory("GPU Process Memory");
     float used=0;bool valid=false;
-    foreach(string instance in category.GetInstanceNames().Where(x=>x.StartsWith(prefix))){
+    foreach(string instance in category.GetInstanceNames().Where(x=>x.StartsWith(prefix)||(worker>0&&x.StartsWith("pid_"+worker+"_")))){
      using(var pc=new PerformanceCounter("GPU Process Memory","Dedicated Usage",instance,true)){
       used+=pc.NextValue();valid=true;
      }
@@ -132,7 +135,7 @@ partial class MainWindow {
    long under=(long)(metrics[10]+metrics[16]);adjust084(load084,running&&under>prevUnder084,full084);prevUnder084=under;
    if(page==2&&++seconds084%4==1)pollGpu084();
   }
-  if(page==2&&resources084!=null)resources084.Text=engineInfo()+" · 系统 CPU "+(load084<0?"—":load084.ToString("0")+"%")+" · "+gpu084+
+  if(page==2&&resources084!=null)resources084.Text=engineInfo()+(running&&aiMode&&inferenceHop084()>0?" · 实际步长 "+(inferenceHop084()/48)+" ms":"")+" · 系统 CPU "+(load084<0?"—":load084.ToString("0")+"%")+" · "+gpu084+
    "\n绘图上限 "+(1000/deskTimer.Interval.TotalMilliseconds).ToString("0")+" Hz · "+(full084?"全屏限制":stage084>0?"负载保护":"常规")+
    " · WPF Tier "+(System.Windows.Media.RenderCapability.Tier>>16);
  }

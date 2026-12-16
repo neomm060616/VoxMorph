@@ -37,7 +37,18 @@ partial class MainWindow {
   timer.Interval=TimeSpan.FromMilliseconds(100);timer.Tick+=delegate{if(logged){if(visual==null)observeDesk();remoteTick();if(++externalTicks%10==0)pollExternal();}update();};timer.Start();
   Closing+=(sender,e)=>{if(clipBusy){error="文件仍在处理中，请稍后关闭";e.Cancel=true;return;}if(visual!=null){visual.Close();if(visual!=null){e.Cancel=true;return;}}timer.Stop();if(!logged)return;observeDesk();if(memory!=null)rememberDesk();saveProject();finishTake(false);stop();closeExternal();leavePreview();};
  }
+ [System.Runtime.InteropServices.DllImport(dll,CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
+ static extern int inferenceChild084(IntPtr map,IntPtr request,IntPtr response,IntPtr owner,string runtime);
  [STAThread] static void Main(){
+  var cmd=Environment.GetCommandLineArgs();
+  if(cmd.Length>1&&cmd[1]=="--stream-084"){
+   Environment.ExitCode=6;
+   if(cmd.Length!=6)return;
+   var handles=new IntPtr[4];
+   for(int j=0;j<4;j++){long n;if(!long.TryParse(cmd[j+2],out n)||n<=0)return;handles[j]=new IntPtr(n);}
+   Environment.ExitCode=inferenceChild084(handles[0],handles[1],handles[2],handles[3],
+    Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"onnxruntime.dll"));return;
+  }
   if(Environment.GetCommandLineArgs().Length==2&&Environment.GetCommandLineArgs()[1]=="--offline-084"){
    Environment.ExitCode=worker084();return;
   }

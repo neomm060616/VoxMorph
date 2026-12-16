@@ -13,11 +13,12 @@
 #endif
 #include "rvc.hpp"
 #include "reference.hpp"
+#include "inference084.hpp"
 
 struct AiWorker {
  Queue<Packet,128> input,output;
  atomic<bool> quit{false};
- atomic<int> state{1},runs{0};
+ atomic<int> state{1},runs{0};atomic<DWORD> processId{0};
  bool gpu=false;
  int hop=6720,preload=400;
  atomic<float> lastMs{0};
@@ -30,17 +31,16 @@ struct AiWorker {
  explicit AiWorker(wstring runtime,wstring dir){
   worker=thread([this,runtime,dir]{
    try{
-    vc::loadRuntime(runtime);
+    isolated084::Bridge model(quit);model.start(runtime,dir);
     auto stream=[&](auto& model){
     SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_ABOVE_NORMAL);
+    processId=GetProcessId(model.process.h);
     gpu=model.gpu;hop=model.hop;preload=(useReference?220:gpu?hop/48+70:400)+int(knobs[Reserve]);
     vector<float> in(hop),out(hop);
-    for(int k=0;k<(gpu?4:1)&&!quit;k++)model.convert(in.data(),out.data());
-    if constexpr(is_same_v<decay_t<decltype(model)>,vc::Model>)fill_n(model.tail,800,0.f);
     state=2;
     int used=0;i64 startAt=0;
     while(!quit&&!fault){
-     Packet a;if(!input.get(a)){Sleep(1);continue;}
+     Packet a;if(!input.get(a)){if(WaitForSingleObject(model.process.h,1)==WAIT_OBJECT_0)throw isolated084::Failure{7};continue;}
      for(int j=0;j<a.n;j++){
       if(!used)startAt=a.pts+j;
       in[used++]=a.data[j];
@@ -59,18 +59,10 @@ struct AiWorker {
      }
     }
     };
-    if(useReference){
-     auto model=make_unique<refvc::Stream>(dir,identityVector,opt(Threads,1),opt(Flow,2));
-     stream(*model);
-    }else{vc::Model model(dir);stream(model);}
-   }catch(const Ort::Exception& e){
-    fault=e.GetOrtErrorCode()==ORT_EP_FAIL?12:state==1?6:7;
-   }catch(const std::exception& e){
-    const char* why=e.what();
-    if(strstr(why,"index "))fault=13;
-    else if(strstr(why,"NVIDIA")||strstr(why,"DML")||strstr(why,"onnxruntime.dll")||strstr(why,"ORT 1."))fault=12;
-    else fault=state==1?6:7;
-   }catch(...){fault=state==1?6:7;}
+    stream(model);
+   }catch(const isolated084::Cancelled&){return;}
+   catch(const isolated084::Failure& failure){if(!quit)fault=failure.code;}
+   catch(...){if(!quit)fault=state==1?6:7;}
   });
  }
  ~AiWorker(){quit=true;if(worker.joinable())worker.join();}
@@ -105,6 +97,8 @@ struct AiWorker {
  }
 };
 AiWorker* ai=nullptr;
+API unsigned inferencePid084(){return ai?ai->processId.load():0;}
+API int inferenceHop084(){return ai&&ai->state>=2?ai->hop:0;}
 API int gpuActive(){return ai&&ai->state>=2&&ai->gpu;}
 API int aiStatus(float* ms,int* count){
  if(!ai)return 0;
