@@ -112,7 +112,10 @@ class LiveSendCheck {
   return Math.Sqrt(sum/(b-a));
  }
  static async Task Run(Window w,string dir){
-  if(mode=="soak"||mode=="soak-ai"){await RunSoak(w,mode=="soak-ai");return;}
+  if(mode=="soak"||mode.StartsWith("soak-ai")){
+   int speed=mode.EndsWith("-hq")?2:mode.EndsWith("-studio")?3:-1;
+   await RunSoak(w,mode.StartsWith("soak-ai"),speed);return;
+  }
   string tone= capturePrefix+"-tone.wav",wav=capturePrefix+".wav",meta=capturePrefix+".meta";
   string play=voiceFile;
   if(play==""){WriteTone(tone,20);play=tone;}
@@ -278,7 +281,7 @@ class LiveSendCheck {
   }
   if(voiceFile=="")File.Delete(tone);
  }
- static async Task RunSoak(Window w,bool ai){
+ static async Task RunSoak(Window w,bool ai,int speed){
   string tone=capturePrefix+"-tone.wav";
   if(voiceFile=="")WriteTone(tone,20);
   else if(!File.Exists(voiceFile))throw new Exception("soak voice file not found");
@@ -302,6 +305,7 @@ class LiveSendCheck {
   Call(w,"refresh");
   if(Get(w,"mic")==null||Get(w,"dest")==null)throw new Exception("soak device refresh failed: "+(string)Get(w,"error"));
   if(ai)Call(w,"selectEngine",new object[]{true,false});
+  if(ai&&speed>=0)Call(w,"speed084",new object[]{speed});
   Call(w,"toggle");
   if(ai)for(int i=0;i<300&&(int)Get(w,"phase")<3&&(bool)Get(w,"running");i++)await Task.Delay(100);
   if(!(bool)Get(w,"running")||(ai&&(int)Get(w,"phase")<3))throw new Exception("soak engine did not start: "+(string)Get(w,"error"));
@@ -336,7 +340,7 @@ class LiveSendCheck {
    }
   }catch(Exception ex){
    var m=(double[])Get(w,"metrics");
-   notes.Add("soak failure t="+sw.Elapsed.TotalSeconds.ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+" "+ex.Message+" running="+(bool)Get(w,"running")+" sendMuted="+(bool)Get(w,"sendMuted")+" phase="+(int)Get(w,"phase")+" fault="+m[4]+" drops="+m[5]+" overload="+m[9]+" err="+(string)Get(w,"error"));
+   notes.Add("soak failure t="+sw.Elapsed.TotalSeconds.ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+" "+ex.Message+" running="+(bool)Get(w,"running")+" sendMuted="+(bool)Get(w,"sendMuted")+" phase="+(int)Get(w,"phase")+" fault="+m[4]+" drops="+m[5]+" overload="+m[9]+" worker="+(float)Get(w,"workerMs")+" maxWorker="+maxWorker+" err="+(string)Get(w,"error"));
    File.WriteAllLines(capturePrefix+"-soak.txt",notes);
    throw;
   }
