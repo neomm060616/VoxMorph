@@ -197,7 +197,7 @@ partial class MainWindow {
     continue;
    }
    var drag=new Thumb{Cursor=Cursors.SizeAll,Opacity=0};
-   var label=new Grid();label.Children.Add(T("⠿   "+paneNames[i],16,"ink",true));label.Children.Add(drag);
+   var label=new Grid();label.Children.Add(T("⠿   "+local084(paneNames[i]),16,"ink",true));label.Children.Add(drag);
    F header=deskPlan.simple?(F)T(paneNames[i],16,"primary",true):row("* 65 5 43",label,btn("浮出",()=>arrangeDesk(delegate{
     p.floating=true;if(p.screen==""){p.screen=deskPlan.main.screen;p.left=deskPlan.main.left+45;p.top=deskPlan.main.top+60;}
    })),null,btn("−",()=>arrangeDesk(()=>p.hidden=true)));

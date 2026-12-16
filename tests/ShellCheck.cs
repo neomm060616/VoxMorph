@@ -61,6 +61,18 @@ class ShellCheck {
   catch(TargetInvocationException ex){Check(ex.InnerException is InvalidDataException);}
   Console.WriteLine("PASS theme pack roundtrip x4, reject radius 25");
   var config=getConfig(type,w);
+  var loc=config.GetType().GetField("locale084");
+  loc.SetValue(config,2);
+  Check((string)type.GetMethod("local084",flags).Invoke(w,new object[]{"可视化工作区"})=="Visual Workspace");
+  loc.SetValue(config,1);Check((string)type.GetMethod("local084",flags).Invoke(w,new object[]{"可视化工作区"})=="視覺化工作區");
+  loc.SetValue(config,0);
+  var td=type.GetNestedType("TextData",BindingFlags.NonPublic);
+  string data="{\"schemaVersion\":1,\"culture\":\"fr\",\"strings\":{\"nav.workspace\":\"Atelier\"}}";
+  var value=td.GetMethod("parse").Invoke(Activator.CreateInstance(td,new object[]{data}),null);
+  Check(value!=null);
+  try{td.GetMethod("parse").Invoke(Activator.CreateInstance(td,new object[]{data.Replace("1,","1,\"schemaVersion\":1,")}),null);throw new Exception("duplicate");}
+  catch(TargetInvocationException ex){Check(ex.InnerException is InvalidDataException);}
+  Console.WriteLine("PASS navigation translations and language pack validation");
   for(int i=0;i<3;i++){
    config.GetType().GetField("controlStyle").SetValue(config,i);
    callHome(type,w,i);type.GetMethod("go",flags).Invoke(w,new object[]{3});

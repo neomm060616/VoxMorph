@@ -132,7 +132,7 @@ partial class MainWindow:Window {
   else Background=brush("#F4F7FB");
  }
  TextBlock T(string text,double fs=16,string col="ink",bool bold=false){
-  return new TextBlock{Text=text,FontSize=fs,Foreground=color(col),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,VerticalAlignment=V.Center,TextTrimming=TextTrimming.CharacterEllipsis};}
+  return new TextBlock{Text=local084(text),FontSize=fs,Foreground=color(col),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,VerticalAlignment=V.Center,TextTrimming=TextTrimming.CharacterEllipsis};}
  F icon(string s,string col="ink"){if(s=="\uE9D9"){var waveform=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=V.Center};foreach(int height in new[]{6,15,25,14,7})waveform.Children.Add(new Border{Width=3,Height=height,CornerRadius=new CornerRadius(2),Margin=new Thickness(1,0,1,0),Background=color(col)});return waveform;}var t=T(s,21,col);t.FontFamily=new FontFamily("Segoe MDL2 Assets");return t;}
  StackPanel stack(params F[] items){var s=new StackPanel();foreach(var a in items)if(a!=null)s.Children.Add(a);return s;}
  Grid row(string widths,params F[] items){
@@ -147,6 +147,7 @@ partial class MainWindow:Window {
  Border box(F content,string bg="card",double inset=18,double radius=9,bool border=true){
   return new Border{Background=color(bg),BorderBrush=color("line"),BorderThickness=new Thickness(border?1:0),CornerRadius=new CornerRadius(radius==9&&conf.customSkin!=null?conf.customSkin.radius:radius),Padding=new Thickness(inset),Child=content};}
  Button btn(object text,Action action,string style=""){
+  if(text is string)text=local084((string)text);
   var b=new Button{Content=text,Foreground=color(style=="main"?"on":style=="accent"||style=="selected"?"primary":"ink"),Background=color(style=="main"?"primary":style=="selected"?"tint":style=="plain"?"side":"card"),BorderBrush=color(style=="main"?"primary":style=="accent"?"primary":style=="plain"?"side":style=="selected"?"tint":"line"),FontSize=15,FontWeight=FontWeights.Medium};
   if(action==null)b.IsEnabled=false;else b.Click+=delegate{action();};return b;}
  TextBlock title(string name){return T(name,18,"ink",true);}

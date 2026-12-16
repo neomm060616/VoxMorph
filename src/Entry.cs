@@ -15,7 +15,7 @@ partial class MainWindow {
 
  bool accountAvailable;
  void openProfile(){
-  logged=true;loadPreferences();loadProject();loadWindowHint();refresh();openMemory();page=conf.startPage==0?0:8;
+  logged=true;loadPreferences();loadLocale();loadProject();loadWindowHint();refresh();openMemory();page=conf.startPage==0?0:8;
  }
  MainWindow(){
   Title="VoxMorph 0.8.4 · Alpha 1";FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=16;

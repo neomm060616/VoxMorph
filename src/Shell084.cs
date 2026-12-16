@@ -48,7 +48,7 @@ partial class MainWindow {
   int a=conf.startPage,b=conf.controlStyle;
   if(a<0||a>=homeNames.Length)a=conf.startPage=0;
   if(b<0||b>=styles084.Length)b=conf.controlStyle=0;
-  return box(stack(title("工作环境"),gap(),
+  return box(stack(title("工作环境"),gap(),languagePanel(),gap(),
    row("* 5 * 5 *",btn("编辑主题",editSkin),null,btn("导入主题",loadSkin),null,btn("导出主题",exportSkin)),gap(),
    row("122 *",T("默认首页"),combo(homeNames,homeNames[a],s=>{conf.startPage=Array.IndexOf(homeNames,s);save();})),
    gap(),row("122 *",T("调参控件"),combo(styles084,styles084[b],s=>{conf.controlStyle=Array.IndexOf(styles084,s);save();render();}))));
