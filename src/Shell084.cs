@@ -12,18 +12,36 @@ partial class Config {
 partial class MainWindow {
  readonly string[] homeNames={"经典工作台","极简","音色卡片"};
  readonly string[] styles084={"扁平滑杆","机械旋钮","精密步进"};
+ int shownHome;
+ readonly Guid session084=Guid.NewGuid();
+ long stream084;
+ static readonly System.Collections.Generic.Dictionary<string,string> viewPhases=new System.Collections.Generic.Dictionary<string,string>{
+  {"workspace.visual-desk","A1"},{"view.eq","A2"},{"view.shape","A2"},{"view.nodes","A3"},{"view.match","A4"},{"view.multitrack","B1"}
+ };
+ bool navigate084(string id){
+  string phase;
+  if(!viewPhases.TryGetValue(id,out phase)){error="未知工作区视图";return false;}
+  if(id=="workspace.visual-desk"){openVisual();return true;}
+  error=id+" 尚未接入 · "+phase;return false;
+ }
+ bool allowNavigation(){
+  if(clipBusy||takeButton!=null){error="请先结束当前试录或文件任务";return false;}
+  if(page==7&&!saveProject())return false;
+  return true;
+ }
  void home084(int value){
-  conf.startPage=value;save();go(value==0?0:8);
+  if(value<0||value>2||!allowNavigation())return;
+  shownHome=value;leavePreview();page=value==0?0:8;render();
  }
  F landing084(){
   var panel=stack(row("* 12 * 12 *",btn(homeNames[0],()=>home084(0)),null,
-   btn(homeNames[1],()=>home084(1),conf.startPage==1?"selected":""),null,
-   btn(homeNames[2],()=>home084(2),conf.startPage==2?"selected":"")),gap(24),
+   btn(homeNames[1],()=>home084(1),shownHome==1?"selected":""),null,
+   btn(homeNames[2],()=>home084(2),shownHome==2?"selected":"")),gap(24),
    box(stack(T(kind,25,"primary",true),gap(8),T(refMode?conf.refName:aiMode?conf.aiName:conf.selected,28,"ink",true),
     gap(12),T(routeText(),15,"sub"),line(),
     row("* 10 * 10 *",btn(running?"停止变声":needScan?"重新检测":"开始变声",toggle,"main"),null,
      btn("设备与路由",()=>go(1)),null,btn("可视化工作区",openVisual,"accent"))),"card",27));
-  if(conf.startPage==2){
+  if(shownHome==2){
    var cards=new WrapPanel();
    Action<string,string,Action> card=(name,type,select)=>{
     var b=btn(stack(T(type,13,"primary",true),gap(9),T(name,17,"ink",true)),select);
@@ -42,6 +60,8 @@ partial class MainWindow {
    panel.Children.Add(gap(18));panel.Children.Add(T("切换引擎将停止当前音频，发送需重新确认",14,"sub"));
    panel.Children.Add(gap());panel.Children.Add(cards);
   }
+  panel.Children.Add(gap(16));
+  panel.Children.Add(btn(shownHome==conf.startPage?"当前为默认首页":"将此布局设为默认",delegate{conf.startPage=shownHome;save();render();}));
   return panel;
  }
  F preferences084(){

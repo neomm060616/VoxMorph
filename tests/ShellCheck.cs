@@ -78,7 +78,11 @@ class ShellCheck {
    callHome(type,w,i);type.GetMethod("go",flags).Invoke(w,new object[]{3});
    w.Measure(new Size(1280,800));w.Arrange(new Rect(0,0,1280,800));
   }
-  Console.WriteLine("PASS 3 home layouts + controls constructed");
+  Check((int)config.GetType().GetField("startPage").GetValue(config)==0);
+  var initialStream=type.GetField("stream084",flags).GetValue(w);
+  Check(!(bool)type.GetMethod("navigate084",flags).Invoke(w,new object[]{"view.nodes"}));
+  Check(initialStream.Equals(type.GetField("stream084",flags).GetValue(w)));
+  Console.WriteLine("PASS 3 home layouts + controls constructed, saved preference unchanged, unsupported view guarded");
   w.ShowInTaskbar=false;w.Opacity=0;w.Show();
   Func<string,object[],object> call=(name,x)=>type.GetMethod(name,flags).Invoke(w,x);
   Func<string,object> get=name=>type.GetField(name,flags).GetValue(w);

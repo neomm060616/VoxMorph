@@ -51,6 +51,7 @@ partial class MainWindow:Window {
  [DllImport(dll)] static extern int aiStatus(out float ms,out int blocks);
  string modelDir{get{return string.IsNullOrEmpty(conf.modelDir)?rootDir:conf.modelDir;}}
  void selectEngine(bool useAI,bool reference=false){
+  if(takeButton!=null){error="试录中不能切换引擎";return;}
   if(useAI==aiMode&&refMode==reference)return;
   if(rec){error="请先停止录音再切换引擎";return;}
   if(clipBusy||externalRvcActive){error="请先结束文件处理或关闭 RVC 原窗，再使用内置引擎";return;}
@@ -231,7 +232,8 @@ partial class MainWindow:Window {
  void stop(){
   if(running){
    if(state!=null)state.Text="●  退出中";publish(0);
-   note("stop "+report());halt();
+   note("stop "+report());halt();stream084++;
+   if(previewOnly){restoreStacks();draft=postFrame();if(visual!=null)refreshPanels();notice084("音频已停止，试听草稿失效");}
   }
   sendMuted=true;Array.Clear(boardMeters,0,boardMeters.Length);routeMask=0;Array.Clear(endpoints,0,endpoints.Length);phase=blocks=0;workerMs=0;running=rec=listening=muted=raw=solo=false;
   Array.Clear(metrics,0,metrics.Length);if(logged)save();
@@ -252,7 +254,9 @@ partial class MainWindow:Window {
    int h=head==null?-1:head.index,v=routed?dest.index:-1;
    int result=aiMode?startEngine(mic.index,h,v,args,Path.Combine(rootDir,"onnxruntime.dll"),refMode?refDir:modelDir):start(mic.index,h,v,args);
    if(result!=0){error=openError(result);needScan=result==1||result==4||result>=10;note("start error="+result);}
-   else{running=true;if(previewOnly&&deskMode==deskEngine)audition084(draft);note("start "+kind+" 48000 mono-stereo "+mic+" / "+head+" / "+dest+" / "+targetMic+" "+json.Serialize(args));}
+   else{running=true;stream084++;
+    if(previewOnly){restoreStacks();draft=postFrame();if(visual!=null)refreshPanels();notice084("流已重建，请重新试听");}
+    note("start "+kind+" 48000 mono-stereo "+mic+" / "+head+" / "+dest+" / "+targetMic+" "+json.Serialize(args));}
   }
   render();
  }
@@ -274,7 +278,7 @@ partial class MainWindow:Window {
    if(rec&&metrics[8]>0){finish();rec=false;error="录音已停止，磁盘写入错误";render();}
    if(++ticks%10==0)note(report());
   }
-  state.Text="●  "+sessionText();
+  state.Text=rec?"●  录音 "+TimeSpan.FromSeconds(metrics[7]/48000).ToString(@"mm\:ss"):"●  "+sessionText();
   if(routeLabel!=null)routeLabel.Text=routeText();
   tickPlayer();
   if(page==0&&showLive&&running)engine.Text=engineInfo();

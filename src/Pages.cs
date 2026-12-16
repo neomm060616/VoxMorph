@@ -155,7 +155,7 @@ partial class MainWindow {
   diag=T("",16);diag.LineHeight=36;
   return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.4 Alpha 1"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{maskTab=6;go(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
  }
- void go(int n){if(page==7)saveProject();leavePreview();page=n;render();}
+ void go(int n){if(!allowNavigation())return;leavePreview();page=n;render();}
  void setTheme(bool d){setPalette(d?1:0);}
  int paletteId{get{return conf.palette==2||conf.palette==3?conf.palette:conf.dark?1:0;}}
  void setPalette(int id){conf.customSkin=null;conf.palette=id;conf.dark=id!=0;save();render();}
@@ -171,12 +171,12 @@ partial class MainWindow {
   foreach(int i in new[]{0,7,6,4,1}){
    int n=i;bool on=i==navPage();var b=btn(label(icons[i],titles[i],on?"primary":"ink"),()=>{if(n==6)maskTab=8;go(n);},on?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;nav.Children.Add(b);nav.Children.Add(gap(5));
   }
-  nav.Children.Add(btn("首页",()=>go(conf.startPage==0?0:8),"plain"));
-  nav.Children.Add(btn("可视化工作区",openVisual,"accent"));
+  nav.Children.Add(btn("首页",()=>home084(conf.startPage),"plain"));
+  nav.Children.Add(btn("可视化工作区",()=>navigate084("workspace.visual-desk"),"accent"));
   var side=new DockPanel();var bottom=stack(btn(emergency?"解除外发急停":"外发急停  Ctrl+F12",()=>emergencyAction(emergency),"selected"),gap(8),pad(label("\uE77B",user),14),gap(20),btn(accountAction,logout,"selected"),gap(9));DockPanel.SetDock(bottom,Dock.Bottom);side.Children.Add(bottom);side.Children.Add(new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
   state=T("",16,"sub");warning=T(error,15,"bad");
   warning.TextWrapping=TextWrapping.Wrap;warning.MaxHeight=65;
-  var header=row("Auto 12 116 * 111 10 52",T(titles[page],27,"ink",true),null,state,warning,btn(new[]{"极昼白","星云紫","录音棚黑","赛博霓虹"}[paletteId],()=>setPalette((paletteId+1)%4)),null,btn(icon("\uE713"),()=>go(2)));
+  var header=row("Auto 12 156 * 111 10 52",T(titles[page],27,"ink",true),null,state,warning,btn(new[]{"极昼白","星云紫","录音棚黑","赛博霓虹"}[paletteId],()=>setPalette((paletteId+1)%4)),null,btn(icon("\uE713"),()=>go(2)));
   refreshBoard=null;showOfficial=null;remoteTab=false;
   F body=page==8?landing084():page==0?tuningPage():page==7?dubPage():page==1?routing():page==3?workbench():page==4?consolePage():page==5?rvcPage():page==6?maskPage():settings();
   if(page!=4&&page!=8)body=stack(sectionTabs(),gap(14),body);

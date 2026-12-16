@@ -138,7 +138,9 @@ partial class MainWindow {
   loadPlan();observeDesk();if(memory==null)openMemory();if(lastEdit==-2)rememberDesk();
   visual=window084("VoxMorph   /   可视化工作区",this,deskPlan.main);
   visual.MinWidth=660;visual.MinHeight=420;
-  visual.Closing+=delegate{
+  visual.Closing+=(sender,e)=>{
+   if(previewOnly&&!draft.SequenceEqual(liveBaseline)&&MessageBox.Show(visual,"关闭会放弃未应用的耳返草稿，已保存快照不受影响。继续？","结束试听",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes){e.Cancel=true;return;}
+   if(takeButton!=null){finishTake(false);error="工作区关闭，已取消试录";}
    deskTimer.Stop();deskTimer.Tick-=tickDesk;
    Microsoft.Win32.SystemEvents.DisplaySettingsChanged-=display084;
    savePlan();observeDesk();restoreStacks();rememberDesk();scopeRead(0,null,null);
@@ -281,7 +283,8 @@ partial class MainWindow {
   }
   deskStatus.Text=kind+"    /    "+sessionText()+"    ·    "+(previewOnly?"仅耳返草稿"+(!running||!listening?"（请先开启变声和耳返）":""):"实时参数")+"    ·    "+(emergency?"外发急停":sendMuted?"发送关闭":"发送已启用")+"    /    Ctrl+Z、Ctrl+Y";
   if(DateTime.UtcNow<noticeUntil)deskStatus.Text=historyNotice;
-  if(route084!=null)route084.Text=routeText();
+  if(route084!=null)route084.Text=routeText()+" · 流 "+stream084;
+  deskStatus.ToolTip="本机会话 "+session084.ToString("N")+" / "+stream084;
   if(visual.WindowState==WindowState.Minimized&&floats.All(f=>f==null||f.WindowState==WindowState.Minimized)){
    scopeRead(0,null,null);return;
   }
