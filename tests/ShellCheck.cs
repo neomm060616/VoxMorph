@@ -89,6 +89,15 @@ class ShellCheck {
   var current=(float[])type.GetProperty("val",flags).GetValue(w,null);
   float start=current[0];current[0]=6;
   call("observeDesk",null);
+  const string legacy="{\"current\":{\"values\":[2,1,100,1,1,0,1],\"mic\":\"mock\"},\"presets\":{}}";
+  var candidate=(System.Collections.IDictionary)call("planImport084",new object[]{legacy});
+  Check(candidate.Count==1);
+  call("commitDsp084",new object[]{candidate});
+  Check(((System.Collections.IDictionary)call("planImport084",new object[]{legacy})).Count==1);
+  Check(((System.Collections.IDictionary)call("planImport084",new object[]{legacy.Replace("[2,1","[4,1")})).Count==2);
+  try{call("planImport084",new object[]{legacy.Replace("[2,1","[99,1")});throw new Exception("bad import");}
+  catch(TargetInvocationException){}
+  Console.WriteLine("PASS DSP preset import, conflict, duplicate and invalid input");
   call("openVisual",null);
   call("stepDesk",new object[]{false});
   Check(current[0]==start);

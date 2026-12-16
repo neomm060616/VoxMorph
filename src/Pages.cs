@@ -149,7 +149,7 @@ partial class MainWindow {
  F settings(){
   var path=T(conf.path,14,"sub");path.ToolTip=conf.path;
   var chooseDir=btn("更改目录",delegate{using(var d=new Forms.FolderBrowserDialog{SelectedPath=conf.path})if(d.ShowDialog()==Forms.DialogResult.OK){conf.path=d.SelectedPath;save();render();}});chooseDir.IsEnabled=!rec;
-  var left=stack(preferences084(),gap(16),performancePanel(),gap(16),box(stack(title("外观"),gap(18),row("* 18 *",preview(false),null,preview(true)),gap(14),row("* 18 *",btn("录音棚黑",()=>setPalette(2),paletteId==2?"accent":""),null,btn("赛博霓虹",()=>setPalette(3),paletteId==3?"accent":"")),gap(),T("点击顶栏主题名可循环切换",15,"sub"))),gap(16),
+  var left=stack(preferences084(),gap(16),profilePanel084(),gap(16),performancePanel(),gap(16),box(stack(title("外观"),gap(18),row("* 18 *",preview(false),null,preview(true)),gap(14),row("* 18 *",btn("录音棚黑",()=>setPalette(2),paletteId==2?"accent":""),null,btn("赛博霓虹",()=>setPalette(3),paletteId==3?"accent":"")),gap(),T("点击顶栏主题名可循环切换",15,"sub"))),gap(16),
    box(stack(title("录音文件"),gap(18),T("录音目录"),gap(),row("* 9 122",box(path,"field",10),null,chooseDir),gap(),row("* 140",T("WAV · 48 kHz / 立体声 PCM16",15,"sub"),btn("打开文件夹",folder)))),gap(16),
    networkPanel(),gap(16),box(stack(title("账号"),gap(18),row("* 140",label("\uE77B",user),btn(accountAction,logout)))));
   diag=T("",16);diag.LineHeight=36;
