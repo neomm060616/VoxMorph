@@ -326,12 +326,16 @@ class LiveSendCheck {
   var sw=Stopwatch.StartNew();int nextReport=60;
   try{
    while(sw.Elapsed.TotalSeconds<soakSeconds){
-    await Task.Delay(1000);
+    await Task.Delay(100);
     if(!(bool)Get(w,"running")||(bool)Get(w,"sendMuted"))throw new Exception("soak interrupted: "+(string)Get(w,"error"));
     if(ai&&(int)Get(w,"phase")<3)throw new Exception("soak inference left ready state");
     var m=(double[])Get(w,"metrics");
     maxFault=Math.Max(maxFault,(long)m[4]);maxDrops=Math.Max(maxDrops,(long)m[5]);maxOverload=Math.Max(maxOverload,(long)m[9]);
-    if(ai)maxWorker=Math.Max(maxWorker,(long)(float)Get(w,"workerMs"));
+    if(ai){
+     var args=new object[]{0f,0};
+     type.GetMethod("aiStatus",flags).Invoke(null,args);
+     maxWorker=Math.Max(maxWorker,(long)(float)args[0]);
+    }
     maxRss=Math.Max(maxRss,Process.GetCurrentProcess().WorkingSet64);
     if(sw.Elapsed.TotalSeconds>=nextReport){
      Console.WriteLine("SOAK t="+nextReport+"s fault="+maxFault+" drops="+maxDrops+" overload="+maxOverload+" rssMB="+(maxRss/1048576));
