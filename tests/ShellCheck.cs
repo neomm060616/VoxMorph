@@ -207,6 +207,7 @@ class ShellCheck {
   engine(true,false);
   config.GetType().GetField("retry084").SetValue(config,true);
   Check((bool)call("mayRetry",new object[]{7}));
+  Check(!(bool)call("retryConsent084",null));
   type.GetField("emergency",flags).SetValue(w,true);
   Check(!(bool)call("mayRetry",new object[]{7}));
   type.GetField("emergency",flags).SetValue(w,false);

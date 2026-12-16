@@ -54,6 +54,11 @@ template<class T> struct SessionPtr{
  T* p=nullptr;
  ~SessionPtr(){if(p)p->Release();}
 };
+inline int readerMerge084(int current,DWORD pid){
+ if(current<0||pid==GetCurrentProcessId())return current;
+ if(!pid)return -1;
+ return current&&current!=int(pid)?-2:int(pid);
+}
 API int readerPid(const wchar_t* endpointId){
  if(!endpointId||!*endpointId)return -1;
  SessionPtr<IMMDeviceEnumerator> list;SessionPtr<IMMDevice> dev;
@@ -63,12 +68,14 @@ API int readerPid(const wchar_t* endpointId){
  FAILED(list.p->GetDevice(endpointId,&dev.p))||
  FAILED(dev.p->Activate(__uuidof(IAudioSessionManager2),CLSCTX_ALL,nullptr,(void**)&mgr.p))||
  FAILED(mgr.p->GetSessionEnumerator(&sessions.p))||FAILED(sessions.p->GetCount(&count)))return -1;
+ int reader=0;
  for(int i=0;i<count;i++){
   SessionPtr<IAudioSessionControl> base;SessionPtr<IAudioSessionControl2> ctl;
   AudioSessionState state;DWORD pid=0;
-  if(SUCCEEDED(sessions.p->GetSession(i,&base.p))&&SUCCEEDED(base.p->GetState(&state))&&
-    state==AudioSessionStateActive&&SUCCEEDED(base.p->QueryInterface(IID_PPV_ARGS(&ctl.p)))&&
-    SUCCEEDED(ctl.p->GetProcessId(&pid))&&pid&&pid!=GetCurrentProcessId())return int(pid);
+  if(FAILED(sessions.p->GetSession(i,&base.p))||FAILED(base.p->GetState(&state)))return -1;
+  if(state!=AudioSessionStateActive)continue;
+  if(FAILED(base.p->QueryInterface(IID_PPV_ARGS(&ctl.p)))||ctl.p->GetProcessId(&pid)!=S_OK)return -1;
+  reader=readerMerge084(reader,pid);
  }
- return 0;
+ return reader;
 }

@@ -32,7 +32,7 @@ partial class MainWindow {
   int pid=readerPid(readback.id);
   string name="PID "+pid;
   if(pid>0)try{using(var proc=Process.GetProcessById(pid))name=proc.ProcessName;}catch{}
-  readers.Text=pid<0?"无法枚举 CABLE Output 会话":pid==0?"未发现其他应用正在采集 CABLE Output":"正在采集 CABLE Output · "+name+"   /   对端未验证";
+  readers.Text=pid==-2?"多个应用共用此输出，无法分别控制":pid<0?"无法枚举 CABLE Output 会话":pid==0?"未发现其他应用正在采集 CABLE Output":"正在采集 CABLE Output · "+name+"   /   对端未验证";
  }
  void finishTake(bool convert){
   if(takeButton==null)return;

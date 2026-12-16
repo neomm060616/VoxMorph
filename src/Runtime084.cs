@@ -12,6 +12,7 @@ using F=System.Windows.FrameworkElement;
 partial class Config {
  public string fallback084="";
  public bool retry084,watchFullscreen=true;
+ public System.Collections.Generic.Dictionary<string,bool> recipient084=new System.Collections.Generic.Dictionary<string,bool>();
 }
 partial class MainWindow {
  readonly string[] speedNames={"极速","均衡","高音质","录音棚","自定义"};
@@ -31,15 +32,57 @@ partial class MainWindow {
   observeDesk();rememberDesk();if(visual!=null)refreshPanels();
   save();render();
  }
+ string recipientKey(out string text){
+  text="需要直连 B1，B2 关闭";
+  if(readback==null||!routed||viaMixer||openBus(4))return null;
+  int id=readerPid(readback.id);
+  if(id<=0){text=id==-2?"多个应用共用此输出，无法分别控制":id==0?"无接收应用":"接收应用身份未知";return null;}
+  try{
+   using(var process=Process.GetProcessById(id)){
+    var file=process.MainModule.FileName;
+    if(!localFolder(Path.GetDirectoryName(file)))return null;
+    text=Path.GetFileName(file);
+    string name=refMode?conf.refName:isRvc?conf.aiName:conf.selected;
+    string identity="B1|"+dest.id+"|"+readback.id+"|"+file.ToUpperInvariant()+"|"+File.GetLastWriteTimeUtc(file).Ticks+"|"+currentToken()+"|"+name;
+    using(var hash=System.Security.Cryptography.SHA256.Create())
+     return BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(identity))).Replace("-","");
+   }
+  }catch{text="无法识别接收进程";return null;}
+ }
+ bool retryConsent084(){
+  if(!conf.retry084)return false;
+  string title;var key=recipientKey(out title);bool choice;
+  return key!=null&&conf.recipient084!=null&&conf.recipient084.TryGetValue(key,out choice)&&choice;
+ }
+ void setConsent084(){
+  string label;var key=recipientKey(out label);
+  if(key==null){error=label;return;}
+  if(conf.recipient084==null)conf.recipient084=new System.Collections.Generic.Dictionary<string,bool>();
+  bool current;conf.recipient084.TryGetValue(key,out current);
+  string msg=label+" · B1 · "+kind+"\n"+(current?"撤销此组合的重试许可？":"允许此应用和当前设备、模型组合故障后重试一次？不会自动打开发送。");
+  if(MessageBox.Show(this,msg,"本机重试许可",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+  string check;if(recipientKey(out check)!=key){error="接收应用已变化，未保存";return;}
+  if(current)conf.recipient084.Remove(key);else conf.recipient084[key]=true;
+  save();render();
+ }
+ F consentPanel084(){
+  string text;var key=recipientKey(out text);bool grant;
+  bool ok=key!=null&&conf.recipient084!=null&&conf.recipient084.TryGetValue(key,out grant)&&grant;
+  var edit=btn(ok?"撤销此组合":"允许此组合",setConsent084);
+  edit.IsEnabled=key!=null&&conf.retry084;
+  return stack(row("* 6 116 6 78",T(text,13,"sub"),null,edit,null,btn("刷新",render)),
+    T("未知或共享接收端禁止自动重试 · 需同时启用上方开关",12,"sub"));
+ }
  bool mayRetry(int code){
   return conf.retry084&&aiMode&&!emergency&&!retried084&&!muted&&!rec&&!clipBusy&&
    !externalRvcActive&&!needScan&&(code==7||code==8);
  }
  void handleFailure084(int code){
-  bool recover=mayRetry(code);
+  string label;var before=mayRetry(code)?recipientKey(out label):null;
+  bool recover=before!=null&&retryConsent084();
   var why=error;
   stop();
-  if(recover){
+  if(recover&&retryConsent084()&&before==recipientKey(out label)){
    retrying084=retried084=true;
    try{toggle();}finally{retrying084=false;}
    error=why+" · "+(running?"已重试一次，发送保持关闭":"重试失败，发送已锁定");
@@ -73,7 +116,7 @@ partial class MainWindow {
    gap(),resources084,gap(),
    btn("全屏降低绘图负载  "+(conf.watchFullscreen?"开":"关"),delegate{conf.watchFullscreen=!conf.watchFullscreen;save();render();}),
    gap(),btn("AI 故障重试一次 · 不恢复发送  "+(conf.retry084?"开":"关"),delegate{conf.retry084=!conf.retry084;save();render();}),
-   gap(),row("* 6 112",combo(choices,defaults.ContainsKey(conf.fallback084)?conf.fallback084:choices[0],s=>{conf.fallback084=s==choices[0]?"":s;save();render();}),null,backup)));
+   gap(),consentPanel084(),gap(),row("* 6 112",combo(choices,defaults.ContainsKey(conf.fallback084)?conf.fallback084:choices[0],s=>{conf.fallback084=s==choices[0]?"":s;save();render();}),null,backup)));
  }
  [DllImport("kernel32.dll")]static extern bool GetSystemTimes(out long idle,out long kernel,out long user);
  [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();
@@ -105,7 +148,22 @@ partial class MainWindow {
       used+=pc.NextValue();valid=true;
      }
     }
-    gpu084=valid?"进程专用显存 "+(used/1048576).ToString("F0")+" MiB":"进程显存 —";
+    string memory=valid?"专用显存 "+(used/1048576).ToString("F0")+" MiB":"专用显存 —";
+    gpu084=memory;
+    var counters=new System.Collections.Generic.List<PerformanceCounter>();
+    try{
+     foreach(string instance in new PerformanceCounterCategory("GPU Engine").GetInstanceNames()
+      .Where(x=>x.StartsWith(prefix)||(worker>0&&x.StartsWith("pid_"+worker+"_"))).Take(128)){
+      var pc=new PerformanceCounter("GPU Engine","Utilization Percentage",instance,true);
+      counters.Add(pc);pc.NextValue();
+     }
+     if(counters.Count>0){
+      System.Threading.Thread.Sleep(300);
+      double busy=counters.Max(pc=>pc.NextValue());
+      gpu084=memory+" · 进程 GPU 最忙引擎 "+busy.ToString("0")+"%";
+     }
+    }catch{gpu084=memory+" · GPU —";}
+    finally{foreach(var pc in counters)pc.Dispose();}
    }catch{gpu084="进程显存不可用";}
   }).ContinueWith(t=>Dispatcher.BeginInvoke(new Action(delegate{probing084=false;})));
  }

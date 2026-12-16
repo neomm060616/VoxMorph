@@ -3,6 +3,10 @@
 #include <cassert>
 int main(){
  assert(!ai && locked);
+ assert(readerMerge084(0,GetCurrentProcessId())==0);
+ assert(readerMerge084(0,1)==1&&readerMerge084(1,1)==1&&readerMerge084(1,2)==-2);
+ assert(readerMerge084(-2,1)==-2&&readerMerge084(0,0)==-1);
+ puts("PASS shared reader discrimination");
  Params p{2,0,1};assert(!unsafeVoice(&p));
  p.pitch=0;assert(unsafeVoice(&p));
  p.pitch=NAN;assert(unsafeVoice(&p));
