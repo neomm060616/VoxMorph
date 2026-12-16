@@ -16,3 +16,4 @@
 *.pth
 *.pt
 __pycache__/
+/docs/SHA256-0.6.0.txt

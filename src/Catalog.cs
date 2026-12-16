@@ -1,0 +1,159 @@
+﻿using System;
+using System.Linq;
+using System.IO;
+using System.Text;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using F=System.Windows.FrameworkElement;
+
+partial class MainWindow {
+ // Populated by JavaScriptSerializer from models.json.
+#pragma warning disable 0649
+ public class AssetInfo {
+  public string name,url,sha256;
+  public long size;
+  public string[] parts;
+ }
+ public class VoiceInfo {
+  public string name,gender,author,license,id,desc;
+  public AssetInfo[] files;
+  public System.Collections.Generic.Dictionary<string,AssetInfo> preview;
+ }
+ public class Catalog {public VoiceInfo[] models;}
+#pragma warning restore 0649
+ VoiceInfo[] entries=new VoiceInfo[0];
+ string catalogKey="",searchTerm="",filter="全部";
+ static string manifestUrl(string address){
+  string t=address.Trim().TrimEnd('/');
+  var m=Regex.Match(t,@"^https://github\.com/([\w.-]+/[\w.-]+)(?:/tree/([\w.-]+))?$",RegexOptions.IgnoreCase);
+  if(m.Success)t="https://raw.githubusercontent.com/"+m.Groups[1].Value+"/"+(m.Groups[2].Success?m.Groups[2].Value:"main")+"/models.json";
+  Uri u;
+  if(!Uri.TryCreate(t,UriKind.Absolute,out u)||u.Scheme!="https"||u.UserInfo!="")throw new InvalidDataException("请填写 HTTPS 仓库或 models.json 链接");
+  return u.AbsolutePath.EndsWith(".json",StringComparison.OrdinalIgnoreCase)?u.AbsoluteUri:t+"/models.json";
+ }
+ static void fetchAsset(Uri u,Stream output,long cap){
+  if(u.Scheme!="https"||u.UserInfo!="")throw new InvalidDataException("仅接受 HTTPS 下载");
+  var req=(HttpWebRequest)WebRequest.Create(u);req.Timeout=req.ReadWriteTimeout=20000;
+  req.UserAgent="VoxMorph/0.8";req.MaximumAutomaticRedirections=4;
+  using(var resp=req.GetResponse()){
+   if(resp.ResponseUri.Scheme!="https"||resp.ContentLength>cap)throw new InvalidDataException("下载地址或大小不符合要求");
+   using(var stream=resp.GetResponseStream()){
+    var buf=new byte[65536];int n;
+    while((n=stream.Read(buf,0,buf.Length))>0){
+     if(output.Position+n>cap)throw new InvalidDataException("超过文件大小上限");
+     output.Write(buf,0,n);
+    }
+   }
+  }
+ }
+ static VoiceInfo[] parseCatalog(string text){
+  Catalog c;
+  try{c=new JavaScriptSerializer{MaxJsonLength=2097152}.Deserialize<Catalog>(text.TrimStart('\uFEFF'));}
+  catch{throw new InvalidDataException("清单格式错误，请使用原始 models.json");}
+  if(c==null||c.models==null||c.models.Length==0||c.models.Length>3000)throw new InvalidDataException("清单为空或超过 3000 个音色");
+  foreach(var v in c.models){
+   if(v==null||string.IsNullOrWhiteSpace(v.id)||v.files==null||!v.files.Any()||v.files.Any(f=>f==null||string.IsNullOrEmpty(f.url)||string.IsNullOrEmpty(f.name)))throw new InvalidDataException("清单缺少音色 ID 或文件信息");
+   v.name=v.name??v.id;
+   v.gender=v.gender=="male"?"男声":v.gender=="female"?"女声":v.gender=="anime"?"动漫":"其他";
+  }
+  return c.models;
+ }
+ void loadCatalog(string name,string address){
+  string url;
+  try{url=manifestUrl(address);}catch(Exception e){error=e.Message;return;}
+  name=name.Trim();if(name=="")name=new Uri(url).Host;
+  if(conf.catalogs.ContainsKey(name)&&conf.catalogs[name]!=url){error="备注名已存在，请换一个";return;}
+  VoiceInfo[] list=null;
+  clipAction("正在获取 models.json…",delegate{
+   try{using(var s=new MemoryStream()){fetchAsset(new Uri(url),s,2097152);list=parseCatalog(Encoding.UTF8.GetString(s.ToArray()));}}
+   catch(WebException){throw new InvalidDataException("清单下载失败，请检查 HTTPS 地址和网络");}
+  },delegate{
+   catalogKey=name;conf.catalogs[name]=url;entries=list;searchTerm="";filter="全部";save();error="已获取 "+list.Length+" 个音色";
+  });
+ }
+ void sampleAsset(AssetInfo clip){
+  if(head==null||head.cable||!heads.Contains(head)){error="请先选择监听耳机";return;}
+  Uri url;
+  if(clip==null||string.IsNullOrWhiteSpace(clip.url)||!Uri.TryCreate(new Uri(conf.catalogs[catalogKey]),clip.url,out url)||
+     !Regex.IsMatch(clip.sha256??"","^[0-9a-fA-F]{64}$")){error="试听缺少有效的地址或 SHA-256";return;}
+  float[] output=null;
+  clipAction("正在校验并解码试听…",delegate{
+   var path=Path.Combine(home,Guid.NewGuid().ToString("N")+".preview");
+   try{
+    using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None)){
+     fetchAsset(url,stream,16*1024*1024);stream.Position=0;
+     using(var sha=SHA256.Create())if(!BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").Equals(clip.sha256,StringComparison.OrdinalIgnoreCase))
+      throw new InvalidDataException("试听校验失败");
+    }
+    output=decode(path);
+   }finally{if(File.Exists(path))File.Delete(path);}
+  },()=>audition(output,"仓库试听"));
+ }
+ void downloadAsset(VoiceInfo voice,AssetInfo file){
+  var manifest=new Uri(conf.catalogs[catalogKey]);
+  Uri uri;
+  if(!Uri.TryCreate(manifest,file.url,out uri)||uri.Scheme!="https"){error="无效的 HTTPS 文件链接";return;}
+  string ext=Path.GetExtension(file.name).ToLowerInvariant();
+  if(!new[]{".pth",".index",".onnx",".zip",".f32"}.Contains(ext)){error="不支持该格式";return;}
+  if(!Regex.IsMatch(file.sha256??"","^[a-fA-F0-9]{64}$")){error="清单缺少 SHA-256，请从可信来源手动获取";return;}
+  if(MessageBox.Show(this,voice.name+"\n"+uri.Host+"  ·  "+file.name+"\n许可  "+(voice.license??"未标明")+
+   "\n请确认你有权使用。仅保存到本机，校验成功后再选择是否导入。","下载音色",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+  var dir=Path.Combine(home,"Downloads",Guid.NewGuid().ToString("N"));
+  string result=Path.Combine(dir,"model"+ext);
+  clipAction("正在下载并校验音色…",delegate{
+   Directory.CreateDirectory(dir);
+   try{
+    using(var stream=new FileStream(result+".part",FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None)){
+     foreach(string path in file.parts!=null&&file.parts.Length>0?file.parts:new[]{file.url})
+      fetchAsset(new Uri(manifest,path),stream,1024L*1024*1024);
+     if(file.size>0&&stream.Length!=file.size)throw new InvalidDataException("文件长度不符");
+     stream.Position=0;using(var sha=SHA256.Create()){
+      if(!BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").Equals(file.sha256,StringComparison.OrdinalIgnoreCase))
+       throw new InvalidDataException("SHA-256 不匹配，已拒绝导入");
+     }
+    }
+    File.Move(result+".part",result);File.WriteAllText(Path.Combine(dir,"source.txt"),voice.name+"\n"+voice.license+"\n"+manifest+"\n"+file.name+"\n"+file.sha256);
+   }finally{if(File.Exists(result+".part"))File.Delete(result+".part");}
+  },delegate{
+   error="下载已校验 · 保存在 "+dir;
+   if(ext==".pth"||ext==".index")Dispatcher.BeginInvoke(new Action(()=>convertOriginal(ext==".index",result,voice.name)));
+   else System.Diagnostics.Process.Start("explorer.exe","\""+dir+"\"");
+  });
+ }
+ F catalogPage(){
+  var tag=editBox("",36);var address=editBox("",1500);var find=editBox(searchTerm,90);
+  var top=stack(title("设置  /  模型仓库"),line(),wrapNote("只在点击保存、刷新或下载时联网。请使用可信仓库。手机流式 ONNX、ZIP 仅下载，内置引擎支持本地双图与兼容的 RVC v2 权重。"),gap(),
+   row("68 150 12 102 * 8 110",T("备注名"),tag,null,T("仓库地址"),address,null,btn("添加仓库",()=>loadCatalog(tag.Text,address.Text),"accent")));
+  foreach(var kv in conf.catalogs){
+   var p=kv;
+   top.Children.Add(gap());top.Children.Add(row("160 * 100 8 84",T(kv.Key),T(kv.Value,13,"sub"),btn(kv.Key==catalogKey?"刷新":"去查看",()=>loadCatalog(p.Key,p.Value)),null,
+    btn("移除",()=>{conf.catalogs.Remove(p.Key);if(catalogKey==p.Key){entries=new VoiceInfo[0];catalogKey="";}save();render();})));
+  }
+  var panel=stack(box(top),gap(),row("170 * 8 98 12 118",title("搜索模型"),find,null,btn("搜索",()=>{searchTerm=find.Text;render();}),null,
+    combo(new[]{"全部","男声","女声","动漫","其他"},filter,x=>{filter=x;render();})));
+  var all=entries.Where(x=>(filter=="全部"||x.gender==filter)&&(x.name+" "+x.author+" "+x.id).IndexOf(searchTerm,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+  panel.Children.Add(wrapNote(catalogKey+"  ·  "+all.Length+" 个结果"+(all.Length>60?"，显示前 60 个，请缩小搜索范围":"")));
+  foreach(var v in all.Take(60)){
+   var voice=v;
+   var strip=stack(T(voice.name+"  ·  "+voice.gender+"   /   "+voice.author,16,"ink",true),wrapNote((voice.license??"未标明许可")+"   "+voice.desc));
+   if(v.preview!=null){
+    var samples=new WrapPanel();
+    foreach(var k in new[]{"male","female"})if(v.preview.ContainsKey(k)){
+     var clip=v.preview[k];
+     samples.Children.Add(btn(k=="male"?"试听男声素材":"试听女声素材",()=>sampleAsset(clip)));
+    }
+    if(samples.Children.Count>0){samples.Children.Add(btn("停止试听",stopPreview));strip.Children.Add(samples);}
+   }
+   foreach(var item in v.files.Take(8)){
+    var f=item;strip.Children.Add(row("* 112",T(f.name+"    "+(f.size/1048576.0).ToString("0.#")+" MB",14,"sub"),btn("下载",()=>downloadAsset(voice,f))));
+   }
+   panel.Children.Add(gap());panel.Children.Add(box(strip,"card",12));
+  }
+  panel.IsEnabled=!running&&!externalRvcActive;
+  return stack(running?wrapNote("停止变声后管理仓库。"):null,panel);
+ }
+}

@@ -9,6 +9,7 @@
 #include <cstring>
 #include <string>
 
+#include "retrieval.hpp"
 namespace vc {
 constexpr int window=9680, frame=400;
 inline HMODULE runtimeHandle=nullptr;
@@ -51,18 +52,20 @@ struct Model {
  float envelope=0,gate=0;
  std::mt19937 rng{772};
  std::normal_distribution<float> normal;
+ Retrieval index;
  Model(const std::wstring& dir){
-  opts.SetIntraOpNumThreads(6);opts.SetInterOpNumThreads(1);
+  opts.SetIntraOpNumThreads(opt(Threads,6));opts.SetInterOpNumThreads(1);
   opts.AddConfigEntry("session.intra_op.allow_spinning","0");
   opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-  int id=nvidia();
+  int id=knobs[Backend]==1?-1:nvidia();
+  if(id<0&&knobs[Backend]==2)throw runtime_error("no NVIDIA adapter");
   if(id>=0){
    gpu=true;hop=chunkMs?chunkMs.load()*48:4320;future=1920;
    using Append=OrtStatus*(__stdcall*)(OrtSessionOptions*,int);
    auto append=(Append)GetProcAddress(runtimeHandle,"OrtSessionOptionsAppendExecutionProvider_DML");
    if(!append)throw std::runtime_error("DML unavailable");
    opts.DisableMemPattern();opts.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
-   Ort::ThrowOnError(append(opts,id));
+   try{Ort::ThrowOnError(append(opts,id));}catch(const Ort::Exception&){throw runtime_error("DML unavailable");}
   }
   Ort::ThrowOnError(Ort::GetApi().AddFreeDimensionOverrideByName(opts,"batch",1));
   Ort::ThrowOnError(Ort::GetApi().AddFreeDimensionOverrideByName(opts,"time",9680));
@@ -93,15 +96,19 @@ struct Model {
    float a=0;for(int k=0;k<49;k++)a+=history[3*i+k]*kernel[k];
    samples[i]=a;
   }
+  int keep=opt(Context,605)*16;
+  if(keep<window)fill_n(samples.data(),window-max(keep,4000),0.f);
   std::vector<double> x(samples.begin(),samples.end());
   rvc::PitchAcParams cfg;cfg.time_step=.010;cfg.pitch_floor=60;
   double first=0;
-  auto f=rvc::pitch_ac(x.data(),x.size(),16000,cfg,&first);
+  bool alt=knobs[PitchAlgo]>0;
+  decltype(rvc::pitch_ac(x.data(),x.size(),16000,cfg,&first)) f;
+  if(!alt)f=rvc::pitch_ac(x.data(),x.size(),16000,cfg,&first);
   float ratio=exp2f(modelShift.load()/12.f),threshold=powf(10.f,gateDb.load()/10.f);
   int64_t pitch[60];float hz[60];
   for(int i=0;i<60;i++){
    int at=(int)std::round((i*.01+.005-first)*100);
-   hz[i]=f.empty()?0:float(f[std::clamp(at,0,(int)f.size()-1)]);
+   hz[i]=alt?yin(samples.data()+clamp(i*160-214,0,window-588)):f.empty()?0:float(f[std::clamp(at,0,(int)f.size()-1)]);
    hz[i]*=ratio; // Pitch conditioning only, +4 semitones by default
    float mel=1127*log1pf(hz[i]/700);
    const float lo=1127*log1pf(50.f/700),hi=1127*log1pf(1100.f/700);
@@ -111,7 +118,7 @@ struct Model {
   Ort::Value ci[]={tensor(samples.data(),{1,window}),tensor(mask.data(),{1,window})};
   auto hidden=enc.Run(Ort::RunOptions{nullptr},cn,ci,2,co,1);
   float* h=result(hidden[0],{1,30,768});
-  for(int i=0;i<60;i++)std::copy_n(h+(i/2)*768,768,features.data()+i*768);
+  for(int i=0;i<30;i++){index.apply(h+i*768);for(int j=0;j<2;j++)copy_n(h+i*768,768,features.data()+(2*i+j)*768);}
   // Preserve excitation phase at next hop. Speaker and NSF merge weights live in the ONNX graph.
   double p=phase;
   for(int i=0;i<24;i++){

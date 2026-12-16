@@ -1,0 +1,16 @@
+MeanVC2 by ASLP-lab (Northwestern Polytechnical University). The voice-conversion DiTs, the FastU2++ content encoders
+and the Vocos vocoder (ASLP-lab/MeanVC2) are licensed under the Apache License 2.0 (per the original model card). The
+original authors ask that voices be converted only with the consent of the people whose voices are used.
+
+speaker.onnx is an adaptation of Microsoft's WavLM-Large speaker-verification model (wavlm_large_finetune.pth,
+github.com/microsoft/UniSpeech, downstreams/speaker_verification; Copyright (c) Microsoft Corporation), licensed under
+Creative Commons Attribution-ShareAlike 3.0 Unported (LICENSE.CC-BY-SA-3.0,
+https://creativecommons.org/licenses/by-sa/3.0/). speaker.onnx is distributed under the same licence. Its WavLM-Large
+backbone comes from Microsoft's WavLM (github.com/microsoft/unilm), MIT licence (LICENSE.MIT-WavLM).
+
+Changes by Moonbox (moonbox-dev): the weights of ASLP-lab/MeanVC2 (revision 39cdd19522fe896c227da691314d9a0e3b995486:
+meanvc2_120ms_40ms.safetensors, meanvc2_40ms_40ms.safetensors, fastu2pp_160ms.pt, fastu2pp_80ms.pt, vocos.pt) and of
+wavlm_large_finetune.pth (sha256 51f07e3b94d9e0262a6a675ef5a087be3dd09e8c62e9d886827f44f82fe7f94b, with WavLM-Large's
+configuration from s3prl/converted_ckpts wavlm_large.pt) were exported to ONNX graphs for ONNX Runtime, and the speaker
+encoder, DiT and vocoder weights were quantized to 8 bits (weight-only); pipeline.py reimplements the official
+infer_e2e.py around them in numpy. Nothing was retrained or fine-tuned.

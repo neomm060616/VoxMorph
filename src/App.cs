@@ -22,15 +22,18 @@ using Forms=System.Windows.Forms;
 class Preset {
  public float[] values;
  public Mix mix=new Mix();
- public string mic,output,head,engine="DSP",modelId=null;
+ public string mic,output,head,engine="DSP",modelId=null,featureKey=null,indexId=null;
  public int schemaVersion=1;
 }
-class Config {
+partial class Config {
  public bool dark;
+ public Mix reference=Mix.NewRef();
+ public string refName="未创建";
+ public Dictionary<string,Mix> refs=new Dictionary<string,Mix>();
  public Mix ai=new Mix();
  public string aiName="默认音色";
  public Dictionary<string,Mix> voices=new Dictionary<string,Mix>();
- public string modelDir="";
+ public string modelDir="",referenceDir="",publishId="";
  public string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"VoiceChanger","Recordings");
  public Dictionary<string,Preset> presets=new Dictionary<string,Preset>();
  public string selected="自然男声";
@@ -44,13 +47,17 @@ partial class MainWindow:Window {
  [DllImport(dll)] static extern int gpuActive();
  [DllImport(dll)] static extern int aiStatus(out float ms,out int blocks);
  string modelDir{get{return string.IsNullOrEmpty(conf.modelDir)?AppDomain.CurrentDomain.BaseDirectory:conf.modelDir;}}
- void selectEngine(bool useAI){
-  if(useAI==aiMode)return;
+ void selectEngine(bool useAI,bool reference=false){
+  if(useAI==aiMode&&refMode==reference)return;
   if(rec){error="请先停止录音再切换引擎";return;}
-  bool resume=running&&!muted;
+  if(clipBusy||externalRvcActive){error="请先结束文件处理或关闭 RVC 原窗，再使用内置引擎";return;}
+  leavePreview();
+  bool wasRunning=running;
   if(running)stop();
-  aiMode=useAI;error="";phase=0;workerMs=0;blocks=0;
-  if(resume)toggle();else render();
+  refMode=reference;aiMode=useAI;phase=0;workerMs=0;blocks=0;
+  error=wasRunning?"已释放原设备，确认路由后请点开始变声":"";
+  if(refMode&&!validId(mix)&&page==3)tab=2;
+  render();
  }
  [DllImport(dll)] static extern int start(int mic,int phone,int cable,float[] args);
  [DllImport(dll)] static extern void halt();
@@ -64,13 +71,14 @@ partial class MainWindow:Window {
  JavaScriptSerializer json=new JavaScriptSerializer();
  Dictionary<string,float[]> defaults=new Dictionary<string,float[]>{
  {"自然男声",new float[]{-3,-2,90,1,1,0,1}},{"清晰通话",new float[]{2,1,75,1,1,2,1}},{"低沉旁白",new float[]{-5,-3,95,0,1,1,1}}};
- string[] titles={"变声台","设备与路由","设置与诊断","调音工作台"};
- string[] icons={"\uE9D9","\uE7F4","\uE713","\uE9E9"};
+ string[] titles={"变声台","设备与路由","设置与诊断","调音工作台","调音台","RVC","MicMask"};
+ string[] icons={"\uE9D9","\uE7F4","\uE713","\uE9E9","\uE9F3","\uE9D9","\uE720"};
  class Device {
- public int index;public string name,id;public bool cable;
+ public int index;public string name,id;public bool cable,vm;
  public override string ToString(){return name;}
  }
- List<Device> inputs,outputs,heads;
+ List<Device> inputs,outputs,heads,publications;
+ Device publication,readback;
  Device mic,dest,head;
  bool aiMode;int phase,blocks;float workerMs;
  bool logged,running,muted,listening,rec,advanced,raw,hasCable,needScan;
@@ -93,6 +101,7 @@ partial class MainWindow:Window {
  bool remembered(){try{return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(session),null,DataProtectionScope.CurrentUser))==account;}catch{return false;}}
  void remember(){File.WriteAllBytes(session,ProtectedData.Protect(Encoding.UTF8.GetBytes(account),null,DataProtectionScope.CurrentUser));}
  void save(){
+  if(!canSave)return;
   try{File.WriteAllText(cfg+".tmp",json.Serialize(conf));if(File.Exists(cfg))File.Replace(cfg+".tmp",cfg,null);else File.Move(cfg+".tmp",cfg);}
   catch(Exception ex){error="配置写入失败 "+ex.Message;}
  }
@@ -155,77 +164,105 @@ partial class MainWindow:Window {
   var card=box(stack(h,gap(9),sub,gap(32),title("账号"),gap(9),box(row("38 *",icon("\uE77B","sub"),name),"field",11),gap(28),title("密码"),gap(9),box(row("38 * 38",icon("\uE72E","sub"),new Grid{Children={pw,show}},eye),"field",11),text,go),"card",36);
   card.Width=544;card.VerticalAlignment=V.Center;card.HorizontalAlignment=H.Center;Content=card;
  }
- void logout(){stop();aiMode=false;File.Delete(session);logged=false;page=0;render();}
+ void logout(){stop();closeExternal();aiMode=refMode=false;forgetClips();File.Delete(session);logged=false;page=0;render();}
  List<Device> devices(int input){
   var result=new List<Device>();var sb=new StringBuilder(512);
   for(int i=0;endpoint(input,i,sb,0)!=0;i++){
    string n=sb.ToString();endpoint(input,i,sb,1);
-   bool isCable=n.IndexOf(input==1?"CABLE Output":"CABLE Input",StringComparison.OrdinalIgnoreCase)>=0;
-   if(input==0 && n.IndexOf("VB-Audio Virtual Cable",StringComparison.OrdinalIgnoreCase)>=0){if(n.IndexOf("16 Ch",StringComparison.OrdinalIgnoreCase)>=0)continue;isCable=true;}
-   result.Add(new Device{index=i,name=n,id=sb.ToString(),cable=isCable});
+   bool vm=n.IndexOf("Voicemeeter",StringComparison.OrdinalIgnoreCase)>=0;
+   bool cable=!vm&&(n.IndexOf(input==1?"CABLE Output":"CABLE Input",StringComparison.OrdinalIgnoreCase)>=0
+               || n.IndexOf("VB-Audio Virtual Cable",StringComparison.OrdinalIgnoreCase)>=0);
+   if(cable&&(n.IndexOf("16 Ch",StringComparison.OrdinalIgnoreCase)>=0||n.IndexOf("16ch",StringComparison.OrdinalIgnoreCase)>=0))continue;
+   result.Add(new Device{index=i,name=n,id=sb.ToString(),cable=cable,vm=vm});
   }return result;
  }
- Device pick(List<Device> list,string id){return list.FirstOrDefault(x=>x.id==id)??list.FirstOrDefault();}
+ Device pick(List<Device> list,string id){return string.IsNullOrEmpty(id)?list.FirstOrDefault():list.FirstOrDefault(x=>x.id==id);}
  void refresh(){
-  error="";needScan=false;
-  if(scan()!=0)error="无法枚举音频设备，请检查 Windows 音频服务";
-  var i=devices(1);outputs=devices(0);inputs=i.Where(x=>!x.cable).ToList();heads=outputs.Where(x=>!x.cable).ToList();
-  hasCable=i.Any(x=>x.cable)&&outputs.Any(x=>x.cable);
-  if(!hasCable)outputs=heads;
-  mic=pick(inputs,conf.current.mic??inputs.Where(x=>x.name.Contains("Realtek")).Select(x=>x.id).FirstOrDefault());dest=pick(outputs,conf.current.output);bool blocked=outputs.Any(x=>x.cable&&x.id==conf.current.head);
-  head=blocked?null:pick(heads,conf.current.head);
-  if(blocked)error="耳返已暂停 · 请改选耳机，不能监听 CABLE Input";
-  if(dest!=null&&!dest.cable)head=dest;
-  sync();
+  if(running||clipBusy)return;
+  leavePreview();error="";needScan=false;
+  bool scanned=scan()==0;
+  var i=scanned?devices(1):new List<Device>();outputs=scanned?devices(0):new List<Device>();
+  inputs=i.Where(x=>!x.cable&&!x.vm).ToList();heads=outputs.Where(x=>!x.cable&&!x.vm).ToList();
+  publications=i.Where(x=>x.vm||x.cable).ToList();
+  readback=i.FirstOrDefault(x=>x.cable);
+  hasCable=readback!=null&&outputs.Any(x=>x.cable);
+  if(!hasCable)outputs.RemoveAll(x=>x.cable);
+  mic=conf.current.mic==""?null:pick(inputs,conf.current.mic??inputs.Where(x=>x.name.Contains("Realtek")).Select(x=>x.id).FirstOrDefault());
+  dest=conf.current.output==""?null:pick(outputs,conf.current.output??outputs.Where(x=>x.cable||!x.vm).Select(x=>x.id).FirstOrDefault());
+  if(string.IsNullOrEmpty(conf.current.output)&&dest!=null&&dest.vm)dest=null;
+  head=routed?(conf.current.head==""?null:pick(heads,conf.current.head)):dest;
+  publication=publications.FirstOrDefault(x=>x.id==conf.publishId);
+  if(scanned&&mic!=null&&dest!=null)sync();
+  if(!scanned){needScan=true;error="无法枚举音频设备，请检查 Windows 音频服务";}
+  else if(mic==null)error="未找到原麦克风，请检查连接或重新选择输入";
+  else if(dest==null&&outputs.Count>0)error="原输出不可用，请重新选择设备";
+  else if(routed&&head==null&&!string.IsNullOrEmpty(conf.current.head)&&heads.Count>0)error="耳返暂停，请另选物理耳机";
  }
- void sync(){conf.current.mic=mic==null?null:mic.id;conf.current.output=dest==null?null:dest.id;conf.current.head=head==null?null:head.id;}
- bool routed{get{return dest!=null&&dest.cable;}}
+ void sync(){
+  if(mic!=null)conf.current.mic=mic.id;
+  if(dest!=null)conf.current.output=dest.id;
+  if(head!=null)conf.current.head=head.id;
+ }
+ bool viaMixer{get{return dest!=null&&dest.vm;}}
+ bool routed{get{return dest!=null&&(dest.cable||dest.vm);}}
  void apply(){syncMix();if(running)change(args,muted?1:0,listening?1:0,raw?1:0);}
  void stop(){
-  if(running){note("stop "+report());halt();}phase=0;running=rec=listening=muted=raw=false;
-  Array.Clear(metrics,0,metrics.Length);save();
+  if(running){
+   if(state!=null)state.Text="●  退出中";publish(0);
+   note("stop "+report());halt();
+  }
+  sendMuted=true;Array.Clear(boardMeters,0,boardMeters.Length);routeMask=0;Array.Clear(endpoints,0,endpoints.Length);phase=blocks=0;workerMs=0;running=rec=listening=muted=raw=solo=false;
+  Array.Clear(metrics,0,metrics.Length);if(logged)save();
  }
  void toggle(){
+  if(clipBusy)return;
   error="";
   if(running)stop();
-  else if(needScan){refresh();}
-  else if(mic==null)error="未找到麦克风，请连接设备后重新检测";
-  else{
-   syncMix();
-   int result=aiMode?startEngine(mic.index,head==null?-1:head.index,routed?dest.index:-1,args,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"onnxruntime.dll"),modelDir):start(mic.index,head==null?-1:head.index,routed?dest.index:-1,args);
-   if(result!=0){error=new[]{"","麦克风不可用，请检查系统权限","监听设备不可用","虚拟输出不可用","音频流启动失败","AI 线程创建失败"}[result];needScan=true;}
-   else{running=true;note("start "+(aiMode?"RVC":"DSP")+" "+mic+" / "+head+" / "+dest+" "+json.Serialize(args));}
-  }render();
+  else if(needScan)refresh();
+  else if(externalRvcActive)error="RVC 原窗管理设备，请先在原窗停止并关闭";
+  else if(refMode&&!validId(mix)){error="请导入本人或已获授权的录音并提取音色";if(page!=6){tab=2;page=3;}}
+  else if(mic==null)error="请连接并选择物理麦克风";
+  else if(dest==null&&outputs.Count>0&&(!string.IsNullOrEmpty(conf.current.output)||string.IsNullOrEmpty(board.b2)))error="请选择主输出或重新选择设备";
+  else if(viaMixer&&publication==null){error="请在设备页指定混音面板的最终发布麦克风";page=1;}
+  else if((error=missingEngine()).Length==0&&(error=validatePlan()).Length==0){
+   leavePreview();sendMuted=true;sync();syncMix();plan();state.Text="●  启动中";
+   int h=head==null?-1:head.index,v=routed?dest.index:-1;
+   int result=aiMode?startEngine(mic.index,h,v,args,Path.Combine(rootDir,"onnxruntime.dll"),refMode?refDir:modelDir):start(mic.index,h,v,args);
+   if(result!=0){error=openError(result);needScan=result==1||result==4||result>=10;note("start error="+result);}
+   else{running=true;note("start "+kind+" 48000 mono-stereo "+mic+" / "+head+" / "+dest+" / "+targetMic+" "+json.Serialize(args));}
+  }
+  render();
  }
  void recordToggle(){
+  if(!running)return;
   if(rec){finish();rec=false;stats(metrics);if(metrics[8]>0)error="录音写入失败，请检查磁盘";note("WAV frames="+metrics[7]);}
   else try{Directory.CreateDirectory(conf.path);rec=record(Path.Combine(conf.path,DateTime.Now.ToString("yyyyMMdd_HHmmss_fff")+".wav"))!=0;if(!rec)error="无法创建 WAV，请检查录音目录";}
   catch(Exception e){error=e.Message;}render();
  }
  void folder(){try{Directory.CreateDirectory(conf.path);Process.Start("explorer.exe","\""+conf.path+"\"");}catch(Exception e){MessageBox.Show(e.Message);}}
- TimeSpan priorCpu=TimeSpan.Zero;DateTime priorSample=DateTime.UtcNow;string report(){using(var process=Process.GetCurrentProcess()){var now=DateTime.UtcNow;var cpu=process.TotalProcessorTime;var load=priorCpu==TimeSpan.Zero?0:(cpu-priorCpu).TotalSeconds/Math.Max(.001,(now-priorSample).TotalSeconds)/Environment.ProcessorCount*100;priorCpu=cpu;priorSample=now;return "engine="+(aiMode?"RVC":"DSP")+" blocks="+blocks+" worker_ms="+workerMs+" PTS="+metrics[3]+" callback_ms="+metrics[2].ToString("F3")+" callback_p50_p95_ms="+metrics[22]+","+metrics[23]+" fault="+metrics[4]+" wavDrops="+metrics[5]+" gapPTS="+metrics[6]+" overload="+metrics[9]+" monitor,cable[under,depth,max,ppm,min,pts]="+string.Join(",",metrics.Skip(10))+" rss="+process.WorkingSet64+" cpu_pct="+load.ToString("F2");}}
+ TimeSpan priorCpu=TimeSpan.Zero;DateTime priorSample=DateTime.UtcNow;string report(){using(var process=Process.GetCurrentProcess()){var now=DateTime.UtcNow;var cpu=process.TotalProcessorTime;var load=priorCpu==TimeSpan.Zero?0:(cpu-priorCpu).TotalSeconds/Math.Max(.001,(now-priorSample).TotalSeconds)/Environment.ProcessorCount*100;priorCpu=cpu;priorSample=now;return "engine="+(refMode?"MeanVC2":aiMode?"RVC":"DSP")+" via="+outputMode()+" sendFrames="+endpoints[1]+" earFrames="+endpoints[2]+" blocks="+blocks+" worker_ms="+workerMs+" PTS="+metrics[3]+" callback_ms="+metrics[2].ToString("F3")+" callback_p50_p95_ms="+metrics[22]+","+metrics[23]+" fault="+metrics[4]+" wavDrops="+metrics[5]+" gapPTS="+metrics[6]+" overload="+metrics[9]+" monitor,cable[under,depth,max,ppm,min,pts]="+string.Join(",",metrics.Skip(10))+" rss="+process.WorkingSet64+" cpu_pct="+load.ToString("F2");}}
  void update(){
   if(!logged)return;
   if(running){
-   stats(metrics);
+   stats(metrics);routeMask=routeState(endpoints);
    if(aiMode)phase=aiStatus(out workerMs,out blocks);
-   if(metrics[4]>0){error="已静音 · "+new[]{"","设备中断，请重新检测","DSP 数值异常","输出队列溢出","处理超时","参数队列溢出","AI 模型加载失败，请检查模型和运行库","AI 推理异常，请检查模型","AI 跟不上实时播放，请降低负载并重试"}[(int)metrics[4]];needScan=metrics[4]<6;stop();render();return;}
+   if(metrics[4]>0){matrixRead(boardMeters);int code=(int)metrics[4];error="已静音 · "+faultText(code);needScan=code<6||(code>=9&&code<=11);stop();render();return;}
    if(rec&&metrics[8]>0){finish();rec=false;error="录音已停止，磁盘写入错误";render();}
    if(++ticks%10==0)note(report());
   }
-  state.Text=running?(muted?"●  已静音":aiMode&&phase<3?"●  预备中":"●  运行中"):error.StartsWith("已静音")?"●  已静音":"●  未启动";
-  if(page==0&&aiMode)engine.Text="AI · "+(!running?"未启动":muted?"已静音":phase==1?"加载中 · 静音":phase==2?"缓冲中 · 静音":gpuActive()!=0?"GPU 推理":"CPU 推理");
-  warning.Text=error;warning.ToolTip=error;
+  state.Text="●  "+sessionText();
+  if(routeLabel!=null)routeLabel.Text=routeText();
+  if(page==0&&running)engine.Text=engineInfo();
+  warning.Text=canSave?error:"配置文件无效，已保留原件并暂停自动保存";warning.ToolTip=warning.Text;
   if(page==0){
    for(int i=0;i<2;i++){int n=Math.Min(100,(int)(metrics[i]*100));levels[i].Width=Math.Max(0,((Border)levels[i].Parent).ActualWidth*n/100);perc[i].Text=n+"%";}
    clock.Text=rec?TimeSpan.FromSeconds(metrics[7]/48000).ToString(@"hh\:mm\:ss"):"00:00";
    latency.Text=running&&(!aiMode||blocks>0)?(aiMode?workerMs:metrics[2]).ToString("F2")+" ms":"未测量";
   }
   if(page==3)updateBench();
-  if(page==2)diag.Text="欠载次数     "+(metrics[10]+metrics[16])+"\n录音丢块     "+metrics[5]+"\n队列深度     "+metrics[11]+" / "+metrics[17]+"\n时钟修正     "+metrics[13]+" / "+metrics[19]+" ppm\n内部 P50 / P95   "+metrics[22].ToString("F2")+" / "+metrics[23].ToString("F2")+" ms\n本机虚拟麦克风 P95    未测量";
+  if(page==5||page==6)updateModule();
+  tickMatrix();
+  if(page==2)diag.Text="设备占用     "+(externalRvcActive?"RVC 原窗":running?kind:"无内置会话")+"\n"+(running&&routed?"虚拟输出     "+outputMode()+"\n":"")+"欠载次数     "+(metrics[10]+metrics[16])+"\n录音丢块     "+metrics[5]+"\n队列深度     "+metrics[11]+" / "+metrics[17]+"\n时钟修正     "+metrics[13]+" / "+metrics[19]+" ppm\n内部 P50 / P95   "+metrics[22].ToString("F2")+" / "+metrics[23].ToString("F2")+" ms\n本机虚拟麦克风 P95    未测量";
  }
 
 }
-
-
-

@@ -18,11 +18,14 @@ Tap meters[4];
 atomic<float> preGain{1},sendGain{1},listenGain{1},modelShift{4},gateDb{-54};
 atomic<int> chunkMs{0},blendMs{20};
 atomic<bool> sendOff{false};
+atomic<i64> sendAfter{-1};
 float preNow=1;
 API void mixSettings(float* values,int off){
  auto gain=[](float db){return db<=-60?0.f:powf(10.f,clamp(db,-60.f,12.f)/20.f);};
  preGain=gain(values[0]);sendGain=gain(values[1]);listenGain=gain(values[2]);sendOff=off!=0;
- modelShift=clamp(values[3],-12.f,12.f);gateDb=clamp(values[4],-80.f,-20.f);
+ if(sendOff||!sendGain||!preGain)invalidateCheck();
+ if(active&&(sendOff||!sendGain))sendAfter=pts.load();
+ modelShift=clamp(values[3],-24.f,24.f);gateDb=clamp(values[4],-80.f,-20.f);
  int h=int(values[5]);chunkMs=(h==90||h==110||h==140)?h:0;
  blendMs=clamp(int(values[6]),10,20);
 }
@@ -38,6 +41,7 @@ struct LoopCheck {
  atomic<bool> collecting{false},cancel{false},inputSeen{false},engineSeen{false};
  atomic<int> producing{0};
  atomic<float> similarity{0};
+ atomic<i64> completedAt{0};
  thread job;
  static void append(float* dst,atomic<int>& used,const float* src,int n){
   int at=used;n=min(n,capacity-at);
@@ -53,7 +57,13 @@ struct LoopCheck {
   auto t=static_cast<LoopCheck*>(d->pUserData);
   if(t->collecting&&x)append(t->received,t->nr,(const float*)x,count);
  }
- void stop(){cancel=true;collecting=false;if(job.joinable())job.join();status=0;}
+ void invalidate(){cancel=true;collecting=false;status=0;}
+ void stop(){
+  invalidate();if(job.joinable())job.join();
+  while(producing)Sleep(1);
+  SecureZeroMemory(sent,sizeof sent);SecureZeroMemory(received,sizeof received);
+  status=0;
+ }
  void run(ma_context* context,ma_device_id id){
   ma_device dev{};auto cfg=ma_device_config_init(ma_device_type_capture);
   cfg.capture.pDeviceID=&id;cfg.capture.channels=1;cfg.capture.format=ma_format_f32;
@@ -61,7 +71,7 @@ struct LoopCheck {
   cfg.pUserData=this;cfg.dataCallback=capture;
   if(ma_device_init(context,&cfg,&dev)!=MA_SUCCESS){status=-1;return;}
   if(ma_device_start(&dev)!=MA_SUCCESS){ma_device_uninit(&dev);status=-1;return;}
-  collecting=true;
+  if(!cancel)collecting=true;
   for(int k=0;k<350&&!cancel;k++)Sleep(10);
   collecting=false;ma_device_uninit(&dev);
   while(producing)Sleep(1);
@@ -81,15 +91,24 @@ struct LoopCheck {
    for(int j=0;j<width;j+=6){float x=received[k+j];dot+=x*sent[best+j];den+=x*x;}
    if(den>1e-7)score=max(score,dot/sqrt(den*ref));
   }
-  similarity=float(min(1.,score));status=score>.75?2:3;
+  similarity=float(min(1.,score));completedAt=GetTickCount64();
+  status=score>.75&&inputSeen&&engineSeen?2:3;
  }
  void begin(ma_context* context,ma_device_id id){
   stop();ns=nr=0;similarity=0;cancel=inputSeen=engineSeen=false;status=1;
-  try{job=thread(&LoopCheck::run,this,context,id);}catch(...){status=-1;}
+  try{job=thread([this,context,id]{
+   run(context,id);
+   SecureZeroMemory(sent,sizeof sent);SecureZeroMemory(received,sizeof received);
+  });}catch(...){status=-1;}
  }
 };
 LoopCheck checkLoop;
+void invalidateCheck(){checkLoop.invalidate();}
 API int checkState(float* data){
+ int state=checkLoop.status;
+ if(checkLoop.cancel||fault||(state==2&&GetTickCount64()-checkLoop.completedAt>=60000)){
+  fill_n(data,3,0.f);return 0;
+ }
  data[0]=checkLoop.inputSeen?1:0;data[1]=checkLoop.engineSeen?1:0;data[2]=checkLoop.similarity;
- return checkLoop.status;
+ return state;
 }

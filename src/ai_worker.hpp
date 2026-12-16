@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #ifdef __MINGW32__
 #define _stdcall __stdcall
 #undef _Check_return_
@@ -12,6 +12,7 @@
 #undef _Outptr_result_buffer_maybenull_
 #endif
 #include "rvc.hpp"
+#include "reference.hpp"
 
 struct AiWorker {
  Queue<Packet,128> input,output;
@@ -24,16 +25,18 @@ struct AiWorker {
  Packet current{};
  int position=0;
  i64 consumed=0,discardUntil=0;
+ int stalled=0;
  bool playing=false;
  explicit AiWorker(wstring runtime,wstring dir){
   worker=thread([this,runtime,dir]{
    try{
     vc::loadRuntime(runtime);
-    vc::Model model(dir);
-    gpu=model.gpu;hop=model.hop;preload=gpu?hop/48+70:400;
+    auto stream=[&](auto& model){
+    SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_ABOVE_NORMAL);
+    gpu=model.gpu;hop=model.hop;preload=(useReference?220:gpu?hop/48+70:400)+int(knobs[Reserve]);
     vector<float> in(hop),out(hop);
     for(int k=0;k<(gpu?4:1)&&!quit;k++)model.convert(in.data(),out.data());
-    fill_n(model.tail,800,0.f);
+    if constexpr(is_same_v<decay_t<decltype(model)>,vc::Model>)fill_n(model.tail,800,0.f);
     state=2;
     int used=0;i64 startAt=0;
     while(!quit&&!fault){
@@ -55,7 +58,19 @@ struct AiWorker {
       }
      }
     }
-   }catch(const std::exception& e){fprintf(stderr,"%s\n",e.what());fault=state==1?6:7;}catch(...){fault=state==1?6:7;}
+    };
+    if(useReference){
+     auto model=make_unique<refvc::Stream>(dir,identityVector,opt(Threads,1),opt(Flow,2));
+     stream(*model);
+    }else{vc::Model model(dir);stream(model);}
+   }catch(const Ort::Exception& e){
+    fault=e.GetOrtErrorCode()==ORT_EP_FAIL?12:state==1?6:7;
+   }catch(const std::exception& e){
+    const char* why=e.what();
+    if(strstr(why,"index "))fault=13;
+    else if(strstr(why,"NVIDIA")||strstr(why,"DML")||strstr(why,"onnxruntime.dll")||strstr(why,"ORT 1."))fault=12;
+    else fault=state==1?6:7;
+   }catch(...){fault=state==1?6:7;}
   });
  }
  ~AiWorker(){quit=true;if(worker.joinable())worker.join();}
@@ -63,18 +78,24 @@ struct AiWorker {
   fill_n(b.out,b.n,0.f);
   if(state==1)return true;
   Packet a;a.pts=b.pts;a.n=b.n;
-  if(mute){fill_n(a.data,b.n,0.f);discardUntil=b.pts+b.n;}
+  if(sourceMuted()||!preGain||micStripOff){fill_n(a.data,b.n,0.f);discardUntil=b.pts+b.n;}
   else copy_n(b.in,b.n,a.data);
   if(!input.put(a)){fault=8;return false;}
   consumed+=b.n;
-  // Fixed pre-roll includes block acquisition and an inference budget.
+  // Keep silence on a brief scheduler stall. Limit cumulative extra delay
+  // to one hop and fail closed if inference keeps falling behind.
   if(!playing){
    if(consumed<preload*48||output.size()<unsigned(hop/240))return true;
    playing=true;state=3;
   }
   for(int i=0;i<b.n;i++){
    if(position>=current.n){
-    if(!output.get(current)){fault=8;return false;}
+    if(!output.get(current)){
+     gap=b.pts+i;stalled+=b.n-i;
+     if(stalled>hop){fault=8;return false;}
+     state=2;return true;
+    }
+    state=3;
     position=0;
    }
    if(current.pts+position>=discardUntil)b.out[i]=current.data[position];
