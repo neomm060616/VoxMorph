@@ -15,6 +15,7 @@ partial class MainWindow {
 
  bool accountAvailable;
  void openProfile(){
+  if(!recoverMigration084())return;
   logged=true;loadPreferences();loadLocale();loadProject();loadWindowHint();refresh();openMemory();shownHome=conf.startPage>=0&&conf.startPage<=2?conf.startPage:0;page=shownHome==0?0:8;
  }
  MainWindow(){

@@ -88,8 +88,10 @@ partial class MainWindow {
  }
  F profilePanel084(){
   return box(stack(title("当前档案 · DSP 预设"),gap(),
-   row("* 5 * 5 *",btn("从 0.8.3 导入",()=>migrate084(false)),null,
+   row("* 5 * 5 * 5 *",btn("导入 DSP 预设",()=>migrate084(false)),null,
+   btn("整库迁移",migrateProfile084),null,
    btn("备份",delegate{try{backupDsp084();error="已备份当前 DSP 预设";}catch{error="备份失败，请检查工作区、音频状态与目录";}}),null,
-   btn("恢复备份",()=>migrate084(true))),gap(),T("只处理预设列表，工程及个人素材不变",13,"sub")));
+   btn("恢复 DSP 备份",()=>migrate084(true))),gap(),
+   T("DSP 导入只处理预设；整库迁移会先备份当前配置与配音工程，再从所选 0.8.3 目录迁移，不带账号、日志或外部素材。",13,"sub")));
  }
 }
