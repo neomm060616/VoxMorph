@@ -15,6 +15,7 @@
 #include "reference.hpp"
 #include "inference084.hpp"
 
+void silenceSend();
 struct AiWorker {
  Queue<Packet,128> input,output;
  atomic<bool> quit{false};
@@ -80,17 +81,23 @@ struct AiWorker {
    if(consumed<preload*48||output.size()<unsigned(hop/240))return true;
    playing=true;state=3;
   }
+  bool waiting=state!=3;
   for(int i=0;i<b.n;i++){
    if(position>=current.n){
     if(!output.get(current)){
      gap=b.pts+i;stalled+=b.n-i;
+     if(state.exchange(2)==3)silenceSend();
+     discardUntil=max(discardUntil,b.pts+b.n);
+     fill_n(b.out,b.n,0.f);
      if(stalled>hop){fault=8;return false;}
-     state=2;return true;
+     return true;
     }
-    state=3;
     position=0;
    }
-   if(current.pts+position>=discardUntil)b.out[i]=current.data[position];
+   if(current.pts+position>=discardUntil){
+    b.out[i]=current.data[position];
+    if(waiting){state=3;waiting=false;}
+   }
    position++;
   }
   return true;

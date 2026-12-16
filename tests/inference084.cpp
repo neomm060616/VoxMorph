@@ -8,8 +8,9 @@ int wmain(int argc,wchar_t** argv){
  identityVector[0]=1;gateDb=-65;
  atomic<bool> quit{false};
  try{
-  for(int mode=0;mode<3;mode++){
+  for(int mode=0;mode<4;mode++){
    useReference=mode==1;
+   knobs[Threads]=mode==3?6:2;
    knobs[Backend]=mode==2?0:1;
    isolated084::Bridge session(quit);session.start(runtime,dir);
    assert(!vc::runtimeHandle);
@@ -25,7 +26,7 @@ int wmain(int argc,wchar_t** argv){
    }
    assert(peak>.0001f);
    sort(elapsed.begin(),elapsed.end());
-   cout<<(useReference?"MeanVC2":"RVC")<<" "<<(session.gpu?"GPU":"CPU")<<" hop "<<n<<" samples; 12 synthetic blocks, worker+IPC p50/p95 "<<elapsed[5]<<"/"<<elapsed[11]<<" ms, peak "<<peak<<endl;
+   cout<<(useReference?"MeanVC2":"RVC")<<" "<<(session.gpu?"GPU":"CPU")<<" threads "<<knobs[Threads].load()<<" hop "<<n<<" samples; 12 synthetic blocks, worker+IPC p50/p95 "<<elapsed[5]<<"/"<<elapsed[11]<<" ms, peak "<<peak<<endl;
    if(mode==0){
     assert(TerminateProcess(session.process.h,7));WaitForSingleObject(session.process.h,2000);
     bool rejected=false;try{session.convert(input.data(),output.data());}catch(isolated084::Failure ex){rejected=ex.code==7;}
@@ -37,7 +38,7 @@ int wmain(int argc,wchar_t** argv){
    try{bad.start(runtime,dir+L"\\missing-test-model");}catch(isolated084::Failure){refused=true;}
    assert(refused);cout<<"PASS missing model rejected"<<endl;
   }
-  knobs[Backend]=0;
+  knobs[Backend]=0;knobs[Threads]=6;
   {AiWorker worker(runtime,dir);
    for(int j=0;j<6000&&worker.state==1&&!fault;j++)Sleep(10);
    assert(worker.state==2&&!fault&&worker.processId&&worker.processId!=GetCurrentProcessId());
@@ -50,6 +51,19 @@ int wmain(int argc,wchar_t** argv){
    }
    assert(worker.state==3&&!fault&&peak>.0001);
    cout<<"PASS packet queue, prefill, live state, output. No audio endpoints."<<endl;
+   // Stop producer so an empty FIFO and late packet are deterministic.
+   worker.quit=true;worker.worker.join();
+   worker.output.clear();worker.position=worker.current.n;
+   active=true;ai=&worker;publish(1);assert(!locked);
+   assert(worker.process({80000,480,in,out})&&worker.state==2&&locked);
+   assert(all_of(out,out+480,[](float x){return x==0;}));
+   Packet z{};z.pts=70000;z.n=480;fill_n(z.data,480,.3f);
+   assert(worker.output.put(z));assert(worker.process({80480,480,in,out}));
+   assert(worker.state==2&&locked&&out[0]==0);
+   z.pts=81000;assert(worker.output.put(z));
+   assert(worker.process({80960,480,in,out})&&worker.state==3&&locked&&out[0]>.2f);
+   ai=nullptr;active=false;
+   cout<<"PASS starvation revokes send, stale output rejected, no automatic republish"<<endl;
   }
  }catch(isolated084::Failure ex){cerr<<"bridge failure "<<ex.code<<endl;return 2;}
  return 0;
