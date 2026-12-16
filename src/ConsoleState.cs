@@ -75,7 +75,19 @@ partial class MainWindow {
   if(why!="")error=why;
  }
  bool openBus(int b){return targets()[b]!=null&&!board.cuts[b]&&board.gains[b]>-60;}
+ [DllImport(dll)] static extern void emergencySend(int stop);
+ bool emergency;
+ void emergencyAction(bool release){
+  if(release && (!emergency || System.Windows.MessageBox.Show(this,
+    "解除内置外发急停？解除后仍需手动开启发送。","解除急停",MessageBoxButton.YesNo,
+    MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes))return;
+  emergencySend(release?0:1);
+  emergency=!release;
+  lockSend(release?"急停已解除，发送仍关闭":"内置发送已急停 · 不控制第三方外发");
+  render();
+ }
  void sendSwitch(){
+  if(emergency){error="请先解除内置外发急停";return;}
   finishTake(false);stopPreview();
   if(!sendMuted){lockSend("");render();return;}
   if(!running||externalRvcActive){error="启动内置引擎后再开启发送";return;}

@@ -56,7 +56,7 @@ bool initPort(ma_device& d,int device,int bus){
  return ma_device_init(&ctx,&cfg,&d)==MA_SUCCESS;
 }
 bool unsafeVoice(Params* p){
- return p->wet<.9999f||(abs(p->pitch)<.05f&&abs(p->formant)<.05f);
+ return !isfinite(p->wet)||!isfinite(p->pitch)||!isfinite(p->formant)||p->wet<.9999f||(abs(p->pitch)<.05f&&abs(p->formant)<.05f);
 }
 API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runtime,const wchar_t* dir){
  halt();for(auto& sample:histogram)sample=0;

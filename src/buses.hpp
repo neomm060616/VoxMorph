@@ -99,9 +99,16 @@ atomic<bool> cutBus[5]{};
 void silenceSend(){
  locked=true;forceWet=false;invalidateCheck();routingEpoch++;
 }
+// Independent of the lifetime of any device. Unlocking never republishes.
+atomic<bool> emergencyLatched{false};
+API void emergencySend(int stop){
+ if(stop)emergencyLatched=true;
+ silenceSend();
+ if(!stop)emergencyLatched=false;
+}
 API void publish(int on){
  if(!on){if(!locked)silenceSend();return;}
- if(!active||fault||mute||sendOff||dryRisk||(ai&&ai->state!=3))return;
+ if(emergencyLatched||!active||fault||mute||sendOff||dryRisk||(ai&&ai->state!=3))return;
  forceWet=true;sendAfter=pts.load();routingEpoch++;locked=false;
 }
 API int matrixPlan(const int* ids,const wchar_t* music,const wchar_t* sound){
@@ -127,7 +134,7 @@ API void matrixSet080(float* data){
  else{matrix=next;edits.clear();}
 }
 bool sendBlocked(){
- return locked||dryRisk||sendOff||mute||!sendGain||fault||(ai&&ai->state!=3);
+ return emergencyLatched||locked||dryRisk||sendOff||mute||!sendGain||fault||(ai&&ai->state!=3);
 }
 bool blocked(int b){
  return !active||fault||mute||cutBus[b]||(b>=3?sendBlocked():(!monitor||!listenGain));

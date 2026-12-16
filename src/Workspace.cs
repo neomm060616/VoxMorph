@@ -17,6 +17,9 @@ partial class MainWindow {
  int navPage(){return page==3||page==5?0:page==2?1:page;}
  void libraryTab(int id){maskTab=id;go(6);}
  void workspaceKeys(object sender,KeyEventArgs e){
+  if(logged && e.Key==Key.F12 && Keyboard.Modifiers==ModifierKeys.Control){
+   e.Handled=true;if(!e.IsRepeat&&!emergency)emergencyAction(false);return;
+  }
   if(!logged||clipBusy)return;
   if(e.Key==Key.S&&Keyboard.Modifiers==ModifierKeys.Control){
    save();if(saveProject())error="已保存本机项目";e.Handled=true;
