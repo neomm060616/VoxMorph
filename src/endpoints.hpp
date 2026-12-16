@@ -10,6 +10,7 @@ API int beginCheck(){
 API void halt(){
  active=false;silenceSend();
  if(m)ma_device_uninit(&mic);
+ audition084(nullptr);scope084.ready=false;
  m=false;
  for(int b=0;b<5;b++)if(opened[b]){
   ma_device_uninit(&busDev[b]);opened[b]=false;

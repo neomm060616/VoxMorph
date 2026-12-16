@@ -29,5 +29,19 @@ int main(){
   fault=0;assert(silent());dryRisk=true;publish(1);assert(locked);
   dryRisk=false;mute=1;publish(1);assert(locked);mute=0;
  }
+ emergencySend(1);
+ float wave[960]{},level[8]{},in[4]={.2f},wet[4]={.1f};
+ scopeRead(1,wave,level);scope084.push(in,wet,4);
+ assert(scopeRead(1,wave,level)==4&&wave[0]==.2f&&wave[480]==.1f);
+ assert(!scopeRead(1,wave,level));scopeRead(0,nullptr,nullptr);
+ Packet pkt{};pkt.n=240;pkt.pts=9000;fill_n(pkt.data,240,.25f);
+ matrix.strips[1][4]=31;
+ float draft[12]={-15};audition084(draft);
+ assert(ear084.prepare(pkt,1)&&pkt.data[239]==.25f&&knobs[PostGain]==0);
+ for(auto& x:ear084.voice)x={-.5f,-.5f};
+ distribute(pkt,false,true);
+ assert(mixed[0].data[239].l<0&&mixed[3].data[239].l>0&&mixed[4].data[239].l>0);
+ audition084(nullptr);assert(!ear084.prepare(pkt,1));
+ puts("PASS scope and ear-only routing");
  puts("PASS DSP safety, two sends, monitor isolation, fault, stale queue, explicit rearm");
 }

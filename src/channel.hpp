@@ -25,8 +25,9 @@ API int configure(float* p,const float* spk,const wchar_t* index){
 struct Channel {
  float lp=0,body=0,envelope=0,dyn=1,ng=1;
  DSP::Band moved[3],base[3];
- void run(float* data,int n,float inputLevel){
+ void run(float* data,int n,float inputLevel,const float* draft=nullptr){
   float v[ControlCount];for(int j=0;j<ControlCount;j++)v[j]=knobs[j];
+  if(draft)copy_n(draft,12,v+PostGain);
   auto db=[](float a){return powf(10.f,clamp(a,-90.f,24.f)/20);};
   float fg=db(v[PostGain]),bass=db(v[Bass]),mid=db(v[Mid]),treble=db(v[Treble]);
   float th=db(v[Knee]),lim=db(v[Ceiling]),gate=db(v[Floor]),shift=exp2f(v[Formant]/12);

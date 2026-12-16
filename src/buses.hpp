@@ -187,7 +187,8 @@ void prepareVoice(float* data,int n){
  for(int i=0;i<n;i++)data[i]=bound(micData[i].l);
  meterBank[0].write(micData,n);
 }
-void distribute(const Packet& converted,bool silent){
+#include "visual.hpp"
+void distribute(const Packet& converted,bool silent,bool preview=false){
  int n=converted.n;
  i64 now=converted.pts;
  unsigned generation=routingEpoch,earGeneration=listenEpoch;
@@ -230,7 +231,9 @@ void distribute(const Packet& converted,bool silent){
    if(local&&audition){if(k!=audition-1)continue;}
    else if(local&&solo){if(!matrix.strips[k][3])continue;}
    else if(!(int(matrix.strips[k][4])&(1<<b)))continue;
-   for(int i=0;i<n;i++)out.data[i]=sumPair(out.data[i],stripsAudio[k][i]);
+   bool auditionWet=local&&k==1&&preview&&!silent&&!mute&&!matrix.strips[1][2]&&!knobs[EffectOff]&&(!ai||ai->state==3);
+   const Pair* source=auditionWet?ear084.voice:stripsAudio[k];
+   for(int i=0;i<n;i++)out.data[i]=sumPair(out.data[i],source[i]);
   }
   if(matrix.mono[b+5])sumMono(out.data,n);
   float target=dbamp(matrix.masters[b][0])*(local?listenGain.load():sendGain.load());

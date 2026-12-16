@@ -124,6 +124,7 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
    if(!dsp->process(block)){fault=2;return;}
    dspTransition=(abs(dsp->v.pitch)<.05f&&abs(dsp->v.formant)<.05f);
   }
+  bool preview=ear084.prepare(packet,inputFollower);
   channel.run(packet.data,n,inputFollower);
 #ifdef VOX_TRACE
   if(trace)trace(packet.pts,ai?ai->current.pts+ai->position-n:packet.pts,packet.data,n);
@@ -139,7 +140,8 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
    if(meters[0].rms>.001f)checkLoop.inputSeen=true;
    if(meters[1].rms>.0001f)checkLoop.engineSeen=true;
   }
-  distribute(packet,silent);
+  scope084.push(adjusted,packet.data,n);
+  distribute(packet,silent,preview);
   pts+=n;src+=n;count-=n;
  }
  peakIn=max(peakIn.load()*.92f,a);peakOut=max(peakOut.load()*.92f,b);
