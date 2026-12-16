@@ -3,7 +3,7 @@
  <Setter Property="Background" Value="{DynamicResource card}"/><Setter Property="Foreground" Value="{DynamicResource ink}"/>
  <Setter Property="BorderBrush" Value="{DynamicResource line}"/><Setter Property="Padding" Value="10,6"/><Setter Property="MinHeight" Value="36"/><Setter Property="Cursor" Value="Hand"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
- <Border x:Name="frame" Background="{TemplateBinding Background}" CornerRadius="8" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+ <Border x:Name="frame" Background="{TemplateBinding Background}" CornerRadius="{DynamicResource radius}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
  <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="True"/></Border>
  <ControlTemplate.Triggers>
  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource primary}"/><Setter TargetName="frame" Property="Opacity" Value=".83"/></Trigger>

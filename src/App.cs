@@ -120,6 +120,11 @@ partial class MainWindow:Window {
   if(conf.palette==2)colors="#23262D #F4F4F5 #BBC1CC #424852 #E9A23B #191B20 #473824 #1C1F25 #16181D #483427 #FFAA85 #55C98B".Split(' ');
   if(conf.palette==3)colors="#111E32 #E7F6FF #ADC2DE #324869 #00E5FF #080E1D #193954 #0C1527 #080E1D #372140 #FF92AC #49E6B4".Split(' ');
   for(int i=0;i<keys.Length;i++)Resources[keys[i]]=brush(colors[i]);
+  Resources["radius"]=new CornerRadius(8);
+  FontFamily=new FontFamily("Microsoft YaHei UI");
+  if(conf.customSkin!=null){
+   try{applySkin(conf.customSkin);return;}catch{conf.customSkin=null;error="主题验证失败，恢复内置主题";}
+  }
   Foreground=color("ink");
   if(conf.palette==2||conf.palette==3){Background=brush(conf.palette==2?"#191B20":"#080E1D");return;}
   if(d){var g=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,1)};
@@ -140,7 +145,7 @@ partial class MainWindow:Window {
  F pad(F f,double l=0,double t=0,double r=0,double b=0){f.Margin=new Thickness(l,t,r,b);return f;}
  F gap(double n=12){return new Border{Height=n};}
  Border box(F content,string bg="card",double inset=18,double radius=9,bool border=true){
-  return new Border{Background=color(bg),BorderBrush=color("line"),BorderThickness=new Thickness(border?1:0),CornerRadius=new CornerRadius(radius),Padding=new Thickness(inset),Child=content};}
+  return new Border{Background=color(bg),BorderBrush=color("line"),BorderThickness=new Thickness(border?1:0),CornerRadius=new CornerRadius(radius==9&&conf.customSkin!=null?conf.customSkin.radius:radius),Padding=new Thickness(inset),Child=content};}
  Button btn(object text,Action action,string style=""){
   var b=new Button{Content=text,Foreground=color(style=="main"?"on":style=="accent"||style=="selected"?"primary":"ink"),Background=color(style=="main"?"primary":style=="selected"?"tint":style=="plain"?"side":"card"),BorderBrush=color(style=="main"?"primary":style=="accent"?"primary":style=="plain"?"side":style=="selected"?"tint":"line"),FontSize=15,FontWeight=FontWeights.Medium};
   if(action==null)b.IsEnabled=false;else b.Click+=delegate{action();};return b;}

@@ -47,9 +47,19 @@ class ShellCheck {
   for(int i=0;i<4;i++){
    type.GetMethod("setPalette",flags).Invoke(w,new object[]{i});
    w.Measure(new Size(1280,800));w.Arrange(new Rect(0,0,1280,800));
+   var skin=type.GetMethod("copySkin",flags).Invoke(w,null);
+   var fileName=Path.Combine((string)h.GetValue(null),"theme.vxtheme");
+   type.GetMethod("writeSkin",flags).Invoke(w,new object[]{fileName,skin});
+   var imported=type.GetMethod("readSkin",flags).Invoke(w,new object[]{fileName});
+   type.GetMethod("applySkin",flags).Invoke(w,new object[]{imported});
    colors.Add(w.Resources["primary"].ToString());
   }
   Check(colors.Count==4);
+  var bad=type.GetMethod("copySkin",flags).Invoke(w,null);
+  bad.GetType().GetField("radius").SetValue(bad,25);
+  try{type.GetMethod("checkSkin",flags).Invoke(null,new object[]{bad});throw new Exception("bad radius");}
+  catch(TargetInvocationException ex){Check(ex.InnerException is InvalidDataException);}
+  Console.WriteLine("PASS theme pack roundtrip x4, reject radius 25");
   var config=getConfig(type,w);
   for(int i=0;i<3;i++){
    config.GetType().GetField("controlStyle").SetValue(config,i);

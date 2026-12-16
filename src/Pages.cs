@@ -158,7 +158,7 @@ partial class MainWindow {
  void go(int n){if(page==7)saveProject();leavePreview();page=n;render();}
  void setTheme(bool d){setPalette(d?1:0);}
  int paletteId{get{return conf.palette==2||conf.palette==3?conf.palette:conf.dark?1:0;}}
- void setPalette(int id){conf.palette=id;conf.dark=id!=0;save();render();}
+ void setPalette(int id){conf.customSkin=null;conf.palette=id;conf.dark=id!=0;save();render();}
  ScrollViewer currentScroll;
  int lastSurface=-1;
  void render(){
