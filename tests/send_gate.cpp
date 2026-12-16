@@ -32,8 +32,10 @@ int main(){
  emergencySend(1);
  float wave[960]{},level[8]{},in[4]={.2f},wet[4]={.1f};
  scopeRead(1,wave,level);scope084.push(in,wet,4);
+ meters[0].push(in,4);
  assert(scopeRead(1,wave,level)==4&&wave[0]==.2f&&wave[480]==.1f);
- assert(!scopeRead(1,wave,level));scopeRead(0,nullptr,nullptr);
+ assert(level[1]==.2f);
+ assert(!scopeRead(1,wave,level)&&level[1]==0&&meters[0].peak==.2f);scopeRead(0,nullptr,nullptr);
  Packet pkt{};pkt.n=240;pkt.pts=9000;fill_n(pkt.data,240,.25f);
  matrix.strips[1][4]=31;
  float draft[12]={-15};audition084(draft);

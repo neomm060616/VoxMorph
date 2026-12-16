@@ -4,15 +4,17 @@
 #include <cstdint>
 // One writer per tap. UI reads last RMS and the peak accumulated since its last poll.
 struct Tap {
- atomic<float> rms{0},peak{0};
+ atomic<float> rms{0},peak{0},scopePeak{0};
  void push(const float* x,int n){
   double sum=0;float top=0;
   for(int i=0;i<n;i++){sum+=x[i]*x[i];top=max(top,abs(x[i]));}
   rms=float(sqrt(sum/max(1,n)));
+  float window=scopePeak;
+  while(window<top&&!scopePeak.compare_exchange_weak(window,top)){}
   float prev=peak;
   while(prev<top&&!peak.compare_exchange_weak(prev,top)){}
  }
- void reset(){rms=0;peak=0;}
+ void reset(){rms=0;peak=0;scopePeak=0;}
 };
 Tap meters[4];
 atomic<float> preGain{1},sendGain{1},listenGain{1},modelShift{4},gateDb{-54};

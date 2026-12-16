@@ -12,7 +12,7 @@ struct ScopeFrame {
 API int scopeRead(int enable,float* wave,float* level){
  scope084.enabled=enable!=0;
  if(!enable){scope084.ready=false;return 0;}
- for(int i=0;i<4;i++){level[2*i]=meters[i].rms;level[2*i+1]=meters[i].peak;}
+ for(int i=0;i<4;i++){level[2*i]=meters[i].rms;level[2*i+1]=meters[i].scopePeak.exchange(0.f);}
  if(!scope084.ready.load(memory_order_acquire))return 0;
  int n=scope084.size;
  for(int i=0;i<2;i++)copy_n(scope084.wave[i],n,wave+480*i);

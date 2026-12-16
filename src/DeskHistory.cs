@@ -16,6 +16,12 @@ partial class MainWindow {
   public List<string> names=new List<string>();
  }
  DeskMemory memory;
+ List<float[]> savedUndo,savedRedo;
+ void restoreStacks(){
+  if(!previewOnly)return;
+  memory.undo=savedUndo;memory.redo=savedRedo;
+  previewOnly=false;audition084(null);
+ }
  string deskMode;
  float[] draft,liveBaseline;
  bool previewOnly;
@@ -42,7 +48,7 @@ partial class MainWindow {
  }
  void backupDesk(string file){
   try{File.Copy(file,file+"."+DateTime.UtcNow.Ticks+".bad");}catch{}
-  error="工作区文件异常，已恢复默认"; 
+  error="工作区文件异常，已恢复默认";
  }
  void deskWrite(string file,object data){
   try{
@@ -51,7 +57,10 @@ partial class MainWindow {
   }catch(Exception ex){error="工作区保存失败 "+ex.Message;}
  }
  void rememberDesk(){
-  deskWrite(historyPath,memory);
+  if(previewOnly){
+   var temp=memory;
+   deskWrite(historyPath,new DeskMemory{undo=savedUndo,redo=savedRedo,a=temp.a,b=temp.b,shots=temp.shots,names=temp.names});
+  }else deskWrite(historyPath,memory);
   if(!previewOnly)save();
   lastEdit=-1;
  }
@@ -72,7 +81,7 @@ partial class MainWindow {
   reportAB=null;
  }
  void editPost(int id,float value){
-  if(value==draft[id]||!canEditDesk())return;
+  if(float.IsNaN(value)||float.IsInfinity(value)||value<deskLo[id]||value>deskHi[id]||value==draft[id]||!canEditDesk())return;
   if(lastEdit!=id||(Mouse.LeftButton!=MouseButtonState.Pressed&&(DateTime.UtcNow-changedAt).TotalMilliseconds>450))
    appendFrame(memory.undo,draft);
   memory.redo.Clear();lastEdit=id;changedAt=DateTime.UtcNow;
@@ -94,10 +103,14 @@ partial class MainWindow {
  void setDryDesk(bool applyNow){
   if(!canEditDesk())return;
   if(previewOnly){
-   audition084(null);previewOnly=false;
-   if(applyNow){appendFrame(memory.undo,liveBaseline);memory.redo.Clear();sendFrame();}
+   restoreStacks();
+   if(applyNow&&!draft.SequenceEqual(liveBaseline)){appendFrame(memory.undo,liveBaseline);memory.redo.Clear();sendFrame();}
    else draft=postFrame();
-  }else{previewOnly=true;audition084(draft);}
+  }else{
+   savedUndo=memory.undo;savedRedo=memory.redo;
+   memory.undo=new List<float[]>();memory.redo=new List<float[]>();
+   previewOnly=true;audition084(draft);
+  }
   rememberDesk();refreshPanels();
  }
  F historyPanel(){
@@ -111,7 +124,7 @@ partial class MainWindow {
    }),null,btn("切换 "+name,stored==null?null:(Action)(()=>recallDesk(stored)))));
    s.Children.Add(gap(6));
   }
-  var input=new TextBox{MaxLength=32,VerticalContentAlignment=VerticalAlignment.Center};
+  var input=new TextBox{ToolTip="快照名称（可选）",Background=color("field"),Foreground=color("ink"),CaretBrush=color("primary"),BorderBrush=color("line"),Padding=new Thickness(6),MaxLength=32,VerticalContentAlignment=VerticalAlignment.Center};
   s.Children.Add(row("* 6 98",input,null,btn("存快照",delegate{
    memory.shots.Insert(0,(float[])draft.Clone());
    memory.names.Insert(0,DateTime.Now.ToString("MM/dd HH:mm:ss")+" "+input.Text.Trim());

@@ -245,7 +245,7 @@ partial class MainWindow:Window {
    int h=head==null?-1:head.index,v=routed?dest.index:-1;
    int result=aiMode?startEngine(mic.index,h,v,args,Path.Combine(rootDir,"onnxruntime.dll"),refMode?refDir:modelDir):start(mic.index,h,v,args);
    if(result!=0){error=openError(result);needScan=result==1||result==4||result>=10;note("start error="+result);}
-   else{running=true;note("start "+kind+" 48000 mono-stereo "+mic+" / "+head+" / "+dest+" / "+targetMic+" "+json.Serialize(args));}
+   else{running=true;if(previewOnly&&deskMode==deskEngine)audition084(draft);note("start "+kind+" 48000 mono-stereo "+mic+" / "+head+" / "+dest+" / "+targetMic+" "+json.Serialize(args));}
   }
   render();
  }

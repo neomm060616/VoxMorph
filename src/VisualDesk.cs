@@ -38,7 +38,30 @@ partial class MainWindow {
  Canvas surface;
  TextBlock deskStatus,route084;
  Polyline input084,output084;
- bool rebuilding,frozen,layoutDirty;
+ bool rebuilding,frozen,layoutDirty,frequencyView;
+ // Short-block Hann spectrum. Bins 1..Nyquist are uniformly spaced in Hz.
+ static PointCollection trace084(float[] samples,int offset,int n,bool frequency,int channelIndex){
+  var pts=new PointCollection(n);
+  if(frequency&&n>=8){
+   var data=new double[n];double total=0;
+   for(int j=0;j<n;j++){
+    double w=.5-.5*Math.Cos(2*Math.PI*j/(n-1));
+    total+=w;data[j]=samples[offset+j]*w;
+   }
+   for(int k=1;k<=n/2;k++){
+    double angle=2*Math.PI*k/n,c=Math.Cos(angle),s=Math.Sin(angle);
+    double a=1,b=0,re=0,im=0;
+    for(int i=0;i<n;i++){
+     re+=a*data[i];im+=b*data[i];
+     double next=a*c-b*s;b=a*s+b*c;a=next;
+    }
+    double mag=Math.Sqrt(re*re+im*im)*(k*2==n?1:2)/total;
+    double db=20*Math.Log10(Math.Max(.0001,mag));
+    pts.Add(new Point(960.0*k/n,fit084(-db,0,80)*2.6));
+   }
+  }else for(int i=0;i<n;i++)pts.Add(new Point(480.0*i/n,52+105*channelIndex-49*samples[offset+i]));
+  return pts;
+ }
  int z084;
  string layoutPath{get{return FilePath.Combine(home,"desk-layout.json");}}
  static DeskPlan newPlan(){
@@ -118,10 +141,11 @@ partial class MainWindow {
   visual.Closing+=delegate{
    deskTimer.Stop();deskTimer.Tick-=tickDesk;
    Microsoft.Win32.SystemEvents.DisplaySettingsChanged-=display084;
-   savePlan();rememberDesk();audition084(null);scopeRead(0,null,null);previewOnly=false;
+   savePlan();restoreStacks();rememberDesk();scopeRead(0,null,null);
+   if(page==3&&takeButton==null&&!clipBusy)render();
    clearFloats();visual=null;
   };
-  visual.Show();rebuildDesk();
+  visual.Show();rebuildDesk();tickDesk(null,EventArgs.Empty);
   Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=display084;
   deskTimer.Interval=TimeSpan.FromMilliseconds(50);deskTimer.Tick+=tickDesk;deskTimer.Start();
  }
@@ -211,7 +235,8 @@ partial class MainWindow {
    graph.Children.Add(input084);graph.Children.Add(output084);
    var freeze=btn(frozen?"继续":"冻结",null);freeze.IsEnabled=true;
    freeze.Click+=delegate{frozen=!frozen;freeze.Content=frozen?"继续":"冻结";};
-   return stack(gap(),row("* * 80",T("输入",14,"primary"),T("变声后",14,"ok"),freeze),gap(),new Viewbox{Stretch=Stretch.Fill,Height=155,Child=graph},T("采集块快照 · 非延迟对齐",13,"sub"));
+   var mode=btn(frequencyView?"波形":"频谱",delegate{frequencyView=!frequencyView;frozen=false;bodies[0].Content=deskPanel(0);});
+   return stack(gap(),row("* * 68 4 68",T("输入",14,"primary"),T("变声后",14,"ok"),mode,null,freeze),gap(),new Viewbox{Stretch=Stretch.Fill,Height=155,Child=graph},T(frequencyView?"0 — 24 kHz   /   0 至 −80 dBFS · Hann":"采集块快照 · 非延迟对齐",13,"sub"));
   }
   if(id==1)return stack(gap(),postControl(0,"增益"),gap(),postControl(1,"均衡器"),gap(),postControl(2,"低频"),gap(),postControl(3,"中频"),gap(),postControl(4,"高频"));
   if(id==2)return stack(gap(),row("* 4 * 4 *",postControl(5,"门"),null,postControl(7,"压缩"),null,postControl(10,"限幅")),gap(),postControl(6,"门限 dB"),gap(),postControl(8,"阈值 dB"),gap(),postControl(9,"压缩比"),gap(),postControl(11,"上限 dB"));
@@ -229,9 +254,13 @@ partial class MainWindow {
  }
  void tickDesk(object sender,EventArgs e){
   if(visual==null)return;
-  if(layoutDirty)savePlan();
+  if(layoutDirty&&Mouse.LeftButton!=MouseButtonState.Pressed)savePlan();
+  if(visual.Background!=Background){
+   visual.Background=Background;
+   savePlan();rebuildDesk();
+  }
   if(deskEngine!=deskMode||!postFrame().SequenceEqual(liveBaseline)){
-   rememberDesk();audition084(null);previewOnly=false;openMemory();refreshPanels();
+   restoreStacks();rememberDesk();openMemory();refreshPanels();
   }
   if(lastEdit>=0&&Mouse.LeftButton!=MouseButtonState.Pressed&&(DateTime.UtcNow-changedAt).TotalMilliseconds>450){
    rememberDesk();if(bodies[3]!=null)bodies[3].Content=historyPanel();
@@ -239,16 +268,14 @@ partial class MainWindow {
   deskStatus.Text=kind+"    /    "+sessionText()+"    ·    "+(previewOnly?"仅耳返草稿"+(!running||!listening?"（请先开启变声和耳返）":""):"实时参数")+"    ·    "+(emergency?"外发急停":sendMuted?"发送关闭":"发送已启用")+"    /    Ctrl+Z、Ctrl+Y";
   if(route084!=null)route084.Text=routeText();
   int n=scopeRead(running?1:0,waveform084,levels084);
-  if(!frozen&&input084!=null&&(n>0||!running)){
+  if(!frozen&&input084!=null&&(n>0||!running&&input084.Points.Count>0)){
    for(int c=0;c<2;c++){
-    var pts=new PointCollection(n);
-    for(int i=0;i<n;i++)pts.Add(new Point(480.0*i/n,52+105*c-49*waveform084[480*c+i]));
-    (c==0?input084:output084).Points=pts;
+    (c==0?input084:output084).Points=trace084(waveform084,480*c,n,frequencyView,c);
    }
   }
   if(meterLine[0]==null)return;
   for(int i=0;i<4;i++){
-   bool on=running&&(i!=2||!sendMuted)&&(i!=3||listening);
+   bool on=running&&(i!=2||!sendMuted&&routed)&&(i!=3||listening);
    float rms=on?levels084[2*i]:0,peak=on?levels084[2*i+1]:0;
    meterLine[i].Value=Math.Max(0,1+Math.Log10(Math.Max(.001,rms))/3);
    meterText[i].Text=new[]{"麦克风","变声后","发送 B1","监听 A1"}[i]+"   "+(on?decibel(rms)+" dBFS   峰 "+decibel(peak)+(peak>=1?" 削波":""):"—");

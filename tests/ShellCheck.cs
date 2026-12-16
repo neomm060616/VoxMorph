@@ -54,7 +54,17 @@ class ShellCheck {
   call("openVisual",null);
   Window desk=(Window)get("visual");
   desk.UpdateLayout();
+  if(Environment.GetEnvironmentVariable("VM_DESK_IMAGE")=="1"){
+   var img=new System.Windows.Media.Imaging.RenderTargetBitmap((int)desk.ActualWidth,(int)desk.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+   img.Render(desk);
+   var png=new System.Windows.Media.Imaging.PngBitmapEncoder();
+   png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(img));
+   using(var dest=File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"desk.png")))png.Save(dest);
+  }
   Check(((System.Windows.Controls.Canvas)get("surface")).Children.Count==6);
+  var tone=Enumerable.Range(0,480).Select(i=>(float)Math.Sin(2*Math.PI*i/48)).ToArray();
+  var pts=(System.Windows.Media.PointCollection)call("trace084",new object[]{tone,0,480,true,0});
+  Check(pts.Count==240&&pts[9].Y<.1&&pts[9].X==20&&pts[49].Y>190);
   var clamp=(Rect)call("clamp084",new object[]{new Rect(-1600,0,1600,900),4000.0,-999.0,1700.0,1100.0});
   Check(clamp==new Rect(-1600,0,1600,900));
   float before=((float[])call("postFrame",null))[0];
@@ -69,7 +79,28 @@ class ShellCheck {
   Check(((float[])call("postFrame",null))[0]==-8f);
   call("stepDesk",new object[]{false});
   Check(((float[])call("postFrame",null))[0]==before);
+  call("setDryDesk",new object[]{false});
+  call("editPost",new object[]{0,-15f});
+  call("setDryDesk",new object[]{false});
+  call("stepDesk",new object[]{true});
+  Check(((float[])call("postFrame",null))[0]==-8f);
+  call("stepDesk",new object[]{false});
+  Action<string> press=label=>{
+   var history=(System.Windows.Controls.StackPanel)call("historyPanel",null);
+   var button=history.Children.OfType<System.Windows.Controls.Grid>()
+    .SelectMany(g=>g.Children.OfType<System.Windows.Controls.Button>())
+    .First(b=>b.Content.ToString().Contains(label));
+   Check(button.IsEnabled);button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+  };
+  call("editPost",new object[]{0,-4f});press("存入 A");press("存快照");
+  call("editPost",new object[]{0,-9f});press("存入 B");
+  press("切换 A");Check(((float[])call("postFrame",null))[0]==-4f);
+  press("切换 B");Check(((float[])call("postFrame",null))[0]==-9f);
   var plan=get("deskPlan");
+  plan.GetType().GetField("simple").SetValue(plan,true);
+  call("rebuildDesk",null);
+  Check(((System.Windows.Controls.Canvas)get("surface")).Children.Count==3);
+  plan.GetType().GetField("simple").SetValue(plan,false);
   var p=((Array)plan.GetType().GetField("parts").GetValue(plan)).GetValue(1);
   p.GetType().GetField("floating").SetValue(p,true);
   p.GetType().GetField("screen").SetValue(p,"missing-device");
@@ -79,6 +110,8 @@ class ShellCheck {
   Check(detached.IsVisible && detached.Left<SystemParameters.VirtualScreenWidth+SystemParameters.VirtualScreenLeft);
   desk.Close();
   call("openVisual",null);
+  press(":");Check(((float[])call("postFrame",null))[0]==-4f);
+  Console.WriteLine("PASS spectrum 1 kHz, A/B, snapshot restore and compact layout");
   Check(((Window[])get("floats"))[1]!=null);
   ((Window[])get("floats"))[1].Close();
   w.Dispatcher.Invoke(new Action(delegate{}),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
