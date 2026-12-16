@@ -26,7 +26,7 @@ if($Stage -in 'All','Native','Core'){
  }
  g++ @definitions -std=c++17 -O2 -c src\audio.cpp -o build\audio.o
  if($LASTEXITCODE){throw 'audio compilation failed'}
- g++ -shared -static -s build\audio.o build\ma.o -o build\VoiceCore.dll -lole32 -luuid -lwinmm -ldxgi -lmfreadwrite -lmfplat -lmfuuid
+ g++ -shared -static -s "-Wl,-Map,build/VoiceCore.map" build\audio.o build\ma.o -o build\VoiceCore.dll -lole32 -luuid -lwinmm -ldxgi -lmfreadwrite -lmfplat -lmfuuid
  if($LASTEXITCODE){throw 'VoiceCore compilation failed'}
  Copy-Item -LiteralPath build\VoiceCore.dll -Destination $portable
  Write-Host "Compiled $portable\VoiceCore.dll"
@@ -55,6 +55,7 @@ if($Stage -in 'All','Package'){
  'vendor\ort\LICENSE','vendor\ort\ThirdPartyNotices.txt','vendor\ort\DirectML-License.txt','vendor\ort\DirectML-ThirdParty.txt')
  Get-Content -LiteralPath $licenses | Set-Content -LiteralPath "$portable\LICENSE.txt" -Encoding utf8
  Get-Content vendor\miniaudio.h -Tail 48 | Add-Content -LiteralPath "$portable\LICENSE.txt"
+ Get-Content -LiteralPath 'docs\A1-NOTICE.md','docs\native-notices\GCC-RUNTIME.txt','docs\native-notices\mingw-w64.txt','docs\native-notices\winpthreads.txt' | Add-Content -LiteralPath "$portable\LICENSE.txt" -Encoding utf8
  Copy-Item tools\read_voice.py,tools\import_voice.py,vendor\mobile-rvc\synth_modules.py -Destination $portable
  $files=@('read_voice.py','import_voice.py','synth_modules.py','VoxMorph.exe','VoiceCore.dll','LICENSE.txt')+$assets
  $wizard=@('/nologo','/utf8output','/codepage:65001','/platform:x64','/optimize+',"/lib:$fx\WPF",'/r:PresentationFramework.dll,WindowsBase.dll,PresentationCore.dll,System.Xaml.dll,Microsoft.CSharp.dll,System.Windows.Forms.dll,System.Drawing.dll','/resource:src\Installer.xaml,wizard')+@($files|ForEach-Object {"/resource:$portable\$_,$_"} )
