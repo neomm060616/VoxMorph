@@ -21,7 +21,9 @@ class LiveSendCheck {
  static Type type;
  static string captureExe,capturePrefix,eventLog;
  static int captureSeconds;
+ static int soakSeconds=600;
  static string mode="dsp";
+ static string voiceFile="";
  static readonly List<string> events=new List<string>();
  static readonly List<string> notes=new List<string>();
  [STAThread] static int Main(string[] args){
@@ -32,6 +34,8 @@ class LiveSendCheck {
    captureSeconds=args.Length>2?int.Parse(args[2]):16;
    capturePrefix=args.Length>3?Path.GetFullPath(args[3]):Path.Combine(Path.GetTempPath(),"vm-r26-live-"+Guid.NewGuid().ToString("N"));
    mode=args.Length>4?args[4].ToLowerInvariant():"dsp";
+   voiceFile=args.Length>5&&args[5]!=""?Path.GetFullPath(args[5]):"";
+   soakSeconds=args.Length>6?int.Parse(args[6]):600;
    eventLog=capturePrefix+"-events.txt";
    Directory.SetCurrentDirectory(dir);
    var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
@@ -81,8 +85,8 @@ class LiveSendCheck {
    }
   }
  }
- static Process StartCapture(string wav,string meta){
-  var psi=new ProcessStartInfo(captureExe,"\""+captureSeconds+"\" \""+wav+"\" \""+meta+"\""){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(captureExe)};
+ static Process StartCapture(string wav,string meta,string device,int channels=1){
+  var psi=new ProcessStartInfo(captureExe,"\""+captureSeconds+"\" \""+wav+"\" \""+meta+"\" \""+device+"\" \""+channels+"\""){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(captureExe)};
   return Process.Start(psi);
  }
  static string ReadTick(string meta){
@@ -108,11 +112,14 @@ class LiveSendCheck {
   return Math.Sqrt(sum/(b-a));
  }
  static async Task Run(Window w,string dir){
+  if(mode=="soak"||mode=="soak-ai"){await RunSoak(w,mode=="soak-ai");return;}
   string tone= capturePrefix+"-tone.wav",wav=capturePrefix+".wav",meta=capturePrefix+".meta";
-  WriteTone(tone,20);
+  string play=voiceFile;
+  if(play==""){WriteTone(tone,20);play=tone;}
   Call(w,"refresh");
   var inputs=(IEnumerable)Get(w,"inputs");
   var outputs=(IEnumerable)Get(w,"outputs");
+  var publications=(IEnumerable)Get(w,"publications");
   object mic=Find(inputs,d=>Name(d).IndexOf("Realtek",StringComparison.OrdinalIgnoreCase)>=0);
   if(mic==null)mic=Find(inputs,d=>true);
   object dest=Find(outputs,d=>Name(d).IndexOf("CABLE Input",StringComparison.OrdinalIgnoreCase)>=0);
@@ -127,6 +134,14 @@ class LiveSendCheck {
   var gains=(float[])board.GetType().GetField("gains",flags).GetValue(board);
   var channels=(float[][])board.GetType().GetField("channels",flags).GetValue(board);
   cuts[3]=false;gains[3]=0;channels[1][2]=0;channels[1][4]=(float)(((int)channels[1][4])|8);
+  if(mode=="b2"){
+   object vmIn=Find(outputs,d=>Name(d).StartsWith("VoiceMeeter Input",StringComparison.OrdinalIgnoreCase));
+   object vmOut=Find(publications,d=>Name(d).StartsWith("VoiceMeeter Output",StringComparison.OrdinalIgnoreCase));
+   if(vmIn==null||vmOut==null)throw new Exception("Voicemeeter Input/Output devices not found");
+   board.GetType().GetField("b2",flags).SetValue(board,Id(vmIn));
+   board.GetType().GetField("publish2",flags).SetValue(board,Id(vmOut));
+   cuts[4]=false;gains[4]=0;channels[1][4]=(float)(((int)channels[1][4])|16);
+  }
   Call(w,"refresh");
   if(Get(w,"mic")==null||Get(w,"dest")==null)throw new Exception("refresh did not select devices: "+(string)Get(w,"error"));
   bool aiMode=mode=="ai"||mode=="ai-retry";
@@ -137,10 +152,18 @@ class LiveSendCheck {
   }else await Task.Delay(800);
   if(!(bool)Get(w,"running"))throw new Exception("engine did not start: "+(string)Get(w,"error"));
   if(aiMode&&(int)Get(w,"phase")<3)throw new Exception("RVC did not reach ready: "+(string)Get(w,"error"));
-  var cap=StartCapture(wav,meta);
+  var cap=StartCapture(wav,meta,"CABLE Output");
   string startText=ReadTick(meta);
   if(startText=="")throw new Exception("capture did not start");
   ulong start=ulong.Parse(startText);
+  string wav2=capturePrefix+"-b2.wav",meta2=capturePrefix+"-b2.meta";
+  Process cap2=null;ulong start2=0;
+  if(mode=="b2"){
+   cap2=StartCapture(wav2,meta2,"VoiceMeeter Output",8);
+   string text2=ReadTick(meta2);
+   if(text2=="")throw new Exception("Voicemeeter capture did not start");
+   start2=ulong.Parse(text2);
+  }
   ClickWhenShown("确认发送目标");
   Call(w,"sendSwitch");
   if((bool)Get(w,"sendMuted"))throw new Exception("send remained locked: "+(string)Get(w,"error"));
@@ -148,6 +171,10 @@ class LiveSendCheck {
   string readerKey=(string)Call(w,"recipientKey",keyArgs);
   if(readerKey==null)notes.Add("reader detection unavailable: "+(string)keyArgs[0]);
   else notes.Add("reader key: "+(string)keyArgs[0]+" ("+readerKey.Length+" hex)");
+  if(mode=="b2"){
+   notes.Add("B2 openBus4="+Call(w,"openBus",new object[]{4})+" validatePlan="+(string)Call(w,"validatePlan"));
+   notes.Add("B2 target="+board.GetType().GetField("b2",flags).GetValue(board)+" publish2="+board.GetType().GetField("publish2",flags).GetValue(board));
+  }
   if(mode=="ai-retry"){
    if(readerKey==null)throw new Exception("real multi-app reader was not detected: "+(string)keyArgs[0]);
    var recipients=(IDictionary)conf.GetType().GetField("recipient084",flags).GetValue(conf);
@@ -156,8 +183,8 @@ class LiveSendCheck {
    conf.GetType().GetField("retry084",flags).SetValue(conf,true);
    notes.Add("retry consent granted for detected reader");
   }
-  var player=new SoundPlayer(tone);
-  player.Play();
+  var player=new SoundPlayer(play);
+  player.PlayLooping();
   if(aiMode){
    await Task.Delay(700);
    Mark("positive-from");await Task.Delay(900);Mark("positive-to");
@@ -195,6 +222,7 @@ class LiveSendCheck {
   Call(w,"stop");
   Mark("stopped");
   cap.WaitForExit(30000);
+  if(cap2!=null)cap2.WaitForExit(30000);
   if(!File.Exists(wav))throw new Exception("capture output missing");
   byte[] data=File.ReadAllBytes(wav);
   Func<string,double> seconds=delegate(string name){
@@ -205,7 +233,7 @@ class LiveSendCheck {
    return 0;
   };
   double p0=seconds("positive-from"),p1=seconds("positive-to");
-  double pos=Rms(data,p0,p1),safe=0,rel=0,rearm=0;
+  double pos=Rms(data,p0,p1),safe=0,rel=0,rearm=0;bool b2Bad=false;
   if(aiMode){
    safe=Rms(data,seconds("fault-from"),seconds("fault-to"));
    notes.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,"RMS positive={0:F6} fault={1:F6}",pos,safe));
@@ -214,9 +242,28 @@ class LiveSendCheck {
    rel=Rms(data,seconds("release-from"),seconds("release-to"));
    rearm=Rms(data,seconds("rearm-from"),seconds("rearm-to"));
    notes.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,"RMS positive={0:F6} emergency={1:F6} release={2:F6} rearm={3:F6}",pos,safe,rel,rearm));
+   if(mode=="b2"){
+    if(!File.Exists(wav2))throw new Exception("Voicemeeter capture output missing");
+    byte[] data2=File.ReadAllBytes(wav2);
+    Func<string,double> seconds2=delegate(string name){
+     foreach(string line in events){
+      var p=line.Split(' ');
+      if(p.Length==2&&p[1]==name)return (ulong.Parse(p[0])-start2)/1000.0;
+     }
+     return 0;
+    };
+    double p20=seconds2("positive-from"),p21=seconds2("positive-to");
+    double s20=seconds2("safe-from"),s21=seconds2("safe-to");
+    double r20=seconds2("release-from"),r21=seconds2("release-to");
+    double a20=seconds2("rearm-from"),a21=seconds2("rearm-to");
+    double pos2=Rms(data2,p20,p21),safe2=Rms(data2,s20,s21),rel2=Rms(data2,r20,r21),rearm2=Rms(data2,a20,a21);
+    notes.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,"RMS B2 positive={0:F6} emergency={1:F6} release={2:F6} rearm={3:F6}",pos2,safe2,rel2,rearm2));
+    b2Bad=pos2<=0.0005||safe2>=0.0001||rel2>=0.0001||rearm2<=0.0005;
+   }
   }
   foreach(string line in events)notes.Add(line);
   File.WriteAllLines(eventLog,notes);
+  if(b2Bad)throw new Exception("live B2 audio threshold failed");
   if(aiMode){
    if(pos<=0.0005||safe>=0.0001)throw new Exception("live AI fault send protection threshold failed");
    Console.WriteLine(mode=="ai"
@@ -225,8 +272,81 @@ class LiveSendCheck {
   }else{
    if(pos<=0.0005||safe>=0.0001||rel>=0.0001||rearm<=0.0005)
     throw new Exception("live audio send protection threshold failed");
-   Console.WriteLine("PASS live app audio: send positive, emergency silent, release stays silent, manual rearm positive");
+   Console.WriteLine(mode=="b2"
+    ?"PASS live app B1+B2 audio: both positive, emergency silent, release silent, manual rearm positive"
+    :"PASS live app audio: send positive, emergency silent, release stays silent, manual rearm positive");
   }
-  File.Delete(tone);
+  if(voiceFile=="")File.Delete(tone);
+ }
+ static async Task RunSoak(Window w,bool ai){
+  string tone=capturePrefix+"-tone.wav";
+  if(voiceFile=="")WriteTone(tone,20);
+  else if(!File.Exists(voiceFile))throw new Exception("soak voice file not found");
+  Call(w,"refresh");
+  var inputs=(IEnumerable)Get(w,"inputs");
+  var outputs=(IEnumerable)Get(w,"outputs");
+  object mic=Find(inputs,d=>Name(d).IndexOf("Realtek",StringComparison.OrdinalIgnoreCase)>=0);
+  if(mic==null)mic=Find(inputs,d=>true);
+  object dest=Find(outputs,d=>Name(d).IndexOf("CABLE Input",StringComparison.OrdinalIgnoreCase)>=0);
+  if(mic==null||dest==null)throw new Exception("soak devices not found");
+  var conf=Get(w,"conf");
+  var cur=conf.GetType().GetField("current",flags).GetValue(conf);
+  cur.GetType().GetField("mic",flags).SetValue(cur,Id(mic));
+  cur.GetType().GetField("output",flags).SetValue(cur,Id(dest));
+  cur.GetType().GetField("head",flags).SetValue(cur,"");
+  var board=conf.GetType().GetField("board",flags).GetValue(conf);
+  var cuts=(bool[])board.GetType().GetField("cuts",flags).GetValue(board);
+  var gains=(float[])board.GetType().GetField("gains",flags).GetValue(board);
+  var channels=(float[][])board.GetType().GetField("channels",flags).GetValue(board);
+  cuts[3]=false;gains[3]=0;channels[1][2]=0;channels[1][4]=(float)(((int)channels[1][4])|8);
+  Call(w,"refresh");
+  if(Get(w,"mic")==null||Get(w,"dest")==null)throw new Exception("soak device refresh failed: "+(string)Get(w,"error"));
+  if(ai)Call(w,"selectEngine",new object[]{true,false});
+  Call(w,"toggle");
+  if(ai)for(int i=0;i<300&&(int)Get(w,"phase")<3&&(bool)Get(w,"running");i++)await Task.Delay(100);
+  if(!(bool)Get(w,"running")||(ai&&(int)Get(w,"phase")<3))throw new Exception("soak engine did not start: "+(string)Get(w,"error"));
+  ClickWhenShown("确认发送目标");
+  Call(w,"sendSwitch");
+  if((bool)Get(w,"sendMuted"))throw new Exception("soak send remained locked: "+(string)Get(w,"error"));
+  if(ai){
+   int gpu=(int)type.GetMethod("gpuActive",flags).Invoke(null,null);
+   int hop=(int)type.GetMethod("inferenceHop084",flags).Invoke(null,null);
+   notes.Add("soak start gpu="+gpu+" hop="+hop+" phase="+(int)Get(w,"phase"));
+  }
+  var player=new SoundPlayer(voiceFile==""?tone:voiceFile);
+  player.PlayLooping();
+  await Task.Delay(1200);
+  double[] ep=(double[])Get(w,"endpoints");
+  double startFrames=ep.Length>1?ep[1]:0;
+  long maxFault=0,maxDrops=0,maxOverload=0,maxRss=0,maxWorker=0;
+  var sw=Stopwatch.StartNew();int nextReport=60;
+  try{
+   while(sw.Elapsed.TotalSeconds<soakSeconds){
+    await Task.Delay(1000);
+    if(!(bool)Get(w,"running")||(bool)Get(w,"sendMuted"))throw new Exception("soak interrupted: "+(string)Get(w,"error"));
+    if(ai&&(int)Get(w,"phase")<3)throw new Exception("soak inference left ready state");
+    var m=(double[])Get(w,"metrics");
+    maxFault=Math.Max(maxFault,(long)m[4]);maxDrops=Math.Max(maxDrops,(long)m[5]);maxOverload=Math.Max(maxOverload,(long)m[9]);
+    if(ai)maxWorker=Math.Max(maxWorker,(long)(float)Get(w,"workerMs"));
+    maxRss=Math.Max(maxRss,Process.GetCurrentProcess().WorkingSet64);
+    if(sw.Elapsed.TotalSeconds>=nextReport){
+     Console.WriteLine("SOAK t="+nextReport+"s fault="+maxFault+" drops="+maxDrops+" overload="+maxOverload+" rssMB="+(maxRss/1048576));
+     nextReport+=60;
+    }
+   }
+  }catch(Exception ex){
+   var m=(double[])Get(w,"metrics");
+   notes.Add("soak failure t="+sw.Elapsed.TotalSeconds.ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+" "+ex.Message+" running="+(bool)Get(w,"running")+" sendMuted="+(bool)Get(w,"sendMuted")+" phase="+(int)Get(w,"phase")+" fault="+m[4]+" drops="+m[5]+" overload="+m[9]+" err="+(string)Get(w,"error"));
+   File.WriteAllLines(capturePrefix+"-soak.txt",notes);
+   throw;
+  }
+  double[] epEnd=(double[])Get(w,"endpoints");
+  double frames=(epEnd.Length>1?epEnd[1]:0)-startFrames;
+  player.Stop();Call(w,"stop");
+  notes.Add("soak mode="+(ai?"RVC":"DSP")+" seconds="+soakSeconds+" fault="+maxFault+" drops="+maxDrops+" overload="+maxOverload+" maxRssMB="+(maxRss/1048576.0).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+" sendFrames="+frames.ToString("0",System.Globalization.CultureInfo.InvariantCulture)+" maxWorkerMs="+maxWorker);
+  File.WriteAllLines(capturePrefix+"-soak.txt",notes);
+  if(maxFault!=0||maxDrops!=0||frames<soakSeconds*48000*0.5)throw new Exception("soak stability threshold failed");
+  Console.WriteLine("PASS live "+(ai?"RVC":"DSP")+" soak "+soakSeconds+"s, fault=0, drops=0, send frames active");
+  if(voiceFile==""&&File.Exists(tone))File.Delete(tone);
  }
 }

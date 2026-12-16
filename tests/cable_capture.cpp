@@ -12,14 +12,19 @@ using namespace std;
 struct Capture {
  ma_device dev{};
  vector<float> data;
+ int channels=1;
  static void cb(ma_device* d,void*,const void* input,ma_uint32 n){
   auto* t=static_cast<Capture*>(d->pUserData);
   const float* x=static_cast<const float*>(input);
-  t->data.insert(t->data.end(),x,x+n);
+  if(t->channels<=1)t->data.insert(t->data.end(),x,x+n);
+  else for(ma_uint32 i=0;i<n;i++){
+   float sum=0;for(int k=0;k<t->channels;k++)sum+=x[i*t->channels+k];
+   t->data.push_back(sum/t->channels);
+  }
  }
 };
 int main(int argc,char** argv){
- if(argc!=4){puts("usage: cable_capture seconds output.wav ready.txt");return 2;}
+ if(argc<4||argc>6){puts("usage: cable_capture seconds output.wav ready.txt [capture-device] [channels]");return 2;}
  int seconds=atoi(argv[1]);
  if(seconds<2||seconds>120){puts("seconds must be 2..120");return 2;}
  ma_context ctx;ma_backend backend=ma_backend_wasapi;
@@ -27,12 +32,14 @@ int main(int argc,char** argv){
  ma_device_info* list=nullptr;ma_uint32 count=0;
  if(ma_context_get_devices(&ctx,nullptr,nullptr,&list,&count)!=MA_SUCCESS){ma_context_uninit(&ctx);return 3;}
  int cable=-1;
- for(unsigned i=0;i<count;i++)if(strstr(list[i].name,"CABLE Output")){cable=int(i);break;}
- if(cable<0){puts("CABLE Output not found");ma_context_uninit(&ctx);return 3;}
+ const char* wanted=argc==5?argv[4]:"CABLE Output";
+ for(unsigned i=0;i<count;i++)if(strstr(list[i].name,wanted)){cable=int(i);break;}
+ if(cable<0){printf("%s not found\n",wanted);ma_context_uninit(&ctx);return 3;}
  Capture cap;
+ if(argc==6){cap.channels=atoi(argv[5]);if(cap.channels<1||cap.channels>8){puts("channels must be 1..8");ma_context_uninit(&ctx);return 2;}}
  auto cfg=ma_device_config_init(ma_device_type_capture);
  cfg.capture.pDeviceID=&list[cable].id;cfg.capture.format=ma_format_f32;
- cfg.capture.channels=1;cfg.sampleRate=48000;cfg.periodSizeInFrames=240;
+ cfg.capture.channels=(ma_uint32)cap.channels;cfg.sampleRate=48000;cfg.periodSizeInFrames=240;
  cfg.wasapi.noAutoStreamRouting=MA_TRUE;cfg.dataCallback=Capture::cb;cfg.pUserData=&cap;
  if(ma_device_init(&ctx,&cfg,&cap.dev)!=MA_SUCCESS){ma_context_uninit(&ctx);return 4;}
  if(ma_device_start(&cap.dev)!=MA_SUCCESS){ma_device_uninit(&cap.dev);ma_context_uninit(&ctx);return 4;}
