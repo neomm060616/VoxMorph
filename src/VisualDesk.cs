@@ -135,14 +135,14 @@ partial class MainWindow {
  }
  void openVisual(){
   if(visual!=null){visual.WindowState=WindowState.Normal;visual.Activate();return;}
-  loadPlan();openMemory();
+  loadPlan();observeDesk();if(memory==null)openMemory();if(lastEdit==-2)rememberDesk();
   visual=window084("VoxMorph   /   可视化工作区",this,deskPlan.main);
   visual.MinWidth=660;visual.MinHeight=420;
   visual.Closing+=delegate{
    deskTimer.Stop();deskTimer.Tick-=tickDesk;
    Microsoft.Win32.SystemEvents.DisplaySettingsChanged-=display084;
-   savePlan();restoreStacks();rememberDesk();scopeRead(0,null,null);
-   if(page==3&&takeButton==null&&!clipBusy)render();
+   savePlan();observeDesk();restoreStacks();rememberDesk();scopeRead(0,null,null);
+   if((page==3||page==0||page==5)&&takeButton==null&&!clipBusy)render();
    clearFloats();visual=null;
   };
   visual.Show();rebuildDesk();tickDesk(null,EventArgs.Empty);
@@ -252,15 +252,10 @@ partial class MainWindow {
   route084=T("",14,"sub");route084.TextWrapping=TextWrapping.Wrap;
   return stack(gap(),route084,gap(),engineHistoryPanel(),line(),btn("变声参数",()=>{tab=0;go(3);Activate();}),gap(),btn("混音与送麦",()=>{tab=1;go(3);Activate();}),gap(),btn("参考音色",()=>{tab=2;go(3);Activate();}),gap(),btn("配音工程",()=>{go(7);Activate();}));
  }
- void tickDesk(object sender,EventArgs e){
-  if(visual==null)return;
-  if(layoutDirty&&Mouse.LeftButton!=MouseButtonState.Pressed)savePlan();
-  if(visual.Background!=Background){
-   visual.Background=Background;
-   savePlan();rebuildDesk();
-  }
+ void observeDesk(){
+  if(memory==null||clipBusy||!logged)return;
   if(!sameContext()){
-   restoreStacks();rememberDesk();openMemory();refreshPanels();notice084("引擎或模型变化，已切换历史");
+   restoreStacks();rememberDesk();openMemory();if(visual!=null)refreshPanels();notice084("引擎或模型变化，已切换历史");
   }else if(!postFrame().SequenceEqual(liveBaseline)){
    bool conflict=previewOnly;
    restoreStacks();
@@ -270,8 +265,17 @@ partial class MainWindow {
    if(conflict)notice084("外部修改了基线，已放弃试听草稿");
   }
   if(lastEdit==-2&&Mouse.LeftButton!=MouseButtonState.Pressed&&(DateTime.UtcNow-changedAt).TotalMilliseconds>350){
-   rememberDesk();refreshPanels();
+   rememberDesk();if(visual!=null)refreshPanels();
   }
+ }
+ void tickDesk(object sender,EventArgs e){
+  if(visual==null)return;
+  if(layoutDirty&&Mouse.LeftButton!=MouseButtonState.Pressed)savePlan();
+  if(visual.Background!=Background){
+   visual.Background=Background;
+   savePlan();rebuildDesk();
+  }
+  observeDesk();
   if(lastEdit>=0&&Mouse.LeftButton!=MouseButtonState.Pressed&&(DateTime.UtcNow-changedAt).TotalMilliseconds>450){
    rememberDesk();if(bodies[3]!=null)bodies[3].Content=historyPanel();
   }

@@ -27,7 +27,10 @@ partial class MainWindow {
   Action commit=()=>{double x;if(double.TryParse(t.Text,out x)&&x>=min&&x<=max)s.Value=whole?Math.Round(x):Math.Round(x,1);t.Text=s.Value.ToString("0.##");};
   t.LostKeyboardFocus+=delegate{commit();};
   t.TextChanged+=delegate{t.Foreground=color(t.Text==s.Value.ToString("0.##")?"ink":"bad");};
-  t.KeyDown+=(o,e)=>{if(e.Key==Key.Enter){commit();e.Handled=true;}};
+  t.KeyDown+=(o,e)=>{
+   if(e.Key==Key.Escape){t.Text=s.Value.ToString("0.##");e.Handled=true;}
+   if(e.Key==Key.Enter){commit();e.Handled=true;}
+  };
   s.ValueChanged+=delegate{t.Text=s.Value.ToString("0.##");write((float)s.Value);};
   s.MouseDoubleClick+=delegate{s.Value=reset;};
   var resetBtn=btn("↺",()=>{s.Value=reset;});resetBtn.MinHeight=28;resetBtn.Height=28;resetBtn.Padding=new Thickness(0);

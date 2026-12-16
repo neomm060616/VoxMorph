@@ -15,7 +15,7 @@ partial class MainWindow {
 
  bool accountAvailable;
  void openProfile(){
-  logged=true;loadPreferences();loadProject();loadWindowHint();refresh();
+  logged=true;loadPreferences();loadProject();loadWindowHint();refresh();openMemory();
  }
  MainWindow(){
   Title="VoxMorph 0.8.4 · Alpha 1";FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=16;
@@ -34,8 +34,8 @@ partial class MainWindow {
   PreviewKeyDown+=workspaceKeys;
   if(guest || (accountAvailable && remembered()))openProfile();
   render();
-  timer.Interval=TimeSpan.FromMilliseconds(100);timer.Tick+=delegate{if(logged){remoteTick();if(++externalTicks%10==0)pollExternal();}update();};timer.Start();
-  Closing+=(sender,e)=>{if(clipBusy){error="文件仍在处理中，请稍后关闭";e.Cancel=true;return;}if(visual!=null)visual.Close();timer.Stop();if(!logged)return;saveProject();finishTake(false);stop();closeExternal();leavePreview();};
+  timer.Interval=TimeSpan.FromMilliseconds(100);timer.Tick+=delegate{if(logged){if(visual==null)observeDesk();remoteTick();if(++externalTicks%10==0)pollExternal();}update();};timer.Start();
+  Closing+=(sender,e)=>{if(clipBusy){error="文件仍在处理中，请稍后关闭";e.Cancel=true;return;}if(visual!=null)visual.Close();timer.Stop();if(!logged)return;observeDesk();if(memory!=null)rememberDesk();saveProject();finishTake(false);stop();closeExternal();leavePreview();};
  }
  [STAThread] static void Main(){
   if(Array.IndexOf(Environment.GetCommandLineArgs(),"--account")>=0 &&

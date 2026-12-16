@@ -103,6 +103,7 @@ partial class MainWindow {
  }
  void stepDesk(bool forward){
   if(!canEditDesk())return;
+  if(currentToken()!=modelToken){notice084("模型文件已变化，请重新选择模型");return;}
   var from=forward?memory.redo:memory.undo;
   if(from.Count==0)return;
   var next=normalize084(from.Last());
@@ -113,6 +114,7 @@ partial class MainWindow {
  }
  void recallDesk(float[] x){
   if(x==null||!canEditDesk())return;
+  if(currentToken()!=modelToken){notice084("模型文件已变化，请重新选择模型");return;}
   x=normalize084(x);
   if(!safeTarget(x)||draft.SequenceEqual(x))return;
   appendFrame(memory.undo,draft);memory.redo.Clear();

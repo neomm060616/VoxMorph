@@ -51,7 +51,12 @@ class ShellCheck {
   w.ShowInTaskbar=false;w.Opacity=0;w.Show();
   Func<string,object[],object> call=(name,x)=>type.GetMethod(name,flags).Invoke(w,x);
   Func<string,object> get=name=>type.GetField(name,flags).GetValue(w);
+  var current=(float[])type.GetProperty("val",flags).GetValue(w,null);
+  float start=current[0];current[0]=6;
+  call("observeDesk",null);
   call("openVisual",null);
+  call("stepDesk",new object[]{false});
+  Check(current[0]==start);
   Window desk=(Window)get("visual");
   desk.UpdateLayout();
   if(Environment.GetEnvironmentVariable("VM_DESK_IMAGE")=="1"){
@@ -136,6 +141,13 @@ class ShellCheck {
   try{call("stepDesk",new object[]{false});Check(frame()[25]==110);}
   finally{type.GetField("running",flags).SetValue(w,false);}
   call("stepDesk",new object[]{false});Check(frame()[25]==0);
+  var conf=get("conf");
+  conf.GetType().GetField("modelDir").SetValue(conf,Path.Combine((string)h.GetValue(null),"other"));
+  call("tickDesk",new object[]{null,EventArgs.Empty});
+  var mem=get("memory");
+  Check(((System.Collections.IList)mem.GetType().GetField("undo").GetValue(mem)).Count==0);
+  conf.GetType().GetField("modelDir").SetValue(conf,"");
+  call("tickDesk",new object[]{null,EventArgs.Empty});
   engine(true,true);
   Check(frame()[12]==0);
   call("editPost",new object[]{12,-3f});Check(frame()[12]==-3);
