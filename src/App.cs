@@ -75,7 +75,7 @@ partial class MainWindow:Window {
  JavaScriptSerializer json=new JavaScriptSerializer();
  Dictionary<string,float[]> defaults=new Dictionary<string,float[]>{
  {"自然男声",new float[]{-3,-2,90,1,1,0,1}},{"清晰通话",new float[]{2,1,75,1,1,2,1}},{"低沉旁白",new float[]{-5,-3,95,0,1,1,1}}};
- string[] titles={"变声工作台","设置中心","设置中心","变声工作台","专业调音台","变声工作台","音色与素材库","配音工作台"};
+ string[] titles={"变声工作台","设置中心","设置中心","变声工作台","专业调音台","变声工作台","音色与素材库","配音工作台","首页"};
  string[] icons={"\uE9D9","\uE7F4","\uE713","\uE9E9","\uE9F3","\uE9D9","\uE720","\uE8D2"};
  class Device {
  public int index;public string name,id;public bool cable,vm;

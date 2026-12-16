@@ -32,12 +32,12 @@ if($Stage -in 'All','Native','Core'){
  Write-Host "Compiled $portable\VoiceCore.dll"
 }
 if($Stage -in 'All','App'){
- $appFiles=@('App','Pages','Studio','Reference','Session','External','Workbench','Remote','ConsolePage','ConsoleState','Modules','VoiceValidation','Dubbing','Tuning','Workspace','MaskTools','Catalog','Scenes','VisualDesk','DeskHistory','EngineHistory','Entry')|ForEach-Object {"src\$_.cs"}
+ $appFiles=@('App','Pages','Studio','Reference','Session','External','Workbench','Remote','ConsolePage','ConsoleState','Modules','VoiceValidation','Dubbing','Tuning','Workspace','MaskTools','Catalog','Scenes','VisualDesk','DeskHistory','EngineHistory','Shell084','Entry')|ForEach-Object {"src\$_.cs"}
  $refs=@('/nologo','/utf8output','/codepage:65001','/platform:x64','/optimize+',"/lib:$fx\WPF",'/r:PresentationFramework.dll,PresentationCore.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Web.Extensions.dll,System.Management.dll,System.Windows.Forms.dll','/resource:src\skin.xaml,skin')
  if((Test-Path -LiteralPath "$CredentialRoot\username.txt") -and (Test-Path -LiteralPath "$CredentialRoot\account.dat")){
    $refs+=@("/resource:$CredentialRoot\username.txt,username","/resource:$CredentialRoot\account.dat,account")
  }else{Write-Host 'Guest build without account resources'}
- & "$fx\csc.exe" @refs /win32manifest:src\VoxMorph.manifest /target:winexe "/out:$portable\VoxMorph.exe" @appFiles
+ & "$fx\csc.exe" @refs /win32icon:src\VoxMorph.ico /win32manifest:src\VoxMorph.manifest /target:winexe "/out:$portable\VoxMorph.exe" @appFiles
  if($LASTEXITCODE){throw 'WPF compilation failed'}
  Write-Host "Compiled $portable\VoxMorph.exe"
 }
@@ -58,7 +58,7 @@ if($Stage -in 'All','Package'){
  Copy-Item tools\read_voice.py,tools\import_voice.py,vendor\mobile-rvc\synth_modules.py -Destination $portable
  $files=@('read_voice.py','import_voice.py','synth_modules.py','VoxMorph.exe','VoiceCore.dll','LICENSE.txt')+$assets
  $wizard=@('/nologo','/utf8output','/codepage:65001','/platform:x64','/optimize+',"/lib:$fx\WPF",'/r:PresentationFramework.dll,WindowsBase.dll,PresentationCore.dll,System.Xaml.dll,Microsoft.CSharp.dll,System.Windows.Forms.dll,System.Drawing.dll','/resource:src\Installer.xaml,wizard')+@($files|ForEach-Object {"/resource:$portable\$_,$_"} )
- & "$fx\csc.exe" @wizard /target:winexe "/out:$setup" src\Setup.cs
+ & "$fx\csc.exe" @wizard /win32icon:src\VoxMorph.ico /target:winexe "/out:$setup" src\Setup.cs
  if($LASTEXITCODE){throw 'Installer compilation failed'}
  Write-Host "Packaged $setup"
 }

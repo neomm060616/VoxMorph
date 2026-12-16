@@ -149,7 +149,7 @@ partial class MainWindow {
  F settings(){
   var path=T(conf.path,14,"sub");path.ToolTip=conf.path;
   var chooseDir=btn("更改目录",delegate{using(var d=new Forms.FolderBrowserDialog{SelectedPath=conf.path})if(d.ShowDialog()==Forms.DialogResult.OK){conf.path=d.SelectedPath;save();render();}});chooseDir.IsEnabled=!rec;
-  var left=stack(box(stack(title("外观"),gap(18),row("* 18 *",preview(false),null,preview(true)),gap(14),row("* 18 *",btn("录音棚黑",()=>setPalette(2),paletteId==2?"accent":""),null,btn("赛博霓虹",()=>setPalette(3),paletteId==3?"accent":"")),gap(),T("点击顶栏主题名可循环切换",15,"sub"))),gap(16),
+  var left=stack(preferences084(),gap(16),box(stack(title("外观"),gap(18),row("* 18 *",preview(false),null,preview(true)),gap(14),row("* 18 *",btn("录音棚黑",()=>setPalette(2),paletteId==2?"accent":""),null,btn("赛博霓虹",()=>setPalette(3),paletteId==3?"accent":"")),gap(),T("点击顶栏主题名可循环切换",15,"sub"))),gap(16),
    box(stack(title("录音文件"),gap(18),T("录音目录"),gap(),row("* 9 122",box(path,"field",10),null,chooseDir),gap(),row("* 140",T("WAV · 48 kHz / 立体声 PCM16",15,"sub"),btn("打开文件夹",folder)))),gap(16),
    networkPanel(),gap(16),box(stack(title("账号"),gap(18),row("* 140",label("\uE77B",user),btn(accountAction,logout)))));
   diag=T("",16);diag.LineHeight=36;
@@ -171,14 +171,15 @@ partial class MainWindow {
   foreach(int i in new[]{0,7,6,4,1}){
    int n=i;bool on=i==navPage();var b=btn(label(icons[i],titles[i],on?"primary":"ink"),()=>{if(n==6)maskTab=8;go(n);},on?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;nav.Children.Add(b);nav.Children.Add(gap(5));
   }
+  nav.Children.Add(btn("首页",()=>go(conf.startPage==0?0:8),"plain"));
   nav.Children.Add(btn("可视化工作区",openVisual,"accent"));
   var side=new DockPanel();var bottom=stack(btn(emergency?"解除外发急停":"外发急停  Ctrl+F12",()=>emergencyAction(emergency),"selected"),gap(8),pad(label("\uE77B",user),14),gap(20),btn(accountAction,logout,"selected"),gap(9));DockPanel.SetDock(bottom,Dock.Bottom);side.Children.Add(bottom);side.Children.Add(new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
   state=T("",16,"sub");warning=T(error,15,"bad");
   warning.TextWrapping=TextWrapping.Wrap;warning.MaxHeight=65;
   var header=row("Auto 12 116 * 111 10 52",T(titles[page],27,"ink",true),null,state,warning,btn(new[]{"极昼白","星云紫","录音棚黑","赛博霓虹"}[paletteId],()=>setPalette((paletteId+1)%4)),null,btn(icon("\uE713"),()=>go(2)));
   refreshBoard=null;showOfficial=null;remoteTab=false;
-  F body=page==0?tuningPage():page==7?dubPage():page==1?routing():page==3?workbench():page==4?consolePage():page==5?rvcPage():page==6?maskPage():settings();
-  if(page!=4)body=stack(sectionTabs(),gap(14),body);
+  F body=page==8?landing084():page==0?tuningPage():page==7?dubPage():page==1?routing():page==3?workbench():page==4?consolePage():page==5?rvcPage():page==6?maskPage():settings();
+  if(page!=4&&page!=8)body=stack(sectionTabs(),gap(14),body);
   var panel=new DockPanel();DockPanel.SetDock(header,Dock.Top);panel.Children.Add(pad(header,0,17,0,18));
   if(page==4){
    panel.Children.Add(pad(body,19,0,19,14));

@@ -6,6 +6,8 @@ using System.Linq;
 using System.Diagnostics;
 class ShellCheck {
  const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Public;
+ static object getConfig(Type t,Window w){return t.GetField("conf",flags).GetValue(w);}
+ static void callHome(Type t,Window w,int n){t.GetMethod("home084",flags).Invoke(w,new object[]{n});Check((int)t.GetField("page",flags).GetValue(w)==(n==0?0:8));}
  static void Check(bool ok){if(!ok)throw new Exception("check failed");}
  [STAThread] static void Main(string[] args){
   try{Run(args);}catch(Exception ex){
@@ -48,6 +50,13 @@ class ShellCheck {
    colors.Add(w.Resources["primary"].ToString());
   }
   Check(colors.Count==4);
+  var config=getConfig(type,w);
+  for(int i=0;i<3;i++){
+   config.GetType().GetField("controlStyle").SetValue(config,i);
+   callHome(type,w,i);type.GetMethod("go",flags).Invoke(w,new object[]{3});
+   w.Measure(new Size(1280,800));w.Arrange(new Rect(0,0,1280,800));
+  }
+  Console.WriteLine("PASS 3 home layouts + controls constructed");
   w.ShowInTaskbar=false;w.Opacity=0;w.Show();
   Func<string,object[],object> call=(name,x)=>type.GetMethod(name,flags).Invoke(w,x);
   Func<string,object> get=name=>type.GetField(name,flags).GetValue(w);

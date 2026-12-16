@@ -42,7 +42,7 @@ try{
     & .\build.ps1 -Stage Native
     & .\tests\send_gate.ps1
  }
- Invoke-CheckedStage 'App' ($common+@('src/*.cs','src/skin.xaml','src/VoxMorph.manifest')) "$portable\VoxMorph.exe" {
+ Invoke-CheckedStage 'App' ($common+@('src/*.cs','src/VoxMorph.ico','src/skin.xaml','src/VoxMorph.manifest')) "$portable\VoxMorph.exe" {
     & .\build.ps1 -Stage App -CredentialRoot "$pwd\build\guest-empty"
  }
  Write-StageEvent 'Smoke' 'started' ''
