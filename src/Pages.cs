@@ -139,24 +139,26 @@ partial class MainWindow {
   var mini=new Grid{Width=210,Height=112,Background=brush(dark?"#241B49":"#FFFFFF")};
   mini.Children.Add(new Border{Width=53,HorizontalAlignment=H.Left,Background=brush(dark?"#413472":"#E5F0FF")});
   mini.Children.Add(pad(stack(new Border{Height=10,Background=brush(dark?"#7663A7":"#DDE8FC")},gap(),new Border{Height=13,Background=brush(dark?"#413667":"#EDF2FA")},gap(),new Border{Height=20,CornerRadius=new CornerRadius(4),Background=brush(dark?"#B39AFF":"#2563EB")}),63,22,12));
-  var b=btn(mini,()=>setTheme(dark),dark==conf.dark?"accent":"");b.Height=174;b.Background=dark?new LinearGradientBrush(Color.FromRgb(95,52,127),Color.FromRgb(26,23,77),40):brush("#F1F6FF");
-  return stack(b,gap(),T((dark?"紫色":"蓝白")+(dark==conf.dark?"     ✓ 当前":""),17,"ink",true));
+  var b=btn(mini,()=>setTheme(dark),conf.palette<2&&dark==conf.dark?"accent":"");b.Height=174;b.Background=dark?new LinearGradientBrush(Color.FromRgb(95,52,127),Color.FromRgb(26,23,77),40):brush("#F1F6FF");
+  return stack(b,gap(),T((dark?"紫色":"蓝白")+(conf.palette<2&&dark==conf.dark?"     ✓ 当前":""),17,"ink",true));
  }
  void export(){
   var d=new Microsoft.Win32.SaveFileDialog{FileName="VoxMorph-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt",Filter="诊断日志|*.txt"};
-  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoxMorph 0.8.3 WASAPI 48000 stereo\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
+  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoxMorph 0.8.4 WASAPI 48000 stereo\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
  }
  F settings(){
   var path=T(conf.path,14,"sub");path.ToolTip=conf.path;
   var chooseDir=btn("更改目录",delegate{using(var d=new Forms.FolderBrowserDialog{SelectedPath=conf.path})if(d.ShowDialog()==Forms.DialogResult.OK){conf.path=d.SelectedPath;save();render();}});chooseDir.IsEnabled=!rec;
-  var left=stack(box(stack(title("外观"),gap(18),row("* 18 *",preview(false),null,preview(true)),gap(14),T("即时切换并记住选择",15,"sub"))),gap(16),
+  var left=stack(box(stack(title("外观"),gap(18),row("* 18 *",preview(false),null,preview(true)),gap(14),row("* 18 *",btn("录音棚黑",()=>setPalette(2),paletteId==2?"accent":""),null,btn("赛博霓虹",()=>setPalette(3),paletteId==3?"accent":"")),gap(),T("点击顶栏主题名可循环切换",15,"sub"))),gap(16),
    box(stack(title("录音文件"),gap(18),T("录音目录"),gap(),row("* 9 122",box(path,"field",10),null,chooseDir),gap(),row("* 140",T("WAV · 48 kHz / 立体声 PCM16",15,"sub"),btn("打开文件夹",folder)))),gap(16),
-   box(stack(title("账号"),gap(18),row("* 140",label("\uE77B",user),btn("退出登录",logout)))));
+   box(stack(title("账号"),gap(18),row("* 140",label("\uE77B",user),btn(accountAction,logout)))));
   diag=T("",16);diag.LineHeight=36;
-  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.3 工作台版"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{maskTab=6;go(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
+  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.4 Alpha 1"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{maskTab=6;go(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
  }
  void go(int n){if(page==7)saveProject();leavePreview();page=n;render();}
- void setTheme(bool d){conf.dark=d;save();render();}
+ void setTheme(bool d){setPalette(d?1:0);}
+ int paletteId{get{return conf.palette==2||conf.palette==3?conf.palette:conf.dark?1:0;}}
+ void setPalette(int id){conf.palette=id;conf.dark=id!=0;save();render();}
  ScrollViewer currentScroll;
  int lastSurface=-1;
  void render(){
@@ -165,14 +167,14 @@ partial class MainWindow {
   double oldX=lastSurface==surface&&currentScroll!=null?currentScroll.HorizontalOffset:0;
   lastSurface=surface;
   theme();routeLabel=null;if(!logged){login();return;}
-  var nav=stack(T("VoxMorph",25,"ink",true),gap(5),T("本地离线模式   ·   0.8.3",14,"sub"),gap(31));
+  var nav=stack(T("VoxMorph",25,"ink",true),gap(5),T("本地离线模式   ·   0.8.4",14,"sub"),gap(31));
   foreach(int i in new[]{0,7,6,4,1}){
    int n=i;bool on=i==navPage();var b=btn(label(icons[i],titles[i],on?"primary":"ink"),()=>{if(n==6)maskTab=8;go(n);},on?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;nav.Children.Add(b);nav.Children.Add(gap(5));
   }
-  var side=new DockPanel();var bottom=stack(btn(emergency?"解除外发急停":"外发急停  Ctrl+F12",()=>emergencyAction(emergency),"selected"),gap(8),pad(label("\uE77B",user),14),gap(20),btn("退出登录",logout,"selected"),gap(9));DockPanel.SetDock(bottom,Dock.Bottom);side.Children.Add(bottom);side.Children.Add(new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
+  var side=new DockPanel();var bottom=stack(btn(emergency?"解除外发急停":"外发急停  Ctrl+F12",()=>emergencyAction(emergency),"selected"),gap(8),pad(label("\uE77B",user),14),gap(20),btn(accountAction,logout,"selected"),gap(9));DockPanel.SetDock(bottom,Dock.Bottom);side.Children.Add(bottom);side.Children.Add(new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
   state=T("",16,"sub");warning=T(error,15,"bad");
   warning.TextWrapping=TextWrapping.Wrap;warning.MaxHeight=65;
-  var header=row("Auto 12 116 * 111 10 52",T(titles[page],27,"ink",true),null,state,warning,btn(conf.dark?"☼   蓝白":"☼   渐变紫",()=>setTheme(!conf.dark)),null,btn(icon("\uE713"),()=>go(2)));
+  var header=row("Auto 12 116 * 111 10 52",T(titles[page],27,"ink",true),null,state,warning,btn(new[]{"极昼白","星云紫","录音棚黑","赛博霓虹"}[paletteId],()=>setPalette((paletteId+1)%4)),null,btn(icon("\uE713"),()=>go(2)));
   refreshBoard=null;showOfficial=null;remoteTab=false;
   F body=page==0?tuningPage():page==7?dubPage():page==1?routing():page==3?workbench():page==4?consolePage():page==5?rvcPage():page==6?maskPage():settings();
   if(page!=4)body=stack(sectionTabs(),gap(14),body);

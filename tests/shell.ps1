@@ -1,0 +1,7 @@
+$ErrorActionPreference='Stop'
+$dir=(Resolve-Path "$PSScriptRoot\..\release\免安装版").Path
+$fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
+& "$fx\csc.exe" /nologo /platform:x64 "/lib:$fx\WPF" /r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll "/out:$PSScriptRoot\..\build\ShellCheck.exe" "$PSScriptRoot\ShellCheck.cs"
+if($LASTEXITCODE){throw 'shell harness build'}
+& "$PSScriptRoot\..\build\ShellCheck.exe" $dir
+if($LASTEXITCODE){throw 'shell regression'}

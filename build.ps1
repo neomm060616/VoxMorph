@@ -15,7 +15,7 @@ $WindowHint=[IO.Path]::GetFullPath($WindowHint)
 Set-Location -LiteralPath $PSScriptRoot
 $portable=Join-Path $OutputRoot '免安装版'
 $setupDir=Join-Path $OutputRoot '安装包'
-$setup=Join-Path $setupDir 'VoxMorph-0.8.3-Setup-x64.exe'
+$setup=Join-Path $setupDir 'VoxMorph-0.8.4-Setup-x64.exe'
 $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 foreach($path in @('build',$portable,$setupDir)){New-Item -ItemType Directory -Path $path -Force|Out-Null}
 $definitions=@('-DMA_ENABLE_ONLY_SPECIFIC_BACKENDS','-DMA_ENABLE_WASAPI','-DMA_NO_ENGINE','-DMA_NO_RESOURCE_MANAGER','-DMA_NO_NODE_GRAPH','-DMA_NO_ENCODING')
@@ -33,7 +33,10 @@ if($Stage -in 'All','Native','Core'){
 }
 if($Stage -in 'All','App'){
  $appFiles=@('App','Pages','Studio','Reference','Session','External','Workbench','Remote','ConsolePage','ConsoleState','Modules','VoiceValidation','Dubbing','Tuning','Workspace','MaskTools','Catalog','Scenes','Entry')|ForEach-Object {"src\$_.cs"}
- $refs=@('/nologo','/utf8output','/codepage:65001','/platform:x64','/optimize+',"/lib:$fx\WPF",'/r:PresentationFramework.dll,PresentationCore.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Web.Extensions.dll,System.Management.dll,System.Windows.Forms.dll','/resource:src\skin.xaml,skin',"/resource:$CredentialRoot\username.txt,username","/resource:$CredentialRoot\account.dat,account")
+ $refs=@('/nologo','/utf8output','/codepage:65001','/platform:x64','/optimize+',"/lib:$fx\WPF",'/r:PresentationFramework.dll,PresentationCore.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Web.Extensions.dll,System.Management.dll,System.Windows.Forms.dll','/resource:src\skin.xaml,skin')
+ if((Test-Path -LiteralPath "$CredentialRoot\username.txt") -and (Test-Path -LiteralPath "$CredentialRoot\account.dat")){
+   $refs+=@("/resource:$CredentialRoot\username.txt,username","/resource:$CredentialRoot\account.dat,account")
+ }else{Write-Host 'Guest build without account resources'}
  & "$fx\csc.exe" @refs /win32manifest:src\VoxMorph.manifest /target:winexe "/out:$portable\VoxMorph.exe" @appFiles
  if($LASTEXITCODE){throw 'WPF compilation failed'}
  Write-Host "Compiled $portable\VoxMorph.exe"

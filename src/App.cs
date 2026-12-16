@@ -27,6 +27,7 @@ class Preset {
 }
 partial class Config {
  public bool dark;
+ public int palette;
  public string resource082="";
  public bool studioLive,studioAnalysis;
  public Mix reference=Mix.NewRef();
@@ -36,7 +37,7 @@ partial class Config {
  public string aiName="默认音色";
  public Dictionary<string,Mix> voices=new Dictionary<string,Mix>();
  public string modelDir="",referenceDir="",publishId="";
- public string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"VoiceChanger","Recordings");
+ public string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"VoxMorph","0.8.4",Array.IndexOf(Environment.GetCommandLineArgs(),"--account")>=0?"Account":"Guest","Recordings");
  public Dictionary<string,Preset> presets=new Dictionary<string,Preset>();
  public string selected="自然男声";
  public Preset current=new Preset{values=new float[]{-3,-2,90,1,1,0,1}};
@@ -67,7 +68,8 @@ partial class MainWindow:Window {
  [DllImport(dll)] static extern void stats([Out]double[] metrics);
  [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int record(string name);
  [DllImport(dll)] static extern void finish();
- static string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VoiceChanger");
+ static readonly bool guest=Array.IndexOf(Environment.GetCommandLineArgs(),"--account")<0;
+ static string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VoxMorph","0.8.4",guest?"Guest":"Account");
  string cfg,session,log;
  Config conf=new Config();
  JavaScriptSerializer json=new JavaScriptSerializer();
@@ -115,8 +117,11 @@ partial class MainWindow:Window {
   bool d=conf.dark;
   string[] keys={"card","ink","sub","line","primary","on","tint","side","field","warn","bad","ok"};
   string[] colors=(d?"#27233E #FAF9FF #C3BEDA #423D5A #BCA5FF #21163D #433765 #1F1B33 #201D34 #492F48 #FFBE90 #77E6D6":"#FFFFFF #14243D #536987 #D6E2F2 #2563EB #FFFFFF #E6F0FF #F8FBFF #FBFDFF #FFFAEF #B95107 #008577").Split(' ');
+  if(conf.palette==2)colors="#23262D #F4F4F5 #BBC1CC #424852 #E9A23B #191B20 #473824 #1C1F25 #16181D #483427 #FFAA85 #55C98B".Split(' ');
+  if(conf.palette==3)colors="#111E32 #E7F6FF #ADC2DE #324869 #00E5FF #080E1D #193954 #0C1527 #080E1D #372140 #FF92AC #49E6B4".Split(' ');
   for(int i=0;i<keys.Length;i++)Resources[keys[i]]=brush(colors[i]);
   Foreground=color("ink");
+  if(conf.palette==2||conf.palette==3){Background=brush(conf.palette==2?"#191B20":"#080E1D");return;}
   if(d){var g=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,1)};
    g.GradientStops.Add(new GradientStop(Color.FromRgb(61,49,85),0));g.GradientStops.Add(new GradientStop(Color.FromRgb(48,39,74),.30));g.GradientStops.Add(new GradientStop(Color.FromRgb(34,29,58),.68));g.GradientStops.Add(new GradientStop(Color.FromRgb(26,24,45),1));Background=g;}
   else Background=brush("#F4F7FB");
@@ -159,14 +164,23 @@ partial class MainWindow:Window {
    bool ok=await Task.Run(()=>verify(u,password));
    password=null;pw.Clear();show.Clear();go.IsEnabled=true;
    if(!ok){text.Text="账号或密码错误，请重试";pw.Focus();return;}
-   remember();logged=true;refresh();render();
+   remember();openProfile();render();
   };
   var h=T("VoxMorph",39,"ink",true);h.HorizontalAlignment=H.Center;
   var sub=T("本地离线模式",17,"sub");sub.HorizontalAlignment=H.Center;
   var card=box(stack(h,gap(9),sub,gap(32),title("账号"),gap(9),box(row("38 *",icon("\uE77B","sub"),name),"field",11),gap(28),title("密码"),gap(9),box(row("38 * 38",icon("\uE72E","sub"),new Grid{Children={pw,show}},eye),"field",11),text,go),"card",36);
   card.Width=544;card.VerticalAlignment=V.Center;card.HorizontalAlignment=H.Center;Content=card;
  }
- void logout(){saveProject();stop();closeExternal();aiMode=refMode=false;forgetClips();File.Delete(session);logged=false;page=0;render();}
+ string accountAction{get{return guest?(accountAvailable?"本地账号":"游客说明"):"退出登录";}}
+ void logout(){
+  if(!accountAvailable){MessageBox.Show("此构建不含账号资源，游客无需登录即可本地使用。");return;}
+  if(running||rec||clipBusy||externalRvcActive){error="切换前请停止音频与文件处理";return;}
+  if(MessageBox.Show(this,"切换身份需要重新打开窗口，是否继续？","切换身份",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+  if(!guest)File.Delete(session);
+  string exe=System.Reflection.Assembly.GetExecutingAssembly().Location;
+  Closed+=delegate{System.Diagnostics.Process.Start(exe,guest?"--account --switch":"--switch");};
+  Close();
+ }
  List<Device> devices(int input){
   var result=new List<Device>();var sb=new StringBuilder(512);
   for(int i=0;endpoint(input,i,sb,0)!=0;i++){

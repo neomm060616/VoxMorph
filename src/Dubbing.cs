@@ -31,8 +31,8 @@ partial class MainWindow {
  int workingCue;
  string dryPath="",cardName="";
  int dryStart;
- string projectFile{get{return Path.Combine(home,"Dubbing-083.json");}}
- string dubDir{get{return Path.Combine(home,"Dubbing-083");}}
+ string projectFile{get{return Path.Combine(home,"Dubbing-084.json");}}
+ string dubDir{get{return Path.Combine(home,"Dubbing-084");}}
  Asset asset(string id){return project.assets.FirstOrDefault(x=>x.id==id);}
  void loadProject(){
   var source=File.Exists(projectFile)?projectFile:Path.Combine(home,"Dubbing-082.json");

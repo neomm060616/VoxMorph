@@ -29,7 +29,7 @@ partial class MainWindow {
    string link=Path.Combine(rootDir,"RvcWindow.local.txt");
    if(File.Exists(link)&&new FileInfo(link).Length<=1024)adjacent=File.ReadAllText(link,Encoding.UTF8).Trim();
    if(!localFolder(adjacent)){
-    using(var r=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoxMorphOffline083"))
+    using(var r=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoxMorphOffline084"))
      if(r!=null)adjacent=r.GetValue("RvcWindow") as string;
    }
    if(localFolder(adjacent)&&checkGui(adjacent)=="")conf.rvcGuiRoot=adjacent;

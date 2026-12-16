@@ -13,13 +13,13 @@ using Microsoft.Win32;
 using Forms=System.Windows.Forms;
 [assembly:AssemblyTitle("VoxMorph 安装程序")]
 [assembly:AssemblyProduct("VoxMorph")]
-[assembly:AssemblyVersion("0.8.3.0")]
-[assembly:AssemblyFileVersion("0.8.3.0")]
+[assembly:AssemblyVersion("0.8.4.0")]
+[assembly:AssemblyFileVersion("0.8.4.0")]
 class Installer {
- static string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoxMorphOffline083";
- static string standard=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VoxMorph-0.8.3");
- static string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"VoxMorph 0.8.3.lnk");
- static string desk=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"VoxMorph 0.8.3.lnk");
+ static string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoxMorphOffline084";
+ static string standard=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VoxMorph-0.8.4");
+ static string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"VoxMorph 0.8.4.lnk");
+ static string desk=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"VoxMorph 0.8.4.lnk");
  static string self=Assembly.GetExecutingAssembly().Location;
  static string[] names={"VoxMorph.exe","VoiceCore.dll","LICENSE.txt","Setup.exe","onnxruntime.dll","content.onnx","voice.onnx","DirectML.dll","speaker.onnx","content_80ms.onnx","dit_40ms.onnx","vocoder.onnx","import_voice.py","synth_modules.py","read_voice.py"};
  static Window win;
@@ -108,7 +108,7 @@ class Installer {
   shortcut(link,app,oldApp);
   if(desktop)shortcut(desk,app,oldApp);else if(old!=null&&owned(desk,oldApp))File.Delete(desk);
   using(var r=Registry.CurrentUser.CreateSubKey(key)){
-   r.SetValue("DisplayName","VoxMorph 0.8.3");r.SetValue("DisplayVersion","0.8.3");r.SetValue("DisplayIcon",app);
+   r.SetValue("DisplayName","VoxMorph 0.8.4");r.SetValue("DisplayVersion","0.8.4");r.SetValue("DisplayIcon",app);
    string localHint=Path.Combine(Path.GetDirectoryName(self),"RvcWindow.local.txt");
    if(File.Exists(localHint)&&new FileInfo(localHint).Length<=1024){
     var dir=File.ReadAllText(localHint).Trim();
@@ -179,7 +179,7 @@ class Installer {
    }
    if(args.Length==2&&args[0]=="/cleanup"&&same(Path.GetDirectoryName(self),Path.GetTempPath().TrimEnd('\\'))){
     try{Process.GetProcessById(int.Parse(args[1])).WaitForExit(5000);}catch(ArgumentException){}
-    uninstall(previous());MessageBox.Show("已卸载。配置保留在 %LOCALAPPDATA%\\VoiceChanger，录音仍在原目录。");return 0;
+    uninstall(previous());MessageBox.Show("已卸载。配置保留在 %LOCALAPPDATA%\\VoxMorph\\0.8.4，录音仍在原目录。");return 0;
    }
    ui();win.ShowDialog();return 0;
   }catch(Exception e){
