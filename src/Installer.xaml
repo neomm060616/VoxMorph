@@ -1,4 +1,4 @@
-﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="实时变声器 · 离线安装" Width="836" Height="512" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent" FontFamily="Microsoft YaHei UI" Foreground="#152343" UseLayoutRounding="True">
+﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="VoxMorph · 离线安装" Width="836" Height="512" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent" FontFamily="Microsoft YaHei UI" Foreground="#152343" UseLayoutRounding="True">
 <Window.Resources>
 <Style TargetType="Button">
 <Setter Property="Background" Value="#F0F4FF"/><Setter Property="Foreground" Value="#305AE0"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/>
@@ -15,7 +15,7 @@
 <StackPanel Margin="30,34,0,0" VerticalAlignment="Top">
 <StackPanel Orientation="Horizontal">
 <Border Background="#29FFFFFF" CornerRadius="10" Width="40" Height="40"><Path Stroke="White" StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M0,9 V14 M5.5,5 V19 M11,0 V24 M16.5,6 V18 M22,9 V14"/></Border>
-<TextBlock Text="实时变声器" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" Margin="12,0,0,0"/></StackPanel>
+<TextBlock Text="VoxMorph" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" Margin="12,0,0,0"/></StackPanel>
 <TextBlock Text="VOICE  CHANGER" FontSize="12" FontWeight="SemiBold" Foreground="#CCDCFF" Margin="2,14,0,0"/>
 </StackPanel>
 <StackPanel Margin="30,0,0,34" VerticalAlignment="Bottom">
@@ -26,8 +26,8 @@
 <Button Name="close" VerticalAlignment="Top" HorizontalAlignment="Right" Width="34" Height="34" Background="#FFF6F8FD" Foreground="#677594" Margin="0,14,14,0" FontFamily="Segoe MDL2 Assets" Content="&#xE711;" ToolTip="关闭"/>
 <Grid Margin="39,54,39,34">
 <StackPanel>
-<TextBlock Name="heading" Text="安装实时变声器" FontSize="27" FontWeight="Bold"/>
-<TextBlock Name="intro" Text="仅为当前 Windows 用户安装  ·  版本 0.8.0（融合测试版）" FontSize="14" Foreground="#697791" Margin="0,10,0,0"/>
+<TextBlock Name="heading" Text="安装 VoxMorph" FontSize="27" FontWeight="Bold"/>
+<TextBlock Name="intro" Text="仅为当前 Windows 用户安装  ·  版本 0.8.3（工作台版）" FontSize="14" Foreground="#697791" Margin="0,10,0,0"/>
 <StackPanel Name="options" Margin="0,34,0,0">
 <Grid><TextBlock Text="安装位置" FontSize="15" FontWeight="SemiBold"/><Button Name="reset" HorizontalAlignment="Right" Background="White" Content="恢复默认" FontSize="13"/></Grid>
 <Grid Margin="0,10,0,0" Height="46">
@@ -48,4 +48,3 @@
 <TextBlock Name="foot" Text="含内置 RVC 和参考音色模型。保留旧版本，驱动另装。" HorizontalAlignment="Center" Foreground="#74819B" FontSize="12" Margin="0,15,0,0"/>
 </StackPanel>
 </Grid></Grid></Grid></Border></Window>
-

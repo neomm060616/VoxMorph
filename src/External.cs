@@ -29,7 +29,7 @@ partial class MainWindow {
    string link=Path.Combine(rootDir,"RvcWindow.local.txt");
    if(File.Exists(link)&&new FileInfo(link).Length<=1024)adjacent=File.ReadAllText(link,Encoding.UTF8).Trim();
    if(!localFolder(adjacent)){
-    using(var r=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoiceChangerOffline080"))
+    using(var r=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoxMorphOffline083"))
      if(r!=null)adjacent=r.GetValue("RvcWindow") as string;
    }
    if(localFolder(adjacent)&&checkGui(adjacent)=="")conf.rvcGuiRoot=adjacent;
@@ -308,4 +308,3 @@ partial class MainWindow {
    gap(7),T("混音路线请在官方面板将指定虚拟输入送到目标总线，通话应用选择该总线的录音端。双向同步请到混音台的官方通道页。",14,"sub")));
  }
 }
-

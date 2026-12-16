@@ -11,16 +11,17 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms=System.Windows.Forms;
-[assembly:AssemblyTitle("VoxMorph 实时变声器安装程序")]
-[assembly:AssemblyVersion("0.8.0.0")]
-[assembly:AssemblyFileVersion("0.8.0.0")]
+[assembly:AssemblyTitle("VoxMorph 安装程序")]
+[assembly:AssemblyProduct("VoxMorph")]
+[assembly:AssemblyVersion("0.8.3.0")]
+[assembly:AssemblyFileVersion("0.8.3.0")]
 class Installer {
- static string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoiceChangerOffline080";
- static string standard=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VoiceChanger-0.8");
- static string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"实时变声器 0.8.lnk");
- static string desk=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"实时变声器 0.8.lnk");
+ static string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoxMorphOffline083";
+ static string standard=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VoxMorph-0.8.3");
+ static string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"VoxMorph 0.8.3.lnk");
+ static string desk=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"VoxMorph 0.8.3.lnk");
  static string self=Assembly.GetExecutingAssembly().Location;
- static string[] names={"VoiceChanger.exe","VoiceCore.dll","LICENSE.txt","Setup.exe","onnxruntime.dll","content.onnx","voice.onnx","DirectML.dll","speaker.onnx","content_80ms.onnx","dit_40ms.onnx","vocoder.onnx","import_voice.py","synth_modules.py"};
+ static string[] names={"VoxMorph.exe","VoiceCore.dll","LICENSE.txt","Setup.exe","onnxruntime.dll","content.onnx","voice.onnx","DirectML.dll","speaker.onnx","content_80ms.onnx","dit_40ms.onnx","vocoder.onnx","import_voice.py","synth_modules.py","read_voice.py"};
  static Window win;
  static bool working,done;
  static string target;
@@ -37,7 +38,7 @@ class Installer {
  }
  static string validate(string text){
   string raw=Environment.ExpandEnvironmentVariables(text.Trim().Trim('"'));
-  if(raw.Length<3||raw[1]!=':'||(raw[2]!='\\'&&raw[2]!='/'))throw new Exception("请输入完整的本地路径，例如 D:\\应用\\VoiceChanger");
+  if(raw.Length<3||raw[1]!=':'||(raw[2]!='\\'&&raw[2]!='/'))throw new Exception("请输入完整的本地路径，例如 D:\\应用\\VoxMorph");
   string p=Path.GetFullPath(raw).TrimEnd('\\');
   if(p.Length<4||p.Length>205||p.Substring(3).Split('\\').Any(x=>x.IndexOfAny(Path.GetInvalidFileNameChars())>=0||x.EndsWith(".")||x.EndsWith(" ")))throw new Exception("请选择有效的子文件夹，路径长度不超过 205 个字符。");
   var drive=new DriveInfo(p.Substring(0,3));
@@ -101,13 +102,13 @@ class Installer {
  }
  static void install(string p,bool desktop,Action<int,string> step){
   string old=previous(),app=Path.Combine(p,names[0]),oldApp=old==null?"":Path.Combine(old,names[0]);
-  if(old!=null&&Process.GetProcessesByName("VoiceChanger").Length>0)throw new Exception("请先关闭正在运行的实时变声器。");
+  if(old!=null&&Process.GetProcessesByName("VoxMorph").Length>0)throw new Exception("请先关闭正在运行的 VoxMorph。");
   foreach(var f in desktop?new[]{link,desk}:new[]{link})if(File.Exists(f)&&!owned(f,app)&&!owned(f,oldApp))throw new Exception("已有其他同名快捷方式，请先重命名。");
   extract(p,step);step(78,"正在创建快捷方式");
   shortcut(link,app,oldApp);
   if(desktop)shortcut(desk,app,oldApp);else if(old!=null&&owned(desk,oldApp))File.Delete(desk);
   using(var r=Registry.CurrentUser.CreateSubKey(key)){
-   r.SetValue("DisplayName","实时变声器 0.8");r.SetValue("DisplayVersion","0.8.0");r.SetValue("DisplayIcon",app);
+   r.SetValue("DisplayName","VoxMorph 0.8.3");r.SetValue("DisplayVersion","0.8.3");r.SetValue("DisplayIcon",app);
    string localHint=Path.Combine(Path.GetDirectoryName(self),"RvcWindow.local.txt");
    if(File.Exists(localHint)&&new FileInfo(localHint).Length<=1024){
     var dir=File.ReadAllText(localHint).Trim();
@@ -135,7 +136,7 @@ class Installer {
    label("heading").Text="正在安装";label("detail").Text=target;btn("install").Content="安装中…";
    bool desktop=get<CheckBox>("desktop").IsChecked==true;
    install(target,desktop,(v,s)=>{get<ProgressBar>("bar").Value=v;label("status").Text=s;win.Dispatcher.Invoke(DispatcherPriority.Background,new Action(delegate{}));});
-   done=true;label("heading").Text="安装完成";label("intro").Text="从开始菜单也可以打开实时变声器。";label("status").Text="已安装到以下位置";btn("install").Content="完成";label("foot").Text="点击右上角关闭，可稍后启动。";
+   done=true;label("heading").Text="安装完成";label("intro").Text="从开始菜单也可以打开 VoxMorph。";label("status").Text="已安装到以下位置";btn("install").Content="完成";label("foot").Text="点击右上角关闭，可稍后启动。";
   }catch(Exception e){
    get<StackPanel>("options").Visibility=Visibility.Visible;get<StackPanel>("progressPanel").Visibility=Visibility.Collapsed;
    label("heading").Text="重新选择安装位置";check();MessageBox.Show(win,e.Message,"未能完成安装");
@@ -157,7 +158,7 @@ class Installer {
   btn("browse").Click+=delegate{
    using(var d=new Forms.FolderBrowserDialog{Description="选择安装文件夹（可新建）",SelectedPath=path.Text}){
     if(d.ShowDialog()==Forms.DialogResult.OK){
-     var p=d.SelectedPath;path.Text=same(p,Path.GetPathRoot(p))?Path.Combine(p,"VoiceChanger"):p;
+     var p=d.SelectedPath;path.Text=same(p,Path.GetPathRoot(p))?Path.Combine(p,"VoxMorph"):p;
     }
    }
   };
@@ -172,7 +173,7 @@ class Installer {
    }
    if(args.Length==1&&args[0]=="/remove"){
     if(!same(self,Path.Combine(previous()??"",names[3])))throw new Exception("请通过 Windows 已安装的应用卸载。");
-    if(MessageBox.Show("卸载实时变声器？预设和录音将保留。","卸载",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return 0;
+    if(MessageBox.Show("卸载 VoxMorph？预设和录音将保留。","卸载",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return 0;
     string temp=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString()+".exe");
     File.Copy(self,temp);Process.Start(temp,"/cleanup "+Process.GetCurrentProcess().Id);return 0;
    }
@@ -182,7 +183,7 @@ class Installer {
    }
    ui();win.ShowDialog();return 0;
   }catch(Exception e){
-   MessageBox.Show(e.Message,"实时变声器");
+   MessageBox.Show(e.Message,"VoxMorph");
    return 1;
   }
  }

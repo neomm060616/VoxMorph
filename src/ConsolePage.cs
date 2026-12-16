@@ -182,7 +182,7 @@ partial class MainWindow {
    row("* 3 45 3 62",fx,null,open,null,mono),gap(6),colorPad(v,fx),meterBar(i,actions),gap(4),
    stripFader(v[0],x=>{v[0]=x;syncConsole();}),gap(9),row("35 * 43",T("声像",13,"sub"),pan,panText),gap(5),
    row("* 5 *",miniButton("静音",()=>flip(2),v[2]>0),null,miniButton("独听",()=>flip(3),v[3]>0)),gap(9),routes);
-  var card=box(body,"card",11);card.Width=189;card.Margin=new Thickness(0,0,9,0);
+  var card=box(body,"card",11);card.BorderThickness=new Thickness(0,3,0,0);card.BorderBrush=color(i<2?"primary":"ok");card.Width=189;card.Margin=new Thickness(0,0,9,0);
   return card;
  }
  F masterCard(int i,List<Action> actions){
@@ -207,7 +207,7 @@ partial class MainWindow {
   float original=board.gains[i];
   var mono=miniButton("Mono",()=>{board.mono[i+5]=!board.mono[i+5];syncConsole();save();render();},board.mono[i+5]);
   mono.ToolTip="单声道混音";
-  return pad(box(stack(row("* 54 55 58",T(buses[i]+"  "+tag,14,"ink",true),stateText,mono,cut),gap(5),picker,final,gap(5),
+  return pad(box(stack(row("* 54 55 58",T(buses[i]+"  "+tag,14,i<3?"ok":"primary",true),stateText,mono,cut),gap(5),picker,final,gap(5),
    stripFader(original,x=>{board.gains[i]=x;syncConsole();},true),gap(4),meterBar(5+i,actions,true)),"card",11),0,0,0,8);
  }
  F mixSurface(List<Action> refresh){

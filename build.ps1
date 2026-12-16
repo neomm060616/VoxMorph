@@ -15,7 +15,7 @@ $WindowHint=[IO.Path]::GetFullPath($WindowHint)
 Set-Location -LiteralPath $PSScriptRoot
 $portable=Join-Path $OutputRoot '免安装版'
 $setupDir=Join-Path $OutputRoot '安装包'
-$setup=Join-Path $setupDir 'VoxMorph-0.8.0-Setup-x64.exe'
+$setup=Join-Path $setupDir 'VoxMorph-0.8.3-Setup-x64.exe'
 $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 foreach($path in @('build',$portable,$setupDir)){New-Item -ItemType Directory -Path $path -Force|Out-Null}
 $definitions=@('-DMA_ENABLE_ONLY_SPECIFIC_BACKENDS','-DMA_ENABLE_WASAPI','-DMA_NO_ENGINE','-DMA_NO_RESOURCE_MANAGER','-DMA_NO_NODE_GRAPH','-DMA_NO_ENCODING')
@@ -26,17 +26,17 @@ if($Stage -in 'All','Native','Core'){
  }
  g++ @definitions -std=c++17 -O2 -c src\audio.cpp -o build\audio.o
  if($LASTEXITCODE){throw 'audio compilation failed'}
- g++ -shared -static -s build\audio.o build\ma.o -o build\VoiceCore.dll -lole32 -luuid -lwinmm -ldxgi
+ g++ -shared -static -s build\audio.o build\ma.o -o build\VoiceCore.dll -lole32 -luuid -lwinmm -ldxgi -lmfreadwrite -lmfplat -lmfuuid
  if($LASTEXITCODE){throw 'VoiceCore compilation failed'}
  Copy-Item -LiteralPath build\VoiceCore.dll -Destination $portable
  Write-Host "Compiled $portable\VoiceCore.dll"
 }
 if($Stage -in 'All','App'){
- $appFiles=@('App','Pages','Studio','Reference','Session','External','Workbench','Remote','ConsolePage','ConsoleState','Modules','MaskTools','Catalog','Scenes','Entry')|ForEach-Object {"src\$_.cs"}
+ $appFiles=@('App','Pages','Studio','Reference','Session','External','Workbench','Remote','ConsolePage','ConsoleState','Modules','VoiceValidation','Dubbing','Tuning','Workspace','MaskTools','Catalog','Scenes','Entry')|ForEach-Object {"src\$_.cs"}
  $refs=@('/nologo','/utf8output','/codepage:65001','/platform:x64','/optimize+',"/lib:$fx\WPF",'/r:PresentationFramework.dll,PresentationCore.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Web.Extensions.dll,System.Management.dll,System.Windows.Forms.dll','/resource:src\skin.xaml,skin',"/resource:$CredentialRoot\username.txt,username","/resource:$CredentialRoot\account.dat,account")
- & "$fx\csc.exe" @refs /win32manifest:src\VoxMorph.manifest /target:winexe "/out:$portable\VoiceChanger.exe" @appFiles
+ & "$fx\csc.exe" @refs /win32manifest:src\VoxMorph.manifest /target:winexe "/out:$portable\VoxMorph.exe" @appFiles
  if($LASTEXITCODE){throw 'WPF compilation failed'}
- Write-Host "Compiled $portable\VoiceChanger.exe"
+ Write-Host "Compiled $portable\VoxMorph.exe"
 }
 if($Stage -in 'All','Package'){
  $assets=@('onnxruntime.dll','DirectML.dll','content.onnx','voice.onnx','content_80ms.onnx','dit_40ms.onnx','speaker.onnx','vocoder.onnx')
@@ -52,8 +52,8 @@ if($Stage -in 'All','Package'){
  'vendor\ort\LICENSE','vendor\ort\ThirdPartyNotices.txt','vendor\ort\DirectML-License.txt','vendor\ort\DirectML-ThirdParty.txt')
  Get-Content -LiteralPath $licenses | Set-Content -LiteralPath "$portable\LICENSE.txt" -Encoding utf8
  Get-Content vendor\miniaudio.h -Tail 48 | Add-Content -LiteralPath "$portable\LICENSE.txt"
- Copy-Item tools\import_voice.py,vendor\mobile-rvc\synth_modules.py -Destination $portable
- $files=@('import_voice.py','synth_modules.py','VoiceChanger.exe','VoiceCore.dll','LICENSE.txt')+$assets
+ Copy-Item tools\read_voice.py,tools\import_voice.py,vendor\mobile-rvc\synth_modules.py -Destination $portable
+ $files=@('read_voice.py','import_voice.py','synth_modules.py','VoxMorph.exe','VoiceCore.dll','LICENSE.txt')+$assets
  $wizard=@('/nologo','/utf8output','/codepage:65001','/platform:x64','/optimize+',"/lib:$fx\WPF",'/r:PresentationFramework.dll,WindowsBase.dll,PresentationCore.dll,System.Xaml.dll,Microsoft.CSharp.dll,System.Windows.Forms.dll,System.Drawing.dll','/resource:src\Installer.xaml,wizard')+@($files|ForEach-Object {"/resource:$portable\$_,$_"} )
  & "$fx\csc.exe" @wizard /target:winexe "/out:$setup" src\Setup.cs
  if($LASTEXITCODE){throw 'Installer compilation failed'}

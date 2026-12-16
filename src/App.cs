@@ -27,6 +27,8 @@ class Preset {
 }
 partial class Config {
  public bool dark;
+ public string resource082="";
+ public bool studioLive,studioAnalysis;
  public Mix reference=Mix.NewRef();
  public string refName="未创建";
  public Dictionary<string,Mix> refs=new Dictionary<string,Mix>();
@@ -46,7 +48,7 @@ partial class MainWindow:Window {
  [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int startEngine(int mic,int phone,int cable,float[] args,string runtime,string dir);
  [DllImport(dll)] static extern int gpuActive();
  [DllImport(dll)] static extern int aiStatus(out float ms,out int blocks);
- string modelDir{get{return string.IsNullOrEmpty(conf.modelDir)?AppDomain.CurrentDomain.BaseDirectory:conf.modelDir;}}
+ string modelDir{get{return string.IsNullOrEmpty(conf.modelDir)?rootDir:conf.modelDir;}}
  void selectEngine(bool useAI,bool reference=false){
   if(useAI==aiMode&&refMode==reference)return;
   if(rec){error="请先停止录音再切换引擎";return;}
@@ -71,8 +73,8 @@ partial class MainWindow:Window {
  JavaScriptSerializer json=new JavaScriptSerializer();
  Dictionary<string,float[]> defaults=new Dictionary<string,float[]>{
  {"自然男声",new float[]{-3,-2,90,1,1,0,1}},{"清晰通话",new float[]{2,1,75,1,1,2,1}},{"低沉旁白",new float[]{-5,-3,95,0,1,1,1}}};
- string[] titles={"变声台","设备与路由","设置与诊断","调音工作台","调音台","RVC","MicMask"};
- string[] icons={"\uE9D9","\uE7F4","\uE713","\uE9E9","\uE9F3","\uE9D9","\uE720"};
+ string[] titles={"变声工作台","设置中心","设置中心","变声工作台","专业调音台","变声工作台","音色与素材库","配音工作台"};
+ string[] icons={"\uE9D9","\uE7F4","\uE713","\uE9E9","\uE9F3","\uE9D9","\uE720","\uE8D2"};
  class Device {
  public int index;public string name,id;public bool cable,vm;
  public override string ToString(){return name;}
@@ -112,11 +114,11 @@ partial class MainWindow:Window {
  void theme(){
   bool d=conf.dark;
   string[] keys={"card","ink","sub","line","primary","on","tint","side","field","warn","bad","ok"};
-  string[] colors=(d?"#261D45 #FAF7FF #C3B6E4 #50416F #BAA1FF #241648 #443269 #2C1E4B #302450 #492F48 #FFBE90 #77E6D6":"#FFFFFF #14243D #536987 #D6E2F2 #2563EB #FFFFFF #E6F0FF #F8FBFF #FBFDFF #FFFAEF #B95107 #008577").Split(' ');
+  string[] colors=(d?"#27233E #FAF9FF #C3BEDA #423D5A #BCA5FF #21163D #433765 #1F1B33 #201D34 #492F48 #FFBE90 #77E6D6":"#FFFFFF #14243D #536987 #D6E2F2 #2563EB #FFFFFF #E6F0FF #F8FBFF #FBFDFF #FFFAEF #B95107 #008577").Split(' ');
   for(int i=0;i<keys.Length;i++)Resources[keys[i]]=brush(colors[i]);
   Foreground=color("ink");
   if(d){var g=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,1)};
-   g.GradientStops.Add(new GradientStop(Color.FromRgb(92,57,118),0));g.GradientStops.Add(new GradientStop(Color.FromRgb(78,47,106),.30));g.GradientStops.Add(new GradientStop(Color.FromRgb(42,30,86),.68));g.GradientStops.Add(new GradientStop(Color.FromRgb(29,22,77),1));Background=g;}
+   g.GradientStops.Add(new GradientStop(Color.FromRgb(61,49,85),0));g.GradientStops.Add(new GradientStop(Color.FromRgb(48,39,74),.30));g.GradientStops.Add(new GradientStop(Color.FromRgb(34,29,58),.68));g.GradientStops.Add(new GradientStop(Color.FromRgb(26,24,45),1));Background=g;}
   else Background=brush("#F4F7FB");
  }
  TextBlock T(string text,double fs=16,string col="ink",bool bold=false){
@@ -135,9 +137,9 @@ partial class MainWindow:Window {
  Border box(F content,string bg="card",double inset=18,double radius=9,bool border=true){
   return new Border{Background=color(bg),BorderBrush=color("line"),BorderThickness=new Thickness(border?1:0),CornerRadius=new CornerRadius(radius),Padding=new Thickness(inset),Child=content};}
  Button btn(object text,Action action,string style=""){
-  var b=new Button{Content=text,Foreground=color(style=="main"?"on":style=="accent"||style=="selected"?"primary":"ink"),Background=color(style=="main"?"primary":style=="selected"?"tint":style=="plain"?"side":"card"),BorderBrush=color(style=="main"?"primary":style=="accent"?"primary":style=="plain"?"side":style=="selected"?"tint":"line"),FontSize=16,FontWeight=FontWeights.Medium};
+  var b=new Button{Content=text,Foreground=color(style=="main"?"on":style=="accent"||style=="selected"?"primary":"ink"),Background=color(style=="main"?"primary":style=="selected"?"tint":style=="plain"?"side":"card"),BorderBrush=color(style=="main"?"primary":style=="accent"?"primary":style=="plain"?"side":style=="selected"?"tint":"line"),FontSize=15,FontWeight=FontWeights.Medium};
   if(action==null)b.IsEnabled=false;else b.Click+=delegate{action();};return b;}
- TextBlock title(string name){return T(name,20,"ink",true);}
+ TextBlock title(string name){return T(name,18,"ink",true);}
  F line(){return new Border{Height=1,Background=color("line"),Margin=new Thickness(0,9,0,9)};}
  F label(string glyph,string text,string col="ink"){return row("38 *",icon(glyph,col),T(text,16,col));}
  F combo<TItem>(IEnumerable<TItem> items,TItem current,Action<TItem> handler){
@@ -159,12 +161,12 @@ partial class MainWindow:Window {
    if(!ok){text.Text="账号或密码错误，请重试";pw.Focus();return;}
    remember();logged=true;refresh();render();
   };
-  var h=T("实时变声器",39,"ink",true);h.HorizontalAlignment=H.Center;
+  var h=T("VoxMorph",39,"ink",true);h.HorizontalAlignment=H.Center;
   var sub=T("本地离线模式",17,"sub");sub.HorizontalAlignment=H.Center;
   var card=box(stack(h,gap(9),sub,gap(32),title("账号"),gap(9),box(row("38 *",icon("\uE77B","sub"),name),"field",11),gap(28),title("密码"),gap(9),box(row("38 * 38",icon("\uE72E","sub"),new Grid{Children={pw,show}},eye),"field",11),text,go),"card",36);
   card.Width=544;card.VerticalAlignment=V.Center;card.HorizontalAlignment=H.Center;Content=card;
  }
- void logout(){stop();closeExternal();aiMode=refMode=false;forgetClips();File.Delete(session);logged=false;page=0;render();}
+ void logout(){saveProject();stop();closeExternal();aiMode=refMode=false;forgetClips();File.Delete(session);logged=false;page=0;render();}
  List<Device> devices(int input){
   var result=new List<Device>();var sb=new StringBuilder(512);
   for(int i=0;endpoint(input,i,sb,0)!=0;i++){
@@ -252,9 +254,10 @@ partial class MainWindow:Window {
   }
   state.Text="●  "+sessionText();
   if(routeLabel!=null)routeLabel.Text=routeText();
-  if(page==0&&running)engine.Text=engineInfo();
+  tickPlayer();
+  if(page==0&&showLive&&running)engine.Text=engineInfo();
   warning.Text=canSave?error:"配置文件无效，已保留原件并暂停自动保存";warning.ToolTip=warning.Text;
-  if(page==0){
+  if(page==0&&showLive){
    for(int i=0;i<2;i++){int n=Math.Min(100,(int)(metrics[i]*100));levels[i].Width=Math.Max(0,((Border)levels[i].Parent).ActualWidth*n/100);perc[i].Text=n+"%";}
    clock.Text=rec?TimeSpan.FromSeconds(metrics[7]/48000).ToString(@"hh\:mm\:ss"):"00:00";
    latency.Text=running&&(!aiMode||blocks>0)?(aiMode?workerMs:metrics[2]).ToString("F2")+" ms":"未测量";

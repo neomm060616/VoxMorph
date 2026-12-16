@@ -27,11 +27,6 @@ partial class MainWindow {
  bool clipBusy;
  DispatcherTimer playbackPoll;
  TextBlock playingLabel;
- Action revertSuggestion;
- Mix suggestionMix;
- float[] suggestionValues;
- string suggestionKind;
-
  class Analysis {
   public double[] pitch,spectrum=new double[256];
   public double voiced,median,low,high,rms;
@@ -122,9 +117,15 @@ partial class MainWindow {
   }
  }
 
- float[] decode(string path){
+ [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int decodeM4a(string name,[Out]float[] samples,int count,out int hz);
+ float[] decode(string path){int unused;return decode(path,out unused);}
+ float[] decode(string path,out int hz){
   var data=new float[60*clipRate+1];
-  int n=decodeFile(path,data,data.Length);
+  int n;
+  if(Path.GetExtension(path).Equals(".m4a",StringComparison.OrdinalIgnoreCase)){
+   n=decodeM4a(path,data,data.Length,out hz);
+   if(n<=0)throw new InvalidDataException("Windows 无法解码 M4A，请检查 AAC 编码或媒体功能包");
+  }else{n=decodeFile(path,data,data.Length);hz=fileRate(path);}
   if(n<=0)throw new InvalidDataException("无法解码，请选择未损坏的 WAV、MP3 或 FLAC");
   if(n==data.Length)throw new InvalidDataException("请先将文件剪至 60 秒以内");
   Array.Resize(ref data,n);return data;
@@ -140,9 +141,9 @@ partial class MainWindow {
  }
  void leavePreview(){stopPreview();playingLabel=null;}
  void forgetClips(){
-  leavePreview();lastTrial=null;referenceClip=trialClip=null;refData=trialData=null;
+  leavePreview();forgetValidation();lastTrial=null;referenceClip=trialClip=null;refData=trialData=null;
   a=b=referenceRate=trialRate=0;refFile=trialFile="";
-  revertSuggestion=null;suggestionMix=null;suggestionValues=null;
+  resetAB();
  }
  string previewText(){
   if(head==null||head.cable||!heads.Contains(head))return "未选择监听设备，请在设备与路由中选择耳机";
@@ -159,7 +160,7 @@ partial class MainWindow {
   }
   error="";playingClip=label;
   if(playingLabel!=null)playingLabel.Text=previewText();
-  previewDeadline=DateTime.UtcNow.AddSeconds((double)clip.Length/clipRate+.2);
+  playLength=(double)clip.Length/clipRate;playStart=DateTime.UtcNow;previewDeadline=playStart.AddSeconds(playLength+.2);
   startPreviewTimer();
  }
  void startPreviewTimer(){
@@ -185,28 +186,29 @@ partial class MainWindow {
  void importClip(bool reference){
   if(running||clipBusy)return;
   stopPreview();
-  var dialog=new Microsoft.Win32.OpenFileDialog{Title=reference?"选择本人或已获授权的参考录音":"选择未经变声的试音录音",Filter="本地音频|*.wav;*.mp3;*.flac"};
+  var dialog=new Microsoft.Win32.OpenFileDialog{Title=reference?"选择本人或已获授权的参考录音":"选择未经变声的试音录音",Filter="本地音频|*.m4a;*.wav;*.mp3;*.flac"};
   if(dialog.ShowDialog(this)!=true)return;
   readLocalClip(reference,dialog.FileName);
  }
  void readLocalClip(bool reference,string path){
   if(running||clipBusy||externalRvcActive)return;
-  if(!File.Exists(path)||!new[]{".wav",".mp3",".flac"}.Contains(Path.GetExtension(path).ToLowerInvariant())){error="请选择本地录音";return;}
+  if(!File.Exists(path)||!new[]{".m4a",".wav",".mp3",".flac"}.Contains(Path.GetExtension(path).ToLowerInvariant())){error="请选择本地录音";return;}
   if(!localFolder(Path.GetDirectoryName(path))){error="请先将录音存放在本机磁盘";return;}
   int hz=0,end=0;float[] samples=null;Analysis data=null;
   clipAction("正在解码并分析有声片段…",delegate{
-   samples=decode(path);hz=fileRate(path);
+   samples=decode(path,out hz);
    if(samples.Length<clipRate*(reference?2:1))throw new InvalidDataException(reference?"参考录音至少需要 2 秒":"试音至少需要 1 秒");
    if(!reference&&samples.Length>clipRate*15)throw new InvalidDataException("试音请使用 1 到 15 秒的干声文件");
    end=Math.Min(samples.Length,clipRate*15);
    data=Analysis.measure(samples,0,end);
   },delegate{
    if(reference){
-    referenceClip=samples;referenceRate=hz;refFile=Path.GetFileName(path);
+    referenceClip=samples;referenceRate=hz;refOffset=0;refPath=path;promptText="";refFile=Path.GetFileName(path);
     a=0;b=end;refData=data;
    }else{
-    lastTrial=null;trialClip=samples;trialRate=hz;trialFile=Path.GetFileName(path);trialData=data;
+    lastTrial=null;dryPath=path;dryStart=0;trialClip=samples;trialRate=hz;trialFile=Path.GetFileName(path);listenSource=0;trialData=data;
    }
+   sameSpeech=false;registerClip(reference,path,0,reference?end:samples.Length);
    if(!data.clear)error="未检测到足够清晰的人声，请换一段安静环境下的连续说话录音";
   });
  }
@@ -245,12 +247,10 @@ partial class MainWindow {
   if(mix.k[0]!=0||mix.k[1]!=0||mix.input<=-60||mix.ear<=-60){error="请先解除输入、变声后或耳返静音";return;}
   syncMix();
   string dir=refMode?refDir:aiMode?modelDir:null;
-  string runtime=Path.Combine(rootDir,"onnxruntime.dll"),label=kind+" 转换结果";
-  float[] parameters=args,input=trialClip,output=new float[trialClip.Length];
+  string label=kind+" 转换结果";
+  float[] parameters=args,input=trialClip,output=null;
   clipAction("正在按当前参数转换试音…",delegate{
-   if(convertClip(input,input.Length,output,parameters,runtime,dir)==0||output.Any(v=>float.IsNaN(v)||float.IsInfinity(v)))
-    throw new InvalidDataException("试音转换失败，请检查模型、运行库和计算后端");
-   if(!output.Any(v=>Math.Abs(v)>.0001))throw new InvalidDataException("转换结果近乎静音，请检查输入增益与噪声门");
+   output=offline(input,mix,parameters,dir,refMode);
   },()=>{lastTrial=output;audition(output,label);});
  }
 
@@ -314,8 +314,7 @@ partial class MainWindow {
    span.Text=rangeText()+"   ·   共 "+timeAt(b-a)+" 秒";
    startText.Text=timeAt(a)+" s";endText.Text=timeAt(b)+" s";
    report.Content=T("所选区间已变更，请重新分析后提取音色或应用建议。",14,"bad");
-   if(suggestLabel!=null)suggestLabel.Text="区间已修改，请重新分析。";
-   if(applyButton!=null)applyButton.IsEnabled=false;
+   sameSpeech=false;promptText="";invalidateReport();if(activePrompt!=null)activePrompt.Text="";
   };
   startSlider.ValueChanged+=delegate{move(true);};
   endSlider.ValueChanged+=delegate{move(false);};
@@ -328,37 +327,7 @@ partial class MainWindow {
  }
 
  static float suggested(double value){return (float)Math.Round(Math.Max(-6,Math.Min(6,value)),1);}
- TextBlock suggestLabel;
- Button applyButton;
- F tuningAdvice(){
-  bool ready=refData!=null&&trialData!=null&&refData.clear&&trialData.clear;
-  float pitch=ready?suggested(12*Math.Log(refData.median/trialData.median,2)):0;
-  float gain=ready?suggested(refData.rms-trialData.rms):0;
-  string advice=ready?(refMode?"":"移调 "+pitch.ToString("+0.0;-0.0;0.0")+" 半音    ")+
-   "后级增益 "+gain.ToString("+0.0;-0.0;0.0")+" dB":"导入参考录音与干声试音后可计算建议。";
-  suggestLabel=T(advice,15,ready?"primary":"sub",true);
-  applyButton=btn("应用建议",delegate{
-   if(running||refData==null||trialData==null)return;
-   var m=mix;var values=val;bool isAI=aiMode,isRef=refMode;
-   float previousPitch=isAI?m.pitch:values[0],previousGain=m.k[2];
-   suggestionMix=m;suggestionValues=values;suggestionKind=kind;
-   revertSuggestion=delegate{
-    if(!isRef){if(isAI)m.pitch=previousPitch;else values[0]=previousPitch;}
-    m.k[2]=previousGain;
-   };
-   if(!isRef){if(isAI)m.pitch=pitch;else values[0]=pitch;}
-   m.k[2]=gain;
-   apply();save();render();
-  },"accent");
-  applyButton.IsEnabled=ready&&!running;
-  var undo=btn("撤回",delegate{revertSuggestion();revertSuggestion=null;apply();save();render();});
-  undo.IsEnabled=!running&&revertSuggestion!=null&&suggestionMix==mix&&suggestionKind==kind&&(aiMode||suggestionValues==val);
-  return stack(T(kind+"   ·   建议起点",16,"ink",true),gap(7),suggestLabel,gap(6),
-   T(refMode?"根据有声帧 RMS 差调整，音色由已提取的特征控制。":"根据有声帧基频中位数和 RMS 差估计，各限 ±6。",14,"sub"),
-   ready?pad(T("参考 "+rangeText()+"   /   试音 0–"+timeAt(trialClip.Length)+" 秒",14,"sub"),0,6):null,
-   gap(10),row("* 10 105",applyButton,null,undo));
- }
-
+ F tuningAdvice(){return btn("同段转换与参数建议",()=>go(0),"accent");}
  F comparison(){
   playingLabel=T(previewText(),14,"sub");
   var load=btn("导入试音",()=>importClip(false),"accent");
@@ -378,26 +347,5 @@ partial class MainWindow {
    gap(11),row("* 10 * 10 * 10 *",refPlay,null,rawPlay,null,convert,null,btn("停止试听",stopPreview)),
    enabled?null:pad(T("请先停止实时变声或关闭 RVC 原窗，再使用文件试听。",14,"bad"),0,10)));
  }
- F referencePane(){
-  var load=btn("导入参考",()=>importClip(true),"accent");
-  var make=btn("提取并使用音色",createVoice,"main");
-  var store=btn("另存预设",storePreset);
-  load.IsEnabled=!running&&!externalRvcActive;
-  make.IsEnabled=load.IsEnabled&&referenceClip!=null;
-  store.IsEnabled=refMode&&validId(mix);
-  bool missingFiles=missingRef(true)!="";
-  var left=box(stack(row("* 125",title("参考录音"),load),gap(10),
-   T("选择本人或已获授权的录音，截取 2–15 秒清晰独白。",15,"sub"),
-   referenceClip==null?stack(gap(14),box(stack(T("支持 WAV、MP3、FLAC，文件最长 60 秒。",15),
-    gap(7),T("导入后可拖动起点和终点，查看基频与频谱。",14,"sub")),"tint",14)):
-    stack(gap(9),T(fileInfo(refFile,referenceRate,referenceClip),14,"sub"),line(),selectionPane())));
-  var voice=box(stack(row("150 *",title("MeanVC2"),T(validId(conf.reference)?"当前音色   ·   "+conf.refName:"尚未创建音色",15,"primary",true)),
-   gap(9),T("提取后切换到参考模式。仅在本机保存特征，不复制录音。",14,"sub"),gap(12),
-   row("* 10 138",make,null,store)));
-  var right=stack(voice,gap(),comparison(),gap(),box(tuningAdvice()));
-  acceptClip(left,true);acceptClip(right,false);
-  var body=row("* 14 *",left,null,right);
-  return missingFiles?stack(refResources(),gap(),body):stack(body,gap(),refResources());
- }
+ F referencePane(){return matching();}
 }
-

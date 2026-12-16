@@ -69,12 +69,15 @@ partial class MainWindow {
  }
  void loadPreferences(){
   var legacy=Path.Combine(home,"preferences.json");
-  var prev=Path.Combine(home,"preferences-v070.json");
+  var prev=Path.Combine(home,"preferences-v082.json");
+  if(!File.Exists(prev))prev=Path.Combine(home,"preferences-v081.json");
+  if(!File.Exists(prev))prev=Path.Combine(home,"preferences-v080.json");
+  if(!File.Exists(prev))prev=Path.Combine(home,"preferences-v070.json");
   if(!File.Exists(prev))prev=Path.Combine(home,"preferences-v060.json");
   var source=File.Exists(cfg)?cfg:File.Exists(prev)?prev:legacy;
   if(!File.Exists(source))return;
   try{
-   if(source!=cfg)File.Copy(source,source+".before-080-"+Guid.NewGuid().ToString("N")+".bak",false);
+   if(source!=cfg)File.Copy(source,source+".before-083-"+Guid.NewGuid().ToString("N")+".bak",false);
    var data=json.Deserialize<Config>(File.ReadAllText(source));
    if(data==null||data.current==null||data.presets==null||data.refs==null||data.voices==null||data.catalogs==null||data.imports==null)throw new InvalidDataException();
    validatePreset(data.current);

@@ -6,28 +6,29 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Threading;
-[assembly:AssemblyTitle("VoxMorph 实时变声器")]
-[assembly:AssemblyVersion("0.8.0.0")]
-[assembly:AssemblyFileVersion("0.8.0.0")]
+[assembly:AssemblyTitle("VoxMorph")]
+[assembly:AssemblyProduct("VoxMorph")]
+[assembly:AssemblyVersion("0.8.3.0")]
+[assembly:AssemblyFileVersion("0.8.3.0")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 partial class MainWindow {
  MainWindow(){
-  Title="实时变声器 0.8.0 · 融合测试版";FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=16;
+  Title="VoxMorph 0.8.3 · 工作台版";FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=16;
   Width=Math.Min(1456,SystemParameters.WorkArea.Width*.94);Height=Math.Min(939,SystemParameters.WorkArea.Height*.94);
   MinWidth=Math.Min(1000,Width);MinHeight=Math.Min(650,Height);WindowStartupLocation=WindowStartupLocation.CenterScreen;
   var asm=Assembly.GetExecutingAssembly();
   Resources=(ResourceDictionary)XamlReader.Load(asm.GetManifestResourceStream("skin"));
   user=new StreamReader(asm.GetManifestResourceStream("username")).ReadToEnd();
   account=new StreamReader(asm.GetManifestResourceStream("account")).ReadToEnd().Trim();
-  Directory.CreateDirectory(home);cfg=Path.Combine(home,"preferences-v080.json");session=Path.Combine(home,"session.bin");log=Path.Combine(home,"events-080.log");
-  loadPreferences();loadWindowHint();
+  Directory.CreateDirectory(home);cfg=Path.Combine(home,"preferences-v083.json");session=Path.Combine(home,"session.bin");log=Path.Combine(home,"events-083.log");
+  PreviewKeyDown+=workspaceKeys;loadPreferences();loadProject();loadWindowHint();
   logged=remembered();if(logged)refresh();render();
   timer.Interval=TimeSpan.FromMilliseconds(100);timer.Tick+=delegate{if(logged){remoteTick();if(++externalTicks%10==0)pollExternal();}update();};timer.Start();
-  Closing+=(sender,e)=>{if(clipBusy){error="文件仍在处理中，请稍后关闭";e.Cancel=true;return;}timer.Stop();finishTake(false);stop();closeExternal();leavePreview();};
+  Closing+=(sender,e)=>{if(clipBusy){error="文件仍在处理中，请稍后关闭";e.Cancel=true;return;}saveProject();timer.Stop();finishTake(false);stop();closeExternal();leavePreview();};
  }
  [STAThread] static void Main(){
   bool first;using(var singleton=new Mutex(true,"Local\\VoiceChangerDesktop01",out first)){
-   if(!first){MessageBox.Show("已有实时变声器正在运行。请先退出旧窗口，再打开 0.8.0。");return;}
+   if(!first){MessageBox.Show("VoxMorph 或旧版程序正在运行。请先退出旧窗口，再打开 0.8.3。");return;}
    var app=new Application();
    app.DispatcherUnhandledException+=delegate(object s,System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e){halt();MessageBox.Show(e.Exception.Message,"操作失败，音频已停止");};
    app.Run(new MainWindow());

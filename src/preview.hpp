@@ -59,6 +59,8 @@ API int profileVoice(const wchar_t* runtime,const wchar_t* dir,float* samples,in
   return 1;
  }catch(...){return 0;}
 }
+atomic<bool> cancelRender{false};
+API void interruptRender(int value){cancelRender=value!=0;}
 // Snapshot render, available only with the device graph stopped.
 API int convertClip(float* samples,int n,float* out,Params* params,const wchar_t* runtime,const wchar_t* dir){
  if(active||n<=0||!samples||!out||!params||(!runtime&&dir))return 0;
@@ -68,7 +70,7 @@ API int convertClip(float* samples,int n,float* out,Params* params,const wchar_t
   for(int i=0;i<n;i++)input[i]=knobs[InputOff]?0.f:clamp(samples[i]*preGain,-1.f,1.f);
   fx.clean(input.data(),n);
   auto infer=[&](auto& model){
-   for(int i=0;i<n+model.future;i+=model.hop)model.convert(input.data()+i,temp.data()+i);
+   for(int i=0;i<n+model.future;i+=model.hop){if(cancelRender)throw runtime_error("cancelled");model.convert(input.data()+i,temp.data()+i);}
    copy_n(temp.data()+model.future,n,out);
   };
   if(!dir){if(!processor.process({0,n,input.data(),out}))return 0;}
