@@ -79,27 +79,42 @@ partial class MainWindow {
   }
   return true;
  }
- void sendFrame(){
-  if(previewOnly){audition084(draft);return;}
-  bool changed=!draft.Skip(12).SequenceEqual(liveBaseline.Skip(12));
-  Array.Copy(draft,0,mix.k,2,12);
-  for(int i=0;i<ext.Count;i++)ext[i].set(draft[i+12]);
-  if(changed){
+ bool rejectHostNext084; // Tests only: simulate one host rejection without touching audio.
+ bool applyDeskCandidate(float[] candidate){
+  if(previewOnly){audition084(candidate);return true;}
+  var before=(float[])liveBaseline.Clone();
+  bool changedExt=!candidate.Skip(12).SequenceEqual(before.Skip(12));
+  Array.Copy(candidate,0,mix.k,2,12);
+  for(int i=0;i<ext.Count;i++)ext[i].set(candidate[i+12]);
+  bool accepted;
+  if(rejectHostNext084){rejectHostNext084=false;accepted=false;}
+  else if(changedExt){
    if(!aiMode&&!sendMuted&&Math.Abs(val[0])<.05&&Math.Abs(val[1])<.05)
     lockSend("已关闭发送，DSP 参数接近原声");
-   apply();
-  }else configure(mix.k,refMode?mix.id:null,isRvc?mix.index:null);
-  liveBaseline=postFrame();
-  reportAB=null;
+   accepted=apply();
+  }else accepted=configure(mix.k,refMode?mix.id:null,isRvc?mix.index:null)!=0;
+  if(!accepted){
+   Array.Copy(before,0,mix.k,2,12);
+   for(int i=0;i<ext.Count;i++)ext[i].set(before[i+12]);
+   bool restored=apply();
+   liveBaseline=postFrame();
+   reportAB=null;
+   if(!restored){lockSend("参数回滚失败，发送已关闭");}
+   notice084("参数未被主机接受，已保留原值");
+   return false;
+  }
+  liveBaseline=postFrame();reportAB=null;
+  return true;
  }
  void editPost(int id,float value){
   if(id<0||id>=draft.Length||value==draft[id]||!canEditDesk())return;
   var candidate=(float[])draft.Clone();candidate[id]=value;
   if(!safeTarget(candidate))return;
-  if(lastEdit!=id||(Mouse.LeftButton!=MouseButtonState.Pressed&&(DateTime.UtcNow-changedAt).TotalMilliseconds>450))
-   appendFrame(memory.undo,draft);
+  bool newGesture=lastEdit!=id||(Mouse.LeftButton!=MouseButtonState.Pressed&&(DateTime.UtcNow-changedAt).TotalMilliseconds>450);
+  if(!applyDeskCandidate(candidate))return;
+  if(newGesture)appendFrame(memory.undo,draft);
   memory.redo.Clear();lastEdit=id;changedAt=DateTime.UtcNow;
-  draft[id]=value;sendFrame();
+  draft=candidate;
  }
  void stepDesk(bool forward){
   if(!canEditDesk())return;
@@ -108,24 +123,39 @@ partial class MainWindow {
   if(from.Count==0)return;
   var next=normalize084(from.Last());
   if(!safeTarget(next))return;
+  if(!applyDeskCandidate(next))return;
   appendFrame(forward?memory.undo:memory.redo,draft);
-  draft=next;from.RemoveAt(from.Count-1);
-  sendFrame();rememberDesk();refreshPanels();
+  from.RemoveAt(from.Count-1);draft=next;
+  rememberDesk();refreshPanels();
  }
  void recallDesk(float[] x){
   if(x==null||!canEditDesk())return;
   if(currentToken()!=modelToken){notice084("模型文件已变化，请重新选择模型");return;}
   x=normalize084(x);
   if(!safeTarget(x)||draft.SequenceEqual(x))return;
+  if(!applyDeskCandidate(x))return;
   appendFrame(memory.undo,draft);memory.redo.Clear();
-  draft=(float[])x.Clone();sendFrame();rememberDesk();refreshPanels();
+  draft=(float[])x.Clone();rememberDesk();refreshPanels();
  }
  void setDryDesk(bool applyNow){
   if(!canEditDesk())return;
   if(previewOnly){
-   restoreStacks();
-   if(applyNow&&!draft.SequenceEqual(liveBaseline)){appendFrame(memory.undo,liveBaseline);memory.redo.Clear();sendFrame();}
-   else draft=postFrame();
+   if(applyNow&&!draft.SequenceEqual(liveBaseline)){
+    var previewDraft=(float[])draft.Clone();
+    var previewUndo=memory.undo;var previewRedo=memory.redo;
+    var realUndo=savedUndo;var realRedo=savedRedo;
+    var oldLive=(float[])liveBaseline.Clone();
+    audition084(null);previewOnly=false;
+    if(!applyDeskCandidate(previewDraft)){
+     previewOnly=true;memory.undo=previewUndo;memory.redo=previewRedo;
+     savedUndo=realUndo;savedRedo=realRedo;draft=previewDraft;
+     audition084(draft);rememberDesk();refreshPanels();return;
+    }
+    memory.undo=realUndo;memory.redo=realRedo;
+    appendFrame(memory.undo,oldLive);memory.redo.Clear();draft=previewDraft;
+   }else{
+    restoreStacks();draft=postFrame();
+   }
   }else{
    savedUndo=memory.undo;savedRedo=memory.redo;
    memory.undo=new List<float[]>();memory.redo=new List<float[]>();

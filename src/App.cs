@@ -66,6 +66,7 @@ partial class MainWindow:Window {
  [DllImport(dll)] static extern int start(int mic,int phone,int cable,float[] args);
  [DllImport(dll)] static extern void halt();
  [DllImport(dll)] static extern void change(float[] args,int mute,int monitor,int raw);
+ [DllImport(dll)] static extern int changeChecked(float[] args,int mute,int monitor,int raw);
  [DllImport(dll)] static extern void stats([Out]double[] metrics);
  [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int record(string name);
  [DllImport(dll)] static extern void finish();
@@ -228,7 +229,11 @@ partial class MainWindow:Window {
  }
  bool viaMixer{get{return dest!=null&&dest.vm;}}
  bool routed{get{return dest!=null&&(dest.cable||dest.vm);}}
- void apply(){syncMix();if(running)change(args,muted?1:0,listening?1:0,raw?1:0);}
+ bool apply(){
+  if(!syncMix())return false;
+  if(running&&changeChecked(args,muted?1:0,listening?1:0,raw?1:0)==0){error="参数队列已满，本次参数提交未生效";return false;}
+  return true;
+ }
  void stop(){
   if(running){
    if(state!=null)state.Text="●  退出中";publish(0);

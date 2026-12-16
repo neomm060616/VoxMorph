@@ -24,11 +24,12 @@ partial class MainWindow {
  TextBlock[] db=new TextBlock[4];
  Border[] bars=new Border[4];
  float[] taps=new float[8],seen=new float[3];
- void syncMix(){
+ bool syncMix(){
   var m=mix;
   syncConsole();
-  configure(m.k,refMode?m.id:null,aiMode&&!refMode?m.index:null);
+  if(configure(m.k,refMode?m.id:null,aiMode&&!refMode?m.index:null)==0){error="音频主机拒绝当前参数";return false;}
   mixSettings(new[]{m.input,m.send,m.ear,m.pitch,m.gate,m.chunk,m.blend},sendMuted?1:0);
+  return true;
  }
  void voice(string name){
   var m=name=="默认音色"?new Mix():cloneMix(conf.voices[name]);

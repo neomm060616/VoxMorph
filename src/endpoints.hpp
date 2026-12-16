@@ -94,16 +94,19 @@ API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runti
  return 0;
 }
 API int start(int i,int h,int v,Params* par){return startEngine(i,h,v,par,nullptr,nullptr);}
-API void change(Params* par,int muted,int listen,int raw){
+API int changeChecked(Params* par,int muted,int listen,int raw){
+ if(!par)return 0;
  if(muted!=mute||listen!=monitor||raw!=compareRaw)listenEpoch++;
  mute=muted;monitor=listen;compareRaw=raw;
  if(muted)silenceSend();
  if(dsp){
   dryRisk=unsafeVoice(par);
   if(dryRisk)silenceSend();
-  if(!dsp->commands.put(*par))fault=5;
+  if(!dsp->commands.put(*par)){fault=5;return 0;}
  }
+ return 1;
 }
+API void change(Params* par,int muted,int listen,int raw){changeChecked(par,muted,listen,raw);}
 API int routeState(double* data){
  const i64 now=GetTickCount64();
  int mask=0;

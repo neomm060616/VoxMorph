@@ -49,5 +49,15 @@ int main(){
  assert(mixed[0].data[239].l<0&&mixed[3].data[239].l>0&&mixed[4].data[239].l>0);
  audition084(nullptr);assert(!ear084.prepare(pkt,1));
  puts("PASS scope and ear-only routing");
+ float ctl[ControlCount]{};ctl[Eq]=1;ctl[PostGain]=99;
+ assert(configure(ctl,nullptr,nullptr)==0&&knobs[Eq].load()==0&&knobs[PostGain].load()==0);
+ ctl[PostGain]=0;
+ assert(configure(ctl,nullptr,nullptr)==1&&knobs[Eq].load()==1&&knobs[PostGain].load()==0);
+ knobs[Eq]=0;
+ dsp=new DSP;Params good{2,0,1};
+ for(int i=0;i<128;i++)assert(dsp->commands.put(good));
+ assert(changeChecked(&good,0,0,0)==0);
+ delete dsp;dsp=nullptr;fault=0;
+ puts("PASS configure is all-or-nothing and changeChecked rejects a full command queue");
  puts("PASS DSP safety, two sends, monitor isolation, fault, stale queue, explicit rearm");
 }
