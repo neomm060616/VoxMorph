@@ -1,0 +1,156 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using Forms=System.Windows.Forms;
+using F=System.Windows.FrameworkElement;
+
+partial class Config {
+ public string fallback084="";
+ public bool retry084,watchFullscreen=true;
+}
+partial class MainWindow {
+ readonly string[] speedNames={"极速","均衡","高音质","录音棚","自定义"};
+ readonly int[] water084={2,3,4,6},chunk084={90,90,110,140},reserve084={0,0,20,40};
+ bool retried084,retrying084;
+ int currentSpeed(){
+  for(int i=0;i<4;i++)
+   if(mix.k[23]==water084[i]&&(!aiMode||mix.k[25]==reserve084[i])&&(!isRvc||mix.chunk==chunk084[i]))return i;
+  return 4;
+ }
+ void speed084(int i){
+  if(i<0||i>4||running||clipBusy||previewOnly||externalRvcActive)return;
+  if(i==4){tab=0;go(3);return;}
+  observeDesk();mix.k[23]=water084[i];
+  if(aiMode)mix.k[25]=reserve084[i];
+  if(isRvc)mix.chunk=chunk084[i];
+  observeDesk();rememberDesk();if(visual!=null)refreshPanels();
+  save();render();
+ }
+ bool mayRetry(int code){
+  return conf.retry084&&aiMode&&!emergency&&!retried084&&!muted&&!rec&&!clipBusy&&
+   !externalRvcActive&&!needScan&&(code==7||code==8);
+ }
+ void handleFailure084(int code){
+  bool recover=mayRetry(code);
+  var why=error;
+  stop();
+  if(recover){
+   retrying084=retried084=true;
+   try{toggle();}finally{retrying084=false;}
+   error=why+" · "+(running?"已重试一次，发送保持关闭":"重试失败，发送已锁定");
+  }
+  render();
+ }
+ void useBackup084(){
+  string name=conf.fallback084;
+  if(!defaults.ContainsKey(name)||emergency||running||rec||clipBusy||externalRvcActive||!aiMode){
+   error="需先停止 AI 并指定备用 DSP，急停时不能切换";return;
+  }
+  var setting=(float[])defaults[name].Clone();
+  if(Math.Abs(setting[0])<.05&&Math.Abs(setting[1])<.05){error="备用音色无有效变声";return;}
+  lockSend("");selectEngine(false);setting[2]=100;
+  conf.current.values=setting;conf.selected=name;
+  apply();save();error="备用 DSP 已选定，需手动启动并确认发送";render();
+ }
+ TextBlock resources084;
+ F performancePanel(){
+  var choices=new[]{"禁用备用"}.Concat(defaults.Keys).ToArray();
+  var speeds=combo(speedNames,speedNames[currentSpeed()],s=>speed084(Array.IndexOf(speedNames,s)));
+  speeds.IsEnabled=!running&&!clipBusy&&!previewOnly&&!externalRvcActive;
+  resources084=T("",14,"sub");resources084.TextWrapping=TextWrapping.Wrap;
+  var backup=btn("选用备用",useBackup084);
+  backup.IsEnabled=aiMode&&!running&&!emergency&&defaults.ContainsKey(conf.fallback084);
+  return box(stack(title("性能与故障恢复"),gap(),
+   row("122 *",T("性能档位"),speeds),gap(),
+   T("停机设置 · 下次启动生效 · 自定义进入专业参数",13,"sub"),
+   T(kind+"  /  预填 "+mix.k[23]+" 块"+(aiMode?"  /  额外 "+mix.k[25]+" ms":"")+
+    (isRvc?"  /  GPU "+(mix.chunk==0?"自动":mix.chunk+" ms"):""),14),
+   gap(),resources084,gap(),
+   btn("全屏降低绘图负载  "+(conf.watchFullscreen?"开":"关"),delegate{conf.watchFullscreen=!conf.watchFullscreen;save();render();}),
+   gap(),btn("AI 故障重试一次 · 不恢复发送  "+(conf.retry084?"开":"关"),delegate{conf.retry084=!conf.retry084;save();render();}),
+   gap(),row("* 6 112",combo(choices,defaults.ContainsKey(conf.fallback084)?conf.fallback084:choices[0],s=>{conf.fallback084=s==choices[0]?"":s;save();render();}),null,backup)));
+ }
+ [DllImport("kernel32.dll")]static extern bool GetSystemTimes(out long idle,out long kernel,out long user);
+ [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();
+ [StructLayout(LayoutKind.Sequential)]struct Bounds084{public int left,top,right,bottom;}
+ [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out Bounds084 rect);
+ [DllImport("user32.dll")]static extern IntPtr GetShellWindow();
+ long oldIdle084,oldTotal084;
+ double load084=-1;
+ int pressure084,calm084,stage084;
+ long prevUnder084;
+ readonly Stopwatch sample084=Stopwatch.StartNew();
+ bool full084;
+ volatile string gpu084="GPU —";
+ bool probing084;
+ void pollGpu084(){
+  if(probing084)return;
+  probing084=true;
+  int pid;using(var proc=Process.GetCurrentProcess())pid=proc.Id;
+  Task.Run(delegate{
+   try{
+    string prefix="pid_"+pid+"_";
+    var category=new PerformanceCounterCategory("GPU Process Memory");
+    float used=0;bool valid=false;
+    foreach(string instance in category.GetInstanceNames().Where(x=>x.StartsWith(prefix))){
+     using(var pc=new PerformanceCounter("GPU Process Memory","Dedicated Usage",instance,true)){
+      used+=pc.NextValue();valid=true;
+     }
+    }
+    gpu084=valid?"进程专用显存 "+(used/1048576).ToString("F0")+" MiB":"进程显存 —";
+   }catch{gpu084="进程显存不可用";}
+  }).ContinueWith(t=>Dispatcher.BeginInvoke(new Action(delegate{probing084=false;})));
+ }
+ void adjust084(double load,bool gapNow,bool full){
+  if(gapNow){stage084=Math.Max(stage084,1);pressure084=calm084=0;}
+  else if(load>=85){calm084=0;if(++pressure084>=2){stage084=Math.Min(2,stage084+1);pressure084=0;}}
+  else if(load>=0&&load<=70){pressure084=0;if(++calm084>=10){stage084=Math.Max(0,stage084-1);calm084=0;}}
+  else pressure084=calm084=0;
+  if(full)stage084=Math.Max(stage084,1);
+  deskTimer.Interval=TimeSpan.FromMilliseconds(stage084==0?50:stage084==1?100:200);
+ }
+ int seconds084;
+ void monitor084(){
+  if(sample084.ElapsedMilliseconds>=1000){
+   sample084.Restart();
+   long idle,k,u;
+   if(GetSystemTimes(out idle,out k,out u)){
+    long total=k+u;load084=oldTotal084>0&&total>oldTotal084?100d*(1-(idle-oldIdle084)/(double)(total-oldTotal084)):-1;
+    oldTotal084=total;oldIdle084=idle;
+   }else load084=-1;
+   var handle=GetForegroundWindow();Bounds084 rect;
+   full084=false;
+   if(conf.watchFullscreen&&!IsActive&&handle!=IntPtr.Zero&&handle!=GetShellWindow()&&GetWindowRect(handle,out rect)){
+    var screen=Forms.Screen.FromHandle(handle).Bounds;
+    full084=rect.left<=screen.Left&&rect.top<=screen.Top&&rect.right>=screen.Right&&rect.bottom>=screen.Bottom;
+   }
+   long under=(long)(metrics[10]+metrics[16]);adjust084(load084,running&&under>prevUnder084,full084);prevUnder084=under;
+   if(page==2&&++seconds084%4==1)pollGpu084();
+  }
+  if(page==2&&resources084!=null)resources084.Text=engineInfo()+" · 系统 CPU "+(load084<0?"—":load084.ToString("0")+"%")+" · "+gpu084+
+   "\n绘图上限 "+(1000/deskTimer.Interval.TotalMilliseconds).ToString("0")+" Hz · "+(full084?"全屏限制":stage084>0?"负载保护":"常规")+
+   " · WPF Tier "+(System.Windows.Media.RenderCapability.Tier>>16);
+ }
+ Forms.NotifyIcon tray084;
+ void installTray(){
+  if(tray084!=null)return;
+  try{
+   var menu=new Forms.ContextMenuStrip();
+   Action show=delegate{Show();WindowState=WindowState.Normal;Activate();};
+   menu.Items.Add("打开 VoxMorph",null,(o,e)=>show());
+   menu.Items.Add("内置外发急停",null,(o,e)=>{if(logged&&!emergency)emergencyAction(false);});
+   menu.Items.Add("退出",null,(o,e)=>Close());
+   tray084=new Forms.NotifyIcon{Icon=System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location),Text="VoxMorph 0.8.4",ContextMenuStrip=menu,Visible=true};
+   tray084.DoubleClick+=delegate{show();};
+  }catch{disposeTray();error="托盘不可用，主窗口仍可操作";}
+ }
+ void disposeTray(){
+  if(tray084==null)return;
+  tray084.Visible=false;tray084.ContextMenuStrip.Dispose();if(tray084.Icon!=null)tray084.Icon.Dispose();tray084.Dispose();tray084=null;
+ }
+}

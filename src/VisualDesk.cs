@@ -147,7 +147,7 @@ partial class MainWindow {
   };
   visual.Show();rebuildDesk();tickDesk(null,EventArgs.Empty);
   Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=display084;
-  deskTimer.Interval=TimeSpan.FromMilliseconds(50);deskTimer.Tick+=tickDesk;deskTimer.Start();
+  deskTimer.Interval=TimeSpan.FromMilliseconds(stage084==0?50:stage084==1?100:200);deskTimer.Tick+=tickDesk;deskTimer.Start();
  }
  void clearFloats(){
   rebuilding=true;
@@ -282,6 +282,9 @@ partial class MainWindow {
   deskStatus.Text=kind+"    /    "+sessionText()+"    ·    "+(previewOnly?"仅耳返草稿"+(!running||!listening?"（请先开启变声和耳返）":""):"实时参数")+"    ·    "+(emergency?"外发急停":sendMuted?"发送关闭":"发送已启用")+"    /    Ctrl+Z、Ctrl+Y";
   if(DateTime.UtcNow<noticeUntil)deskStatus.Text=historyNotice;
   if(route084!=null)route084.Text=routeText();
+  if(visual.WindowState==WindowState.Minimized&&floats.All(f=>f==null||f.WindowState==WindowState.Minimized)){
+   scopeRead(0,null,null);return;
+  }
   int n=scopeRead(running?1:0,waveform084,levels084);
   if(!frozen&&input084!=null&&(n>0||!running&&input084.Points.Count>0)){
    for(int c=0;c<2;c++){

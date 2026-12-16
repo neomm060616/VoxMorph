@@ -49,7 +49,12 @@ partial class MainWindow {
    if(!first){MessageBox.Show("VoxMorph 或旧版程序正在运行。请先退出旧窗口，再打开 0.8.4。");return;}
    var app=new Application();
    app.DispatcherUnhandledException+=delegate(object s,System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e){halt();MessageBox.Show(e.Exception.Message,"操作失败，音频已停止");};
-   try{app.Run(new MainWindow());}finally{singleton.ReleaseMutex();}
+   try{
+    var w=new MainWindow();
+    w.Loaded+=delegate{w.installTray();};
+    w.Closed+=delegate{w.disposeTray();};
+    app.Run(w);
+   }finally{singleton.ReleaseMutex();}
   }
  }
 }

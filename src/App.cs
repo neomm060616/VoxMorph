@@ -237,6 +237,7 @@ partial class MainWindow:Window {
   Array.Clear(metrics,0,metrics.Length);if(logged)save();
  }
  void toggle(){
+  if(!retrying084)retried084=false;
   if(clipBusy)return;
   error="";
   if(running)stop();
@@ -265,10 +266,11 @@ partial class MainWindow:Window {
  TimeSpan priorCpu=TimeSpan.Zero;DateTime priorSample=DateTime.UtcNow;string report(){using(var process=Process.GetCurrentProcess()){var now=DateTime.UtcNow;var cpu=process.TotalProcessorTime;var load=priorCpu==TimeSpan.Zero?0:(cpu-priorCpu).TotalSeconds/Math.Max(.001,(now-priorSample).TotalSeconds)/Environment.ProcessorCount*100;priorCpu=cpu;priorSample=now;return "engine="+(refMode?"MeanVC2":aiMode?"RVC":"DSP")+" via="+outputMode()+" sendFrames="+endpoints[1]+" earFrames="+endpoints[2]+" blocks="+blocks+" worker_ms="+workerMs+" PTS="+metrics[3]+" callback_ms="+metrics[2].ToString("F3")+" callback_p50_p95_ms="+metrics[22]+","+metrics[23]+" fault="+metrics[4]+" wavDrops="+metrics[5]+" gapPTS="+metrics[6]+" overload="+metrics[9]+" monitor,cable[under,depth,max,ppm,min,pts]="+string.Join(",",metrics.Skip(10))+" rss="+process.WorkingSet64+" cpu_pct="+load.ToString("F2");}}
  void update(){
   if(!logged)return;
+  monitor084();
   if(running){
    stats(metrics);routeMask=routeState(endpoints);
    if(aiMode)phase=aiStatus(out workerMs,out blocks);
-   if(metrics[4]>0){matrixRead(boardMeters);int code=(int)metrics[4];error="已静音 · "+faultText(code);needScan=code<6||(code>=9&&code<=11);stop();render();return;}
+   if(metrics[4]>0){matrixRead(boardMeters);int code=(int)metrics[4];error="已静音 · "+faultText(code);needScan=code<6||(code>=9&&code<=11);handleFailure084(code);return;}
    if(rec&&metrics[8]>0){finish();rec=false;error="录音已停止，磁盘写入错误";render();}
    if(++ticks%10==0)note(report());
   }
