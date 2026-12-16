@@ -38,6 +38,9 @@ partial class MainWindow {
   Closing+=(sender,e)=>{if(clipBusy){error="文件仍在处理中，请稍后关闭";e.Cancel=true;return;}if(visual!=null)visual.Close();timer.Stop();if(!logged)return;observeDesk();if(memory!=null)rememberDesk();saveProject();finishTake(false);stop();closeExternal();leavePreview();};
  }
  [STAThread] static void Main(){
+  if(Environment.GetCommandLineArgs().Length==2&&Environment.GetCommandLineArgs()[1]=="--offline-084"){
+   Environment.ExitCode=worker084();return;
+  }
   if(Array.IndexOf(Environment.GetCommandLineArgs(),"--account")>=0 &&
      Array.IndexOf(Assembly.GetExecutingAssembly().GetManifestResourceNames(),"account")<0){
    MessageBox.Show("本构建仅支持游客，请直接启动。");return;

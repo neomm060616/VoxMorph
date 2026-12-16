@@ -32,7 +32,7 @@ if($Stage -in 'All','Native','Core'){
  Write-Host "Compiled $portable\VoiceCore.dll"
 }
 if($Stage -in 'All','App'){
- $appFiles=@('App','Pages','Studio','Reference','Session','External','Workbench','Remote','ConsolePage','ConsoleState','Modules','VoiceValidation','Dubbing','Tuning','Workspace','MaskTools','Catalog','Scenes','VisualDesk','DeskHistory','EngineHistory','Shell084','Appearance','Locale084','Runtime084','Entry')|ForEach-Object {"src\$_.cs"}
+ $appFiles=@('App','Pages','Studio','Reference','Session','External','Workbench','Remote','ConsolePage','ConsoleState','Modules','VoiceValidation','Dubbing','Tuning','Workspace','MaskTools','Catalog','Scenes','VisualDesk','DeskHistory','EngineHistory','Shell084','Appearance','Locale084','Runtime084','Offline084','Entry')|ForEach-Object {"src\$_.cs"}
  $refs=@('/nologo','/utf8output','/codepage:65001','/platform:x64','/optimize+',"/lib:$fx\WPF",'/r:PresentationFramework.dll,PresentationCore.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.IO.Compression.dll,System.Drawing.dll,System.Web.Extensions.dll,System.Management.dll,System.Windows.Forms.dll','/resource:src\skin.xaml,skin')
  if((Test-Path -LiteralPath "$CredentialRoot\username.txt") -and (Test-Path -LiteralPath "$CredentialRoot\account.dat")){
    $refs+=@("/resource:$CredentialRoot\username.txt,username","/resource:$CredentialRoot\account.dat,account")

@@ -35,14 +35,7 @@ partial class MainWindow {
   apply();save();render();
  }
  float[] offline(float[] source,Mix settings,float[] parameters,string dir,bool reference){
-  var output=new float[source.Length];
-  configure(settings.k,reference?settings.id:null,dir==null||reference?null:settings.index);
-  mixSettings(new[]{settings.input,settings.send,settings.ear,settings.pitch,settings.gate,settings.chunk,settings.blend},1);
-  if(convertClip(source,source.Length,output,parameters,Path.Combine(rootDir,"onnxruntime.dll"),dir)==0)
-   throw new InvalidDataException("文件转换失败，请检查所选模型、索引和计算后端");
-  if(output.Any(x=>float.IsNaN(x)||float.IsInfinity(x))||!output.Any(x=>Math.Abs(x)>.0001))
-   throw new InvalidDataException("结果无效或静音，请检查输入电平和静音开关");
-  return output;
+  return offlineJob084(source,settings,parameters,dir,reference);
  }
  void compareNow(){
   if(trialClip==null){error="请导入或录制原声";return;}

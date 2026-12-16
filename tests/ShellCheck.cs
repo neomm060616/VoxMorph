@@ -215,6 +215,26 @@ class ShellCheck {
   var reopened=(Window)Activator.CreateInstance(type,true);
   Check((int)type.GetProperty("paletteId",flags).GetValue(reopened,null)==3);
   reopened.Close();
+  var job=type.GetMethod("offlineJob084",flags);
+  var opts=Activator.CreateInstance(asm.GetType("Mix"));
+  var req=new object[]{new float[4800],opts,new float[]{4,2,1,0,0,0,1},null,false};
+  try{job.Invoke(null,req);throw new Exception("silence");}
+  catch(TargetInvocationException e){Check(e.InnerException is InvalidDataException);}
+  req[0]=Enumerable.Range(0,4800).Select(i=>(float)(.25*Math.Sin(i*.05))).ToArray();
+  var converted=(float[])job.Invoke(null,req);
+  Check(converted.Length==4800&&converted.Any(v=>Math.Abs(v)>.01f));
+  Console.WriteLine("PASS failed silent job followed by isolated DSP job");
+  if(Environment.GetEnvironmentVariable("VM_MODEL_TEST")=="1"){
+   req[0]=Enumerable.Range(0,48000).Select(i=>(float)(.25*Math.Sin(i*.05))).ToArray();
+   req[3]=args[0];
+   var k=(float[])opts.GetType().GetField("k").GetValue(opts);k[18]=1;
+   Check(((float[])job.Invoke(null,req)).Any(v=>Math.Abs(v)>.0001f));
+   Console.WriteLine("PASS RVC isolated 48000 generated samples");
+   var embedding=new float[256];embedding[0]=1;opts.GetType().GetField("id").SetValue(opts,embedding);
+   req[4]=true;
+   Check(((float[])job.Invoke(null,req)).Any(v=>Math.Abs(v)>.0001f));
+   Console.WriteLine("PASS MeanVC2 isolated synthetic vector (not speaker validation)");
+  }
   Console.WriteLine("PASS guest isolated, DSP idle, no ORT, four palettes, persistence, emergency");
  }
 }
