@@ -26,7 +26,7 @@ partial class MainWindow {
   public Placement[] parts;
   public bool simple;
  }
- readonly string[] paneNames={"双路示波","后级均衡 · dB","动态处理","历史与快照","通道电平","会话与路由"};
+ readonly string[] paneNames={"双路示波","后级均衡 · dB","动态处理","历史与快照","通道电平","引擎与路由"};
  readonly Window[] floats=new Window[6];
  readonly ContentControl[] bodies=new ContentControl[6];
  readonly float[] waveform084=new float[960],levels084=new float[8];
@@ -250,7 +250,7 @@ partial class MainWindow {
    return list;
   }
   route084=T("",14,"sub");route084.TextWrapping=TextWrapping.Wrap;
-  return stack(gap(),route084,gap(),btn("变声参数",()=>{tab=0;go(3);Activate();}),gap(),btn("混音与送麦",()=>{tab=1;go(3);Activate();}),gap(),btn("参考音色",()=>{tab=2;go(3);Activate();}),gap(),btn("配音工程",()=>{go(7);Activate();}));
+  return stack(gap(),route084,gap(),engineHistoryPanel(),line(),btn("变声参数",()=>{tab=0;go(3);Activate();}),gap(),btn("混音与送麦",()=>{tab=1;go(3);Activate();}),gap(),btn("参考音色",()=>{tab=2;go(3);Activate();}),gap(),btn("配音工程",()=>{go(7);Activate();}));
  }
  void tickDesk(object sender,EventArgs e){
   if(visual==null)return;
@@ -259,13 +259,24 @@ partial class MainWindow {
    visual.Background=Background;
    savePlan();rebuildDesk();
   }
-  if(deskEngine!=deskMode||!postFrame().SequenceEqual(liveBaseline)){
-   restoreStacks();rememberDesk();openMemory();refreshPanels();
+  if(!sameContext()){
+   restoreStacks();rememberDesk();openMemory();refreshPanels();notice084("引擎或模型变化，已切换历史");
+  }else if(!postFrame().SequenceEqual(liveBaseline)){
+   bool conflict=previewOnly;
+   restoreStacks();
+   if(lastEdit!=-2)appendFrame(memory.undo,liveBaseline);
+   memory.redo.Clear();draft=postFrame();liveBaseline=postFrame();
+   lastEdit=-2;changedAt=DateTime.UtcNow;
+   if(conflict)notice084("外部修改了基线，已放弃试听草稿");
+  }
+  if(lastEdit==-2&&Mouse.LeftButton!=MouseButtonState.Pressed&&(DateTime.UtcNow-changedAt).TotalMilliseconds>350){
+   rememberDesk();refreshPanels();
   }
   if(lastEdit>=0&&Mouse.LeftButton!=MouseButtonState.Pressed&&(DateTime.UtcNow-changedAt).TotalMilliseconds>450){
    rememberDesk();if(bodies[3]!=null)bodies[3].Content=historyPanel();
   }
   deskStatus.Text=kind+"    /    "+sessionText()+"    ·    "+(previewOnly?"仅耳返草稿"+(!running||!listening?"（请先开启变声和耳返）":""):"实时参数")+"    ·    "+(emergency?"外发急停":sendMuted?"发送关闭":"发送已启用")+"    /    Ctrl+Z、Ctrl+Y";
+  if(DateTime.UtcNow<noticeUntil)deskStatus.Text=historyNotice;
   if(route084!=null)route084.Text=routeText();
   int n=scopeRead(running?1:0,waveform084,levels084);
   if(!frozen&&input084!=null&&(n>0||!running&&input084.Points.Count>0)){

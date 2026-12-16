@@ -111,6 +111,38 @@ class ShellCheck {
   desk.Close();
   call("openVisual",null);
   press(":");Check(((float[])call("postFrame",null))[0]==-4f);
+  Func<float[]> frame=()=> (float[])call("postFrame",null);
+  float pitch=frame()[12],form=frame()[13];
+  call("editPost",new object[]{12,7f});call("editPost",new object[]{13,2f});
+  call("stepDesk",new object[]{false});Check(frame()[12]==7&&frame()[13]==form);
+  call("stepDesk",new object[]{false});Check(frame()[12]==pitch);
+  call("stepDesk",new object[]{true});Check(frame()[12]==7);
+  var old=frame().Take(12).ToArray();old[0]=-6;
+  call("recallDesk",new object[]{old});Check(frame()[0]==-6&&frame()[12]==7);
+  call("setDryDesk",new object[]{false});call("editPost",new object[]{12,-9f});
+  Check(((float[])get("draft"))[12]==7);call("setDryDesk",new object[]{false});
+  Action<bool,bool> engine=(ai,reference)=>{
+   call("selectEngine",new object[]{ai,reference});call("tickDesk",new object[]{null,EventArgs.Empty});
+  };
+  engine(true,false);
+  Check(frame()[12]==4);
+  call("editPost",new object[]{12,-11f});call("editPost",new object[]{13,-61f});
+  call("editPost",new object[]{14,1f});call("editPost",new object[]{15,14f});
+  call("editPost",new object[]{16,320f});call("editPost",new object[]{17,5f});
+  Check(frame()[12]==-11&&frame()[13]==-61&&frame()[14]==1&&frame()[15]==14&&frame()[16]==320&&frame()[17]==5);
+  call("editPost",new object[]{25,110f});Check(frame()[25]==110);
+  call("editPost",new object[]{25,111f});Check(frame()[25]==110);
+  type.GetField("running",flags).SetValue(w,true);
+  try{call("stepDesk",new object[]{false});Check(frame()[25]==110);}
+  finally{type.GetField("running",flags).SetValue(w,false);}
+  call("stepDesk",new object[]{false});Check(frame()[25]==0);
+  engine(true,true);
+  Check(frame()[12]==0);
+  call("editPost",new object[]{12,-3f});Check(frame()[12]==-3);
+  engine(true,false);Check(frame()[12]==-11);
+  call("stepDesk",new object[]{false});Check(frame()[17]==0);
+  engine(false,false);Check(frame()[12]==7);
+  Console.WriteLine("PASS DSP pitch, formant, legacy snapshot, RVC controls, restart lock, MeanVC2 isolation");
   Console.WriteLine("PASS spectrum 1 kHz, A/B, snapshot restore and compact layout");
   Check(((Window[])get("floats"))[1]!=null);
   ((Window[])get("floats"))[1].Close();

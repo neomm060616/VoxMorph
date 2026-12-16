@@ -10,6 +10,7 @@ using F=System.Windows.FrameworkElement;
 partial class MainWindow {
  [DllImport(dll)] static extern void audition084(float[] data);
  public class DeskMemory {
+  public string binding;public string[] keys;
   public List<float[]> undo=new List<float[]>(),redo=new List<float[]>();
   public float[] a,b;
   public List<float[]> shots=new List<float[]>();
@@ -27,24 +28,27 @@ partial class MainWindow {
  bool previewOnly;
  int lastEdit=-1;
  DateTime changedAt;
- string historyPath{get{return Path.Combine(home,"desk-"+deskMode+".json");}}
+ string historyPath{get{return Path.Combine(home,"desk-"+deskMode+"-"+modelToken+".json");}}
  string deskEngine{get{return refMode?"reference":aiMode?"rvc":"dsp";}}
  static readonly int[] deskLo={-18,0,-12,-12,-12,0,-80,0,-48,1,0,-18};
  static readonly int[] deskHi={12,1,12,12,12,1,-15,1,-3,12,1,0};
  bool validFrame(float[] x){
-  return x!=null&&x.Length==12&&x.Select((v,i)=>v>=deskLo[i]&&v<=deskHi[i]&&(deskHi[i]!=1||v==0||v==1)).All(v=>v);
+  return x!=null&&(x.Length==12||x.Length==12+ext.Count)&&x.Skip(12).Select((v,i)=>ext[i].valid(v)).All(ok=>ok)&&x.Take(12).Select((v,i)=>v>=deskLo[i]&&v<=deskHi[i]&&(deskHi[i]!=1||v==0||v==1)).All(v=>v);
  }
- float[] postFrame(){return mix.k.Skip(2).Take(12).ToArray();}
+ float[] postFrame(){return mix.k.Skip(2).Take(12).Concat(ext.Select(d=>d.get())).ToArray();}
  void openMemory(){
-  deskMode=deskEngine;lastEdit=-1;draft=postFrame();liveBaseline=postFrame();
+  deskMode=deskEngine;bindHistory();lastEdit=-1;draft=postFrame();liveBaseline=postFrame();
   memory=new DeskMemory();
-  if(!File.Exists(historyPath))return;
+  string source=File.Exists(historyPath)?historyPath:Path.Combine(home,"desk-"+deskMode+".json");
+  if(!File.Exists(source))return;
   try{
-   var m=json.Deserialize<DeskMemory>(File.ReadAllText(historyPath));
+   var m=json.Deserialize<DeskMemory>(File.ReadAllText(source));
+   if(source==historyPath&&(m.binding!=modelToken||m.keys==null||!m.keys.SequenceEqual(ext.Select(p=>p.id))))throw new InvalidDataException();
+   if(source!=historyPath&&m.undo.Concat(m.redo).Concat(m.shots).Concat(new[]{m.a,m.b}).Any(x=>x!=null&&x.Length!=12))throw new InvalidDataException();
    if(m.shots.Count>24||m.shots.Count!=m.names.Count||m.undo.Count>80||m.redo.Count>80||
       !m.undo.Concat(m.redo).Concat(m.shots).All(validFrame)||m.a!=null&&!validFrame(m.a)||m.b!=null&&!validFrame(m.b))throw new InvalidDataException();
    memory=m;
-  }catch{backupDesk(historyPath);}
+  }catch{backupDesk(source);}
  }
  void backupDesk(string file){
   try{File.Copy(file,file+"."+DateTime.UtcNow.Ticks+".bad");}catch{}
@@ -57,9 +61,10 @@ partial class MainWindow {
   }catch(Exception ex){error="工作区保存失败 "+ex.Message;}
  }
  void rememberDesk(){
+  memory.binding=modelToken;memory.keys=ext.Select(x=>x.id).ToArray();
   if(previewOnly){
    var temp=memory;
-   deskWrite(historyPath,new DeskMemory{undo=savedUndo,redo=savedRedo,a=temp.a,b=temp.b,shots=temp.shots,names=temp.names});
+   deskWrite(historyPath,new DeskMemory{binding=modelToken,keys=memory.keys,undo=savedUndo,redo=savedRedo,a=temp.a,b=temp.b,shots=temp.shots,names=temp.names});
   }else deskWrite(historyPath,memory);
   if(!previewOnly)save();
   lastEdit=-1;
@@ -69,19 +74,28 @@ partial class MainWindow {
   list.Add((float[])x.Clone());
  }
  bool canEditDesk(){
-  if(clipBusy||externalRvcActive||deskEngine!=deskMode||!liveBaseline.SequenceEqual(postFrame())){
+  if(clipBusy||externalRvcActive||!sameContext()||!liveBaseline.SequenceEqual(postFrame())){
    deskStatus.Text="会话已变化或正忙，等待同步";return false;
   }
   return true;
  }
  void sendFrame(){
   if(previewOnly){audition084(draft);return;}
-  Array.Copy(draft,0,mix.k,2,12);liveBaseline=postFrame();
-  configure(mix.k,refMode?mix.id:null,isRvc?mix.index:null);
+  bool changed=!draft.Skip(12).SequenceEqual(liveBaseline.Skip(12));
+  Array.Copy(draft,0,mix.k,2,12);
+  for(int i=0;i<ext.Count;i++)ext[i].set(draft[i+12]);
+  if(changed){
+   if(!aiMode&&!sendMuted&&Math.Abs(val[0])<.05&&Math.Abs(val[1])<.05)
+    lockSend("已关闭发送，DSP 参数接近原声");
+   apply();
+  }else configure(mix.k,refMode?mix.id:null,isRvc?mix.index:null);
+  liveBaseline=postFrame();
   reportAB=null;
  }
  void editPost(int id,float value){
-  if(float.IsNaN(value)||float.IsInfinity(value)||value<deskLo[id]||value>deskHi[id]||value==draft[id]||!canEditDesk())return;
+  if(id<0||id>=draft.Length||value==draft[id]||!canEditDesk())return;
+  var candidate=(float[])draft.Clone();candidate[id]=value;
+  if(!safeTarget(candidate))return;
   if(lastEdit!=id||(Mouse.LeftButton!=MouseButtonState.Pressed&&(DateTime.UtcNow-changedAt).TotalMilliseconds>450))
    appendFrame(memory.undo,draft);
   memory.redo.Clear();lastEdit=id;changedAt=DateTime.UtcNow;
@@ -91,12 +105,16 @@ partial class MainWindow {
   if(!canEditDesk())return;
   var from=forward?memory.redo:memory.undo;
   if(from.Count==0)return;
+  var next=normalize084(from.Last());
+  if(!safeTarget(next))return;
   appendFrame(forward?memory.undo:memory.redo,draft);
-  draft=from.Last();from.RemoveAt(from.Count-1);
+  draft=next;from.RemoveAt(from.Count-1);
   sendFrame();rememberDesk();refreshPanels();
  }
  void recallDesk(float[] x){
   if(x==null||!canEditDesk())return;
+  x=normalize084(x);
+  if(!safeTarget(x)||draft.SequenceEqual(x))return;
   appendFrame(memory.undo,draft);memory.redo.Clear();
   draft=(float[])x.Clone();sendFrame();rememberDesk();refreshPanels();
  }
@@ -128,12 +146,13 @@ partial class MainWindow {
   s.Children.Add(row("* 6 98",input,null,btn("存快照",delegate{
    memory.shots.Insert(0,(float[])draft.Clone());
    memory.names.Insert(0,DateTime.Now.ToString("MM/dd HH:mm:ss")+" "+input.Text.Trim());
-   if(memory.shots.Count>24){memory.shots.RemoveAt(24);memory.names.RemoveAt(24);}
+   if(memory.shots.Count>24){notice084("已达 24 份，最早快照已移除");memory.shots.RemoveAt(24);memory.names.RemoveAt(24);}
    rememberDesk();refreshPanels();
   },"accent")));
   foreach(var j in Enumerable.Range(0,memory.shots.Count)){
    int id=j;s.Children.Add(gap(5));
    s.Children.Add(row("* 4 50",btn(memory.names[id],()=>recallDesk(memory.shots[id])),null,btn("×",delegate{
+    if(MessageBox.Show(visual,"删除所选快照？","删除快照",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
     memory.names.RemoveAt(id);memory.shots.RemoveAt(id);rememberDesk();refreshPanels();
    })));
   }
