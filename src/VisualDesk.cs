@@ -1,0 +1,259 @@
+using System;
+using System.Linq;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Forms=System.Windows.Forms;
+using F=System.Windows.FrameworkElement;
+using FilePath=System.IO.Path;
+
+partial class MainWindow {
+ [DllImport(dll)] static extern int scopeRead(int enabled,[Out]float[] wave,[Out]float[] levels);
+ public class Placement {
+  public double x,y,w,h;
+  public bool floating,hidden;
+  public double left,top,fw,fh;
+  public string screen="";
+ }
+ public class DeskPlan {
+  public Placement main=new Placement{fw=1220,fh=810,left=40,top=40};
+  public Placement[] parts;
+  public bool simple;
+ }
+ readonly string[] paneNames={"双路示波","后级均衡 · dB","动态处理","历史与快照","通道电平","会话与路由"};
+ readonly Window[] floats=new Window[6];
+ readonly ContentControl[] bodies=new ContentControl[6];
+ readonly float[] waveform084=new float[960],levels084=new float[8];
+ readonly TextBlock[] meterText=new TextBlock[4];
+ readonly ProgressBar[] meterLine=new ProgressBar[4];
+ readonly DispatcherTimer deskTimer=new DispatcherTimer();
+ Window visual;
+ DeskPlan deskPlan;
+ Canvas surface;
+ TextBlock deskStatus,route084;
+ Polyline input084,output084;
+ bool rebuilding,frozen,layoutDirty;
+ int z084;
+ string layoutPath{get{return FilePath.Combine(home,"desk-layout.json");}}
+ static DeskPlan newPlan(){
+  var p=new DeskPlan{parts=new Placement[6]};
+  for(int i=0;i<6;i++)p.parts[i]=new Placement{x=12+i%3*386,y=12+i/3*330,w=374,h=318,fw=440,fh=390};
+  return p;
+ }
+ static double fit084(double v,double low,double high){
+  return double.IsNaN(v)||double.IsInfinity(v)?low:Math.Max(low,Math.Min(v,high));
+ }
+ void loadPlan(){
+  deskPlan=newPlan();
+  if(!File.Exists(layoutPath))return;
+  try{
+   var saved=json.Deserialize<DeskPlan>(File.ReadAllText(layoutPath));
+   if(saved.main==null||saved.parts.Length!=6||saved.parts.Any(p=>p==null))throw new InvalidDataException();
+   deskPlan=saved;
+   foreach(var p in deskPlan.parts){p.x=fit084(p.x,0,4096);p.y=fit084(p.y,0,4096);p.w=fit084(p.w,320,2200);p.h=fit084(p.h,145,1600);}
+  }catch{backupDesk(layoutPath);}
+ }
+ static Rect clamp084(Rect work,double x,double y,double w,double h){
+  w=fit084(w,Math.Min(340,work.Width),work.Width);h=fit084(h,Math.Min(190,work.Height),work.Height);
+  return new Rect(fit084(x,work.Left,work.Right-w),fit084(y,work.Top,work.Bottom-h),w,h);
+ }
+ Rect screenArea084(Forms.Screen monitor){
+  var src=PresentationSource.FromVisual(this);
+  var transform=src==null?Matrix.Identity:src.CompositionTarget.TransformFromDevice;
+  var r=monitor.WorkingArea;
+  return Rect.Transform(new Rect(r.X,r.Y,r.Width,r.Height),transform);
+ }
+ void place084(Window win,Placement p){
+  var target=Forms.Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==p.screen)??Forms.Screen.PrimaryScreen;
+  var area=screenArea084(target);
+  Rect r=clamp084(area,area.X+p.left,area.Y+p.top,p.fw,p.fh);
+  win.WindowStartupLocation=WindowStartupLocation.Manual;
+  win.Left=r.Left;win.Top=r.Top;win.Width=r.Width;win.Height=r.Height;
+ }
+ void capture084(Window win,Placement p){
+  if(win==null||!win.IsLoaded)return;
+  var r=win.RestoreBounds;
+  if(r.IsEmpty)return;
+  var display=Forms.Screen.AllScreens.OrderByDescending(s=>{
+   Rect visible=Rect.Intersect(r,screenArea084(s));return visible.IsEmpty?0:visible.Width*visible.Height;
+  }).First();
+  Rect a=screenArea084(display);
+  p.screen=display.DeviceName;p.left=r.X-a.X;p.top=r.Y-a.Y;p.fw=r.Width;p.fh=r.Height;
+ }
+ void savePlan(){
+  capture084(visual,deskPlan.main);
+  for(int i=0;i<6;i++)capture084(floats[i],deskPlan.parts[i]);
+  deskWrite(layoutPath,deskPlan);layoutDirty=false;
+ }
+ void display084(object sender,EventArgs e){
+  Dispatcher.BeginInvoke(new Action(delegate{
+   if(visual==null)return;
+   place084(visual,deskPlan.main);
+   for(int i=0;i<6;i++)if(floats[i]!=null)place084(floats[i],deskPlan.parts[i]);
+  }));
+ }
+ Window window084(string caption,Window parent,Placement pos){
+  var win=new Window{Owner=parent,Title=caption,Resources=Resources,Background=Background,Foreground=color("ink"),MinWidth=320,MinHeight=160,FontFamily=FontFamily};
+  place084(win,pos);
+  win.LocationChanged+=delegate{layoutDirty=true;};win.SizeChanged+=delegate{layoutDirty=true;};
+  win.PreviewKeyDown+=(o,e)=>{
+   if(Keyboard.Modifiers!=ModifierKeys.Control)return;
+   if(e.Key==Key.F12){workspaceKeys(o,e);return;}
+   if(Keyboard.FocusedElement is TextBox)return;
+   if(e.Key==Key.Z||e.Key==Key.Y){stepDesk(e.Key==Key.Y);e.Handled=true;}
+  };
+  return win;
+ }
+ void openVisual(){
+  if(visual!=null){visual.WindowState=WindowState.Normal;visual.Activate();return;}
+  loadPlan();openMemory();
+  visual=window084("VoxMorph   /   可视化工作区",this,deskPlan.main);
+  visual.MinWidth=660;visual.MinHeight=420;
+  visual.Closing+=delegate{
+   deskTimer.Stop();deskTimer.Tick-=tickDesk;
+   Microsoft.Win32.SystemEvents.DisplaySettingsChanged-=display084;
+   savePlan();rememberDesk();audition084(null);scopeRead(0,null,null);previewOnly=false;
+   clearFloats();visual=null;
+  };
+  visual.Show();rebuildDesk();
+  Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=display084;
+  deskTimer.Interval=TimeSpan.FromMilliseconds(50);deskTimer.Tick+=tickDesk;deskTimer.Start();
+ }
+ void clearFloats(){
+  rebuilding=true;
+  for(int i=0;i<6;i++){if(floats[i]!=null)floats[i].Close();floats[i]=null;bodies[i]=null;}
+  rebuilding=false;
+ }
+ void refreshPanels(){
+  for(int i=0;i<6;i++)if(bodies[i]!=null)bodies[i].Content=deskPanel(i);
+ }
+ void arrangeDesk(Action changeLayout){
+  savePlan();changeLayout();rebuildDesk();savePlan();
+ }
+ void rebuildDesk(){
+  clearFloats();
+  surface=new Canvas{Width=1180,Height=676,Background=color("side")};
+  deskStatus=T("",14,"primary",true);
+  var top=new WrapPanel();
+  Action<Button> add=b=>{b.Margin=new Thickness(3);top.Children.Add(b);};
+  add(btn(deskPlan.simple?"专业布局":"简洁布局",()=>arrangeDesk(()=>deskPlan.simple=!deskPlan.simple),"selected"));
+  add(btn("重排",()=>arrangeDesk(()=>{deskPlan.parts=newPlan().parts;deskPlan.simple=false;})));
+  add(btn("保存布局",savePlan));
+  add(btn("仅耳返",()=>{if(!previewOnly)setDryDesk(false);},"accent"));
+  add(btn("应用到实时",()=>{if(previewOnly)setDryDesk(true);},"main"));
+  add(btn("放弃试听",()=>{if(previewOnly)setDryDesk(false);}));
+  add(btn("外发急停",()=>emergencyAction(false)));
+  var root=new DockPanel();
+  var head=box(stack(top,gap(5),deskStatus),"card",10);
+  DockPanel.SetDock(head,Dock.Top);root.Children.Add(head);
+  root.Children.Add(new ScrollViewer{Content=surface,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+  visual.Content=root;
+  for(int i=0;i<6;i++){
+   int id=i;var p=deskPlan.parts[i];
+   if(deskPlan.simple&&i!=0&&i!=1&&i!=4)continue;
+   if(!deskPlan.simple&&p.hidden){add(btn("+ "+paneNames[i],()=>arrangeDesk(()=>p.hidden=false)));continue;}
+   bodies[i]=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch,Content=deskPanel(i)};
+   var body=new ScrollViewer{Content=bodies[i],VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+   if(!deskPlan.simple&&p.floating){
+    var win=window084(paneNames[i]+"   /   关闭返回工作区",visual,p);
+    floats[i]=win;win.Content=box(body);
+    win.Closing+=delegate{if(!rebuilding)capture084(win,p);};
+    win.Closed+=delegate{
+     if(rebuilding||visual==null)return;
+     floats[id]=null;p.floating=false;
+     Dispatcher.BeginInvoke(new Action(delegate{if(visual!=null)arrangeDesk(delegate{});}));
+    };
+    if(visual.IsVisible)win.Show();
+    continue;
+   }
+   var drag=new Thumb{Cursor=Cursors.SizeAll,Opacity=0};
+   var label=new Grid();label.Children.Add(T("⠿   "+paneNames[i],16,"ink",true));label.Children.Add(drag);
+   F header=deskPlan.simple?(F)T(paneNames[i],16,"primary",true):row("* 65 5 43",label,btn("浮出",()=>arrangeDesk(delegate{
+    p.floating=true;if(p.screen==""){p.screen=deskPlan.main.screen;p.left=deskPlan.main.left+45;p.top=deskPlan.main.top+60;}
+   })),null,btn("−",()=>arrangeDesk(()=>p.hidden=true)));
+   var area=new DockPanel();DockPanel.SetDock(header,Dock.Top);area.Children.Add(header);area.Children.Add(body);
+   var resize=new Thumb{Cursor=Cursors.SizeNWSE,Width=15,Height=15,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,Background=color("primary")};
+   var pane=new Grid();pane.Children.Add(box(area,"card",12));if(!deskPlan.simple)pane.Children.Add(resize);
+   surface.Children.Add(pane);
+   Action move=delegate{
+    pane.Width=deskPlan.simple?374:p.w;pane.Height=deskPlan.simple?338:p.h;
+    double x=deskPlan.simple?12+(id==4?2:id)*386:p.x,y=deskPlan.simple?12:p.y;
+    Canvas.SetLeft(pane,x);Canvas.SetTop(pane,y);
+    surface.Width=Math.Max(surface.Width,x+pane.Width+12);surface.Height=Math.Max(surface.Height,y+pane.Height+12);
+   };
+   move();pane.PreviewMouseDown+=delegate{Panel.SetZIndex(pane,++z084);};
+   drag.DragDelta+=(o,e)=>{p.x=fit084(p.x+e.HorizontalChange,0,4096);p.y=fit084(p.y+e.VerticalChange,0,4096);move();};
+   resize.DragDelta+=(o,e)=>{p.w=fit084(p.w+e.HorizontalChange,320,2200);p.h=fit084(p.h+e.VerticalChange,145,1600);move();};
+   drag.DragCompleted+=delegate{
+    foreach(var q in deskPlan.parts.Where(q=>q!=p&&!q.hidden&&!q.floating)){
+     if(Math.Abs(p.x-q.x)<10)p.x=q.x;
+     if(Math.Abs(p.y-q.y)<10)p.y=q.y;
+     if(Math.Abs(p.x-q.x-q.w-12)<10)p.x=q.x+q.w+12;
+     if(Math.Abs(p.y-q.y-q.h-12)<10)p.y=q.y+q.h+12;
+    }
+    move();savePlan();
+   };
+   resize.DragCompleted+=delegate{savePlan();};
+  }
+ }
+ F deskPanel(int id){
+  if(id==0){
+   input084=new Polyline{Stroke=color("primary"),StrokeThickness=1.5};
+   output084=new Polyline{Stroke=color("ok"),StrokeThickness=1.5};
+   var graph=new Canvas{Width=480,Height=210,Background=color("field"),ClipToBounds=true};
+   for(int j=1;j<8;j++)graph.Children.Add(new Line{X1=0,X2=480,Y1=j*26,Y2=j*26,Stroke=color("line")});
+   graph.Children.Add(input084);graph.Children.Add(output084);
+   var freeze=btn(frozen?"继续":"冻结",null);freeze.IsEnabled=true;
+   freeze.Click+=delegate{frozen=!frozen;freeze.Content=frozen?"继续":"冻结";};
+   return stack(gap(),row("* * 80",T("输入",14,"primary"),T("变声后",14,"ok"),freeze),gap(),new Viewbox{Stretch=Stretch.Fill,Height=155,Child=graph},T("采集块快照 · 非延迟对齐",13,"sub"));
+  }
+  if(id==1)return stack(gap(),postControl(0,"增益"),gap(),postControl(1,"均衡器"),gap(),postControl(2,"低频"),gap(),postControl(3,"中频"),gap(),postControl(4,"高频"));
+  if(id==2)return stack(gap(),row("* 4 * 4 *",postControl(5,"门"),null,postControl(7,"压缩"),null,postControl(10,"限幅")),gap(),postControl(6,"门限 dB"),gap(),postControl(8,"阈值 dB"),gap(),postControl(9,"压缩比"),gap(),postControl(11,"上限 dB"));
+  if(id==3)return historyPanel();
+  if(id==4){
+   var list=stack();
+   for(int j=0;j<4;j++){
+    meterText[j]=T("",13);meterLine[j]=new ProgressBar{Maximum=1,Height=7,Foreground=color("ok"),Background=color("line")};
+    list.Children.Add(gap(14));list.Children.Add(meterText[j]);list.Children.Add(gap(6));list.Children.Add(meterLine[j]);
+   }
+   return list;
+  }
+  route084=T("",14,"sub");route084.TextWrapping=TextWrapping.Wrap;
+  return stack(gap(),route084,gap(),btn("变声参数",()=>{tab=0;go(3);Activate();}),gap(),btn("混音与送麦",()=>{tab=1;go(3);Activate();}),gap(),btn("参考音色",()=>{tab=2;go(3);Activate();}),gap(),btn("配音工程",()=>{go(7);Activate();}));
+ }
+ void tickDesk(object sender,EventArgs e){
+  if(visual==null)return;
+  if(layoutDirty)savePlan();
+  if(deskEngine!=deskMode||!postFrame().SequenceEqual(liveBaseline)){
+   rememberDesk();audition084(null);previewOnly=false;openMemory();refreshPanels();
+  }
+  if(lastEdit>=0&&Mouse.LeftButton!=MouseButtonState.Pressed&&(DateTime.UtcNow-changedAt).TotalMilliseconds>450){
+   rememberDesk();if(bodies[3]!=null)bodies[3].Content=historyPanel();
+  }
+  deskStatus.Text=kind+"    /    "+sessionText()+"    ·    "+(previewOnly?"仅耳返草稿"+(!running||!listening?"（请先开启变声和耳返）":""):"实时参数")+"    ·    "+(emergency?"外发急停":sendMuted?"发送关闭":"发送已启用")+"    /    Ctrl+Z、Ctrl+Y";
+  if(route084!=null)route084.Text=routeText();
+  int n=scopeRead(running?1:0,waveform084,levels084);
+  if(!frozen&&input084!=null&&(n>0||!running)){
+   for(int c=0;c<2;c++){
+    var pts=new PointCollection(n);
+    for(int i=0;i<n;i++)pts.Add(new Point(480.0*i/n,52+105*c-49*waveform084[480*c+i]));
+    (c==0?input084:output084).Points=pts;
+   }
+  }
+  if(meterLine[0]==null)return;
+  for(int i=0;i<4;i++){
+   bool on=running&&(i!=2||!sendMuted)&&(i!=3||listening);
+   float rms=on?levels084[2*i]:0,peak=on?levels084[2*i+1]:0;
+   meterLine[i].Value=Math.Max(0,1+Math.Log10(Math.Max(.001,rms))/3);
+   meterText[i].Text=new[]{"麦克风","变声后","发送 B1","监听 A1"}[i]+"   "+(on?decibel(rms)+" dBFS   峰 "+decibel(peak)+(peak>=1?" 削波":""):"—");
+   meterText[i].Foreground=color(peak>=1?"bad":"ink");
+  }
+ }
+}
+

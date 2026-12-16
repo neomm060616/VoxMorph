@@ -9,7 +9,7 @@ class ShellCheck {
  static void Check(bool ok){if(!ok)throw new Exception("check failed");}
  [STAThread] static void Main(string[] args){
   try{Run(args);}catch(Exception ex){
-   for(;ex!=null;ex=ex.InnerException)Console.Error.WriteLine(ex.GetType().Name+" "+ex.Message);
+   for(;ex!=null;ex=ex.InnerException)Console.Error.WriteLine(ex.GetType().Name+" "+ex.Message+" "+ex.StackTrace);
    Environment.Exit(1);
   }
  }
@@ -48,6 +48,43 @@ class ShellCheck {
    colors.Add(w.Resources["primary"].ToString());
   }
   Check(colors.Count==4);
+  w.ShowInTaskbar=false;w.Opacity=0;w.Show();
+  Func<string,object[],object> call=(name,x)=>type.GetMethod(name,flags).Invoke(w,x);
+  Func<string,object> get=name=>type.GetField(name,flags).GetValue(w);
+  call("openVisual",null);
+  Window desk=(Window)get("visual");
+  desk.UpdateLayout();
+  Check(((System.Windows.Controls.Canvas)get("surface")).Children.Count==6);
+  var clamp=(Rect)call("clamp084",new object[]{new Rect(-1600,0,1600,900),4000.0,-999.0,1700.0,1100.0});
+  Check(clamp==new Rect(-1600,0,1600,900));
+  float before=((float[])call("postFrame",null))[0];
+  call("setDryDesk",new object[]{false});
+  call("editPost",new object[]{0,-7f});
+  call("editPost",new object[]{0,-8f});
+  Check(((float[])call("postFrame",null))[0]==before);
+  call("stepDesk",new object[]{false});
+  Check(((float[])get("draft"))[0]==before);
+  call("stepDesk",new object[]{true});
+  call("setDryDesk",new object[]{true});
+  Check(((float[])call("postFrame",null))[0]==-8f);
+  call("stepDesk",new object[]{false});
+  Check(((float[])call("postFrame",null))[0]==before);
+  var plan=get("deskPlan");
+  var p=((Array)plan.GetType().GetField("parts").GetValue(plan)).GetValue(1);
+  p.GetType().GetField("floating").SetValue(p,true);
+  p.GetType().GetField("screen").SetValue(p,"missing-device");
+  p.GetType().GetField("left").SetValue(p,11900.0);
+  call("rebuildDesk",null);
+  var detached=((Window[])get("floats"))[1];
+  Check(detached.IsVisible && detached.Left<SystemParameters.VirtualScreenWidth+SystemParameters.VirtualScreenLeft);
+  desk.Close();
+  call("openVisual",null);
+  Check(((Window[])get("floats"))[1]!=null);
+  ((Window[])get("floats"))[1].Close();
+  w.Dispatcher.Invoke(new Action(delegate{}),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+  Check(((System.Windows.Controls.Canvas)get("surface")).Children.Count==6);
+  ((Window)get("visual")).Close();
+  Console.WriteLine("PASS WPF workspace, float, re-dock, missing display, preview, undo/redo and apply");
   type.GetMethod("emergencyAction",flags).Invoke(w,new object[]{false});
   Check((bool)type.GetField("emergency",flags).GetValue(w));
   Console.WriteLine("CABLE enumerated: "+type.GetField("hasCable",flags).GetValue(w));

@@ -35,7 +35,7 @@ partial class MainWindow {
   if(guest || (accountAvailable && remembered()))openProfile();
   render();
   timer.Interval=TimeSpan.FromMilliseconds(100);timer.Tick+=delegate{if(logged){remoteTick();if(++externalTicks%10==0)pollExternal();}update();};timer.Start();
-  Closing+=(sender,e)=>{if(clipBusy){error="文件仍在处理中，请稍后关闭";e.Cancel=true;return;}timer.Stop();if(!logged)return;saveProject();finishTake(false);stop();closeExternal();leavePreview();};
+  Closing+=(sender,e)=>{if(clipBusy){error="文件仍在处理中，请稍后关闭";e.Cancel=true;return;}if(visual!=null)visual.Close();timer.Stop();if(!logged)return;saveProject();finishTake(false);stop();closeExternal();leavePreview();};
  }
  [STAThread] static void Main(){
   if(Array.IndexOf(Environment.GetCommandLineArgs(),"--account")>=0 &&
