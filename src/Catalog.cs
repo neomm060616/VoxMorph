@@ -35,11 +35,61 @@ partial class MainWindow {
   if(!Uri.TryCreate(t,UriKind.Absolute,out u)||u.Scheme!="https"||u.UserInfo!="")throw new InvalidDataException("请填写 HTTPS 仓库或 models.json 链接");
   return u.AbsolutePath.EndsWith(".json",StringComparison.OrdinalIgnoreCase)?u.AbsoluteUri:t+"/models.json";
  }
- static void fetchAsset(Uri u,Stream output,long cap){
+ // Session-only permissions. The catalog runs one clipAction at a time.
+ readonly object netSync=new object();
+ readonly string[] netNames={"仓库清单","在线试听","模型文件"};
+ readonly bool[] netAllowed=new bool[3];
+ readonly System.Collections.Generic.Queue<string> netEvents=new System.Collections.Generic.Queue<string>();
+ HttpWebRequest inFlight;
+ int inFlightPurpose=-1;
+ void setNetwork(int purpose,bool allow){
+  HttpWebRequest abort=null;
+  lock(netSync){
+   for(int i=0;i<3;i++)if(i==purpose||purpose<0)netAllowed[i]=allow;
+   if(!allow&&(purpose<0||inFlightPurpose==purpose))abort=inFlight;
+  }
+  if(abort!=null)abort.Abort();
+ }
+ void networkHistory(){
+  string text;
+  lock(netSync)text=string.Join("\n",netEvents.Reverse().Take(15));
+  MessageBox.Show(this,text==""?"暂无请求":text,"本次会话 · 最近请求");
+ }
+ F networkPanel(){
+  var panel=stack(title("隐私 · 模型仓库"),gap(),T("仅本次启动有效，不管理第三方应用",14,"sub"));
+  for(int i=0;i<3;i++){
+   int id=i;
+   panel.Children.Add(gap());
+   panel.Children.Add(row("* 110",T(netNames[id]),btn(netAllowed[id]?"已允许":"已禁用",delegate{
+    setNetwork(id,!netAllowed[id]);render();
+   },netAllowed[id]?"selected":"")));
+  }
+  panel.Children.Add(gap());
+  panel.Children.Add(row("* 8 *",btn("一键离线",delegate{setNetwork(-1,false);render();}),null,btn("请求记录",networkHistory)));
+  return box(panel);
+ }
+ void fetchAsset(int purpose,Uri u,Stream output,long cap){
+  for(int redirect=0;redirect<=4;redirect++){
   if(u.Scheme!="https"||u.UserInfo!="")throw new InvalidDataException("仅接受 HTTPS 下载");
-  var req=(HttpWebRequest)WebRequest.Create(u);req.Timeout=req.ReadWriteTimeout=20000;
+  HttpWebRequest req;
+  lock(netSync){
+   bool ok=netAllowed[purpose];
+   if(netEvents.Count>=32)netEvents.Dequeue();
+   netEvents.Enqueue(DateTime.Now.ToString("HH:mm:ss")+" · "+netNames[purpose]+(ok?" · 请求 ":" · 拦截 ")+u.IdnHost);
+   if(!ok)throw new InvalidDataException(netNames[purpose]+"已禁用，请在设置 → 隐私中允许");
+   req=(HttpWebRequest)WebRequest.Create(u);
+   req.AllowAutoRedirect=false;
+   inFlight=req;inFlightPurpose=purpose;
+  }
+  try{
+  req.Timeout=req.ReadWriteTimeout=20000;
   req.UserAgent="VoxMorph/0.8";req.MaximumAutomaticRedirections=4;
-  using(var resp=req.GetResponse()){
+  using(var resp=(HttpWebResponse)req.GetResponse()){
+   if((int)resp.StatusCode>=300&&(int)resp.StatusCode<400){
+    string location=resp.Headers["Location"];
+    if(string.IsNullOrEmpty(location))throw new InvalidDataException("无效的重定向");
+    u=new Uri(u,location);continue;
+   }
    if(resp.ResponseUri.Scheme!="https"||resp.ContentLength>cap)throw new InvalidDataException("下载地址或大小不符合要求");
    using(var stream=resp.GetResponseStream()){
     var buf=new byte[65536];int n;
@@ -48,7 +98,11 @@ partial class MainWindow {
      output.Write(buf,0,n);
     }
    }
+   return;
   }
+  }finally{lock(netSync){inFlight=null;inFlightPurpose=-1;}}
+  }
+  throw new InvalidDataException("重定向过多");
  }
  static VoiceInfo[] parseCatalog(string text){
   Catalog c;
@@ -69,7 +123,7 @@ partial class MainWindow {
   if(conf.catalogs.ContainsKey(name)&&conf.catalogs[name]!=url){error="备注名已存在，请换一个";return;}
   VoiceInfo[] list=null;
   clipAction("正在获取 models.json…",delegate{
-   try{using(var s=new MemoryStream()){fetchAsset(new Uri(url),s,2097152);list=parseCatalog(Encoding.UTF8.GetString(s.ToArray()));}}
+   try{using(var s=new MemoryStream()){fetchAsset(0,new Uri(url),s,2097152);list=parseCatalog(Encoding.UTF8.GetString(s.ToArray()));}}
    catch(WebException){throw new InvalidDataException("清单下载失败，请检查 HTTPS 地址和网络");}
   },delegate{
    catalogKey=name;conf.catalogs[name]=url;entries=list;searchTerm="";filter="全部";save();error="已获取 "+list.Length+" 个音色";
@@ -85,7 +139,7 @@ partial class MainWindow {
    var path=Path.Combine(home,Guid.NewGuid().ToString("N")+".preview");
    try{
     using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None)){
-     fetchAsset(url,stream,16*1024*1024);stream.Position=0;
+     fetchAsset(1,url,stream,16*1024*1024);stream.Position=0;
      using(var sha=SHA256.Create())if(!BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").Equals(clip.sha256,StringComparison.OrdinalIgnoreCase))
       throw new InvalidDataException("试听校验失败");
     }
@@ -109,7 +163,7 @@ partial class MainWindow {
    try{
     using(var stream=new FileStream(result+".part",FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None)){
      foreach(string path in file.parts!=null&&file.parts.Length>0?file.parts:new[]{file.url})
-      fetchAsset(new Uri(manifest,path),stream,1024L*1024*1024);
+      fetchAsset(2,new Uri(manifest,path),stream,1024L*1024*1024);
      if(file.size>0&&stream.Length!=file.size)throw new InvalidDataException("文件长度不符");
      stream.Position=0;using(var sha=SHA256.Create()){
       if(!BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").Equals(file.sha256,StringComparison.OrdinalIgnoreCase))

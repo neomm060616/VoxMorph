@@ -27,6 +27,19 @@ class ShellCheck {
   foreach(var name in new[]{"logged","sendMuted","guest"})Check((bool)type.GetField(name,flags).GetValue(w));
   foreach(var name in new[]{"running","aiMode"})Check(!(bool)type.GetField(name,flags).GetValue(w));
   foreach(ProcessModule m in Process.GetCurrentProcess().Modules)Check(!m.ModuleName.Equals("onnxruntime.dll",StringComparison.OrdinalIgnoreCase));
+  var network=type.GetMethod("setNetwork",flags);
+  network.Invoke(w,new object[]{0,true});
+  network.Invoke(w,new object[]{-1,false});
+  for(int i=0;i<3;i++){
+   Check(!((bool[])type.GetField("netAllowed",flags).GetValue(w))[i]);
+   try{
+    type.GetMethod("fetchAsset",flags).Invoke(w,new object[]{i,new Uri("https://example.invalid/secret?token=secret"),new MemoryStream(),100L});
+    throw new Exception("unexpected network access");
+   }catch(TargetInvocationException e){Check(e.InnerException is InvalidDataException);}
+  }
+  var events=(System.Collections.Generic.Queue<string>)type.GetField("netEvents",flags).GetValue(w);
+  Check(events.Count==3 && !events.Any(x=>x.Contains("secret")));
+  Console.WriteLine("PASS offline blocks all catalog purposes, no URL path or query logged");
   var colors=new System.Collections.Generic.HashSet<string>();
   type.GetMethod("go",flags).Invoke(w,new object[]{2});
   for(int i=0;i<4;i++){
