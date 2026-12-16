@@ -7,6 +7,7 @@ def load(path):
     dll=c.CDLL(str(Path(path).resolve()))
     dll.convertClip.argtypes=[c.POINTER(F),c.c_int,c.POINTER(F),c.POINTER(F),c.c_void_p,c.c_void_p]
     return dll
+if not __debug__:raise RuntimeError("Assertions required for regression tests")
 old,new=map(load,sys.argv[1:3])
 assert old._handle != new._handle
 signal=(F*N)(*(.23*math.sin(.015*j+1e-7*j*j)+.06*math.sin(.043*j) if j%24000>1800 else 0 for j in range(N)))

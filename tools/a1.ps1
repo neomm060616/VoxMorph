@@ -5,17 +5,22 @@ $ErrorActionPreference='Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 try{
  New-Item -Type Directory -Force build | Out-Null
+ $run=[guid]::NewGuid().ToString('N')
+ $dirty=[bool](git status --porcelain)
  $eventFile=Join-Path $pwd 'build\a1-progress.jsonl'
  function Write-StageEvent($stage,$result,$key){
-   [ordered]@{time=(Get-Date -Format o);head=(git rev-parse HEAD);stage=$stage;result=$result;inputs=$key} |
+   [ordered]@{run=$run;dirty=$dirty;time=(Get-Date -Format o);head=(git rev-parse HEAD);stage=$stage;result=$result;inputs=$key} |
     ConvertTo-Json -Compress | Add-Content -LiteralPath $eventFile -Encoding utf8
  }
  function Invoke-CheckedStage($stage,$paths,$output,$action){
    $parts=foreach($path in $paths){
     Get-ChildItem -File -Path $path | Sort-Object FullName | ForEach-Object {
-      $_.Name+':'+(Get-FileHash -LiteralPath $_.FullName).Hash
+      (Resolve-Path -Relative $_.FullName)+':'+(Get-FileHash -LiteralPath $_.FullName).Hash
     }
    }
+   $compilers=if($stage -eq 'Native'){@('gcc','g++')}else{@("$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe")}
+   $parts+=@($PSVersionTable.PSVersion.ToString())
+   foreach($cc in $compilers){$parts+=(Get-FileHash (Get-Command $cc -CommandType Application | Select-Object -First 1).Source).Hash}
    $key=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($parts -join '|'))))
    $cache="build\a1-$stage.txt"
    if(!$Force -and (Test-Path $cache) -and (Test-Path $output) -and
@@ -43,10 +48,19 @@ try{
  Write-StageEvent 'Smoke' 'started' ''
  try{
     & .\tests\shell.ps1
+    $complete=$false
     if(Test-Path 'build\baseline\免安装版\VoiceCore.dll'){
        & $Python tests/dsp_compare.py 'build\baseline\免安装版\VoiceCore.dll' "$portable\VoiceCore.dll"
        if($LASTEXITCODE){throw 'DSP mismatch'}
-    }else{Write-StageEvent 'DSP comparison' 'no baseline' ''}
-    Write-StageEvent 'Smoke' 'passed' ''
+       $complete=$true
+       Write-StageEvent 'DSP comparison' 'passed' (Get-FileHash 'build\baseline\免安装版\VoiceCore.dll').Hash
+    }else{Write-StageEvent 'DSP comparison' 'blocked' 'no baseline';Write-Warning 'DSP comparison blocked: missing baseline'}
+    $artifacts=Get-ChildItem $portable -File | Where-Object Name -in 'VoxMorph.exe','VoiceCore.dll' | ForEach-Object {
+      [ordered]@{file=$_.Name;sha256=(Get-FileHash $_.FullName).Hash;bytes=$_.Length}
+    }
+    $status=if($complete){'passed'}else{'partial'}
+    [ordered]@{run=$run;head=(git rev-parse HEAD);dirty=$dirty;smoke=$status;artifacts=$artifacts} |
+      ConvertTo-Json -Depth 5 | Set-Content "build\a1-$run.json" -Encoding utf8
+    Write-StageEvent 'Smoke' $status $run
  }catch{Write-StageEvent 'Smoke' 'failed' '';throw}
 }finally{Pop-Location}
