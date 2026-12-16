@@ -172,16 +172,18 @@ partial class MainWindow {
  }
  // Snapshot controls before dispatch. Prevent edits, starts and additional
  // conversions until the isolated one-shot native operation returns.
- async void clipAction(string message,Action background,Action complete){
+ async void clipAction(string message,Action background,Action complete,bool network=false){
   if(clipBusy||running||externalRvcActive){error="请先停止实时变声";return;}
-  stopPreview();clipBusy=true;IsEnabled=false;error=message;
+  stopPreview();netCanceled=false;netTaskActive=network;clipBusy=true;IsEnabled=false;error=message;
   try{
    await Task.Run(background);
+   if(netCanceled)throw new InvalidDataException("已取消联网任务");
+   netTaskActive=false;
    error="";clipBusy=false;complete();
   }catch(InvalidDataException e){error=e.Message;}
    catch(EntryPointNotFoundException){error="音频组件版本不符，请检查 VoiceCore.dll";}
    catch(Exception){error="本地处理失败，请检查文件权限和模型版本";}
-  finally{clipBusy=false;IsEnabled=true;render();}
+  finally{netTaskActive=false;clipBusy=false;IsEnabled=true;render();}
  }
  void importClip(bool reference){
   if(running||clipBusy)return;

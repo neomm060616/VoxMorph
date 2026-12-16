@@ -42,11 +42,23 @@ partial class MainWindow {
  readonly System.Collections.Generic.Queue<string> netEvents=new System.Collections.Generic.Queue<string>();
  HttpWebRequest inFlight;
  int inFlightPurpose=-1;
+ volatile bool netCanceled;
+ volatile bool netTaskActive;
  void setNetwork(int purpose,bool allow){
   HttpWebRequest abort=null;
   lock(netSync){
    for(int i=0;i<3;i++)if(i==purpose||purpose<0)netAllowed[i]=allow;
-   if(!allow&&(purpose<0||inFlightPurpose==purpose))abort=inFlight;
+   if(!allow&&(purpose<0||inFlightPurpose==purpose)){abort=inFlight;if(abort!=null)netCanceled=true;}
+  }
+  if(abort!=null)abort.Abort();
+ }
+ void cancelNetworkTask(){
+  HttpWebRequest abort=null;
+  lock(netSync){
+   if(!netTaskActive&&inFlight==null)return;
+   netCanceled=true;abort=inFlight;
+   if(netEvents.Count>=32)netEvents.Dequeue();
+   netEvents.Enqueue(DateTime.Now.ToString("HH:mm:ss")+" · 取消 · 联网任务");
   }
   if(abort!=null)abort.Abort();
  }
@@ -70,6 +82,7 @@ partial class MainWindow {
  }
  void fetchAsset(int purpose,Uri u,Stream output,long cap){
   for(int redirect=0;redirect<=4;redirect++){
+  if(netCanceled)throw new InvalidDataException("已取消联网任务");
   if(u.Scheme!="https"||u.UserInfo!="")throw new InvalidDataException("仅接受 HTTPS 下载");
   HttpWebRequest req;
   lock(netSync){
@@ -94,13 +107,16 @@ partial class MainWindow {
    using(var stream=resp.GetResponseStream()){
     var buf=new byte[65536];int n;
     while((n=stream.Read(buf,0,buf.Length))>0){
+     if(netCanceled)throw new InvalidDataException("已取消联网任务");
      if(output.Position+n>cap)throw new InvalidDataException("超过文件大小上限");
      output.Write(buf,0,n);
     }
    }
    return;
   }
-  }finally{lock(netSync){inFlight=null;inFlightPurpose=-1;}}
+  }catch(WebException){if(netCanceled)throw new InvalidDataException("已取消联网任务");throw;}
+   catch(IOException){if(netCanceled)throw new InvalidDataException("已取消联网任务");throw;}
+  finally{lock(netSync){inFlight=null;inFlightPurpose=-1;}}
   }
   throw new InvalidDataException("重定向过多");
  }
@@ -127,7 +143,7 @@ partial class MainWindow {
    catch(WebException){throw new InvalidDataException("清单下载失败，请检查 HTTPS 地址和网络");}
   },delegate{
    catalogKey=name;conf.catalogs[name]=url;entries=list;searchTerm="";filter="全部";save();error="已获取 "+list.Length+" 个音色";
-  });
+  },true);
  }
  void sampleAsset(AssetInfo clip){
   if(head==null||head.cable||!heads.Contains(head)){error="请先选择监听耳机";return;}
@@ -145,7 +161,7 @@ partial class MainWindow {
     }
     output=decode(path);
    }finally{if(File.Exists(path))File.Delete(path);}
-  },()=>audition(output,"仓库试听"));
+  },()=>audition(output,"仓库试听"),true);
  }
  void downloadAsset(VoiceInfo voice,AssetInfo file){
   var manifest=new Uri(conf.catalogs[catalogKey]);
@@ -176,7 +192,7 @@ partial class MainWindow {
    error="下载已校验 · 保存在 "+dir;
    if(ext==".pth"||ext==".index")Dispatcher.BeginInvoke(new Action(()=>convertOriginal(ext==".index",result,voice.name)));
    else System.Diagnostics.Process.Start("explorer.exe","\""+dir+"\"");
-  });
+  },true);
  }
  F catalogPage(){
   var tag=editBox("",36);var address=editBox("",1500);var find=editBox(searchTerm,90);

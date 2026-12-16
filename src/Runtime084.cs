@@ -196,22 +196,40 @@ partial class MainWindow {
   if(page==2&&resources084!=null)resources084.Text=engineInfo()+(running&&aiMode&&inferenceHop084()>0?" · 实际步长 "+(inferenceHop084()/48)+" ms":"")+" · 系统 CPU "+(load084<0?"—":load084.ToString("0")+"%")+" · "+gpu084+
    "\n绘图上限 "+(1000/deskTimer.Interval.TotalMilliseconds).ToString("0")+" Hz · "+(full084?"全屏限制":stage084>0?"负载保护":"常规")+
    " · WPF Tier "+(System.Windows.Media.RenderCapability.Tier>>16);
- }
- Forms.NotifyIcon tray084;
- void installTray(){
-  if(tray084!=null)return;
-  try{
-   var menu=new Forms.ContextMenuStrip();
-   Action show=delegate{Show();WindowState=WindowState.Normal;Activate();};
-   menu.Items.Add("打开 VoxMorph",null,(o,e)=>show());
-   menu.Items.Add("内置外发急停",null,(o,e)=>{if(logged&&!emergency)emergencyAction(false);});
-   menu.Items.Add("退出",null,(o,e)=>Close());
-   tray084=new Forms.NotifyIcon{Icon=System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location),Text="VoxMorph 0.8.4",ContextMenuStrip=menu,Visible=true};
-   tray084.DoubleClick+=delegate{show();};
-  }catch{disposeTray();error="托盘不可用，主窗口仍可操作";}
- }
- void disposeTray(){
-  if(tray084==null)return;
+  }
+  Forms.NotifyIcon tray084;
+  [System.Runtime.InteropServices.DllImport("user32.dll",SetLastError=true)] static extern bool RegisterHotKey(IntPtr hWnd,int id,uint mods,uint vk);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd,int id);
+  const int hotkeyId084=0x0841;
+  IntPtr hotkey084;System.Windows.Interop.HwndSource hotkeySource084;
+  IntPtr hotkeyHook084(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled){
+   if(msg==0x0312&&wParam.ToInt32()==hotkeyId084){cancelNetworkTask();handled=true;}
+   return IntPtr.Zero;
+  }
+  void installTray(){
+   if(tray084!=null)return;
+   try{
+    var menu=new Forms.ContextMenuStrip();
+    Action show=delegate{Show();WindowState=WindowState.Normal;Activate();};
+    menu.Items.Add("打开 VoxMorph",null,(o,e)=>show());
+    menu.Items.Add("取消当前联网任务  Ctrl+Alt+F10",null,(o,e)=>cancelNetworkTask());
+    menu.Items.Add("一键离线",null,(o,e)=>setNetwork(-1,false));
+    menu.Items.Add("内置外发急停",null,(o,e)=>{if(logged&&!emergency)emergencyAction(false);});
+    menu.Items.Add("退出",null,(o,e)=>Close());
+    tray084=new Forms.NotifyIcon{Icon=System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location),Text="VoxMorph 0.8.4",ContextMenuStrip=menu,Visible=true};
+    tray084.DoubleClick+=delegate{show();};
+    var handle=new System.Windows.Interop.WindowInteropHelper(this).Handle;
+    var source=handle==IntPtr.Zero?null:System.Windows.Interop.HwndSource.FromHwnd(handle);
+    if(source!=null&&RegisterHotKey(handle,hotkeyId084,0x4003,0x79)){source.AddHook(hotkeyHook084);hotkeySource084=source;hotkey084=handle;}
+   }catch{disposeTray();error="托盘不可用，主窗口仍可操作";}
+  }
+  void disposeTray(){
+   if(hotkey084!=IntPtr.Zero){
+    UnregisterHotKey(hotkey084,hotkeyId084);
+    if(hotkeySource084!=null)try{hotkeySource084.RemoveHook(hotkeyHook084);}catch{}
+    hotkey084=IntPtr.Zero;hotkeySource084=null;
+   }
+   if(tray084==null)return;
   tray084.Visible=false;tray084.ContextMenuStrip.Dispose();if(tray084.Icon!=null)tray084.Icon.Dispose();tray084.Dispose();tray084=null;
  }
 }
