@@ -272,8 +272,48 @@ partial class MainWindow {
    if(!File.Exists(migrationMarker084)){error="未提交迁移，请检查来源、素材引用、预览是否已变化及磁盘空间";render();return;}
    bool ok=recoverMigration084();
    error=ok?"整库迁移失败，已恢复原档案":"整库迁移失败，回退未完成，已停止档案写入";
-   if(ok){openProfile();error="整库迁移失败，已恢复原档案";render();}
+   if(ok){openProfile();error="整库迁移失败，已恢复原档案";}
+   render();
   }
+ }
+ bool readOnlyMigration;
+ string describeRecovery084(){
+  var lines=new List<string>();
+  Func<string,string,string> describe=(file,hash)=>{
+   try{
+    string actual=optionalHash084(file);
+    if(actual==null)return "未找到";
+    return (hash==null?"可读取":hash==actual?"摘要一致":"摘要不符")+" · SHA-256 "+actual.Substring(0,12);
+   }catch{return "不可读取或路径不安全";}
+  };
+  lines.Add("当前偏好    "+describe(cfg,null));
+  lines.Add("当前工程    "+describe(projectFile,null));
+  try{
+   plainMigrationPath084(migrationMarker084);
+   var journal=json.Deserialize<ProfileMigrationJournal084>(migrationReadText084(migrationMarker084,65536));
+   Guid token;
+   if(journal==null||journal.schemaVersion!=1||!Guid.TryParseExact(journal.id,"N",out token))
+    throw new InvalidDataException();
+   string stage=Path.Combine(migrationRoot084,journal.id);
+   if(stage!=journal.stageDir)throw new InvalidDataException();
+   plainMigrationPath084(stage);
+   lines.Add("本档案迁移事务    "+token.ToString("N").Substring(0,8));
+   if(journal.hadPreferences)lines.Add("偏好备份    "+describe(Path.Combine(stage,"preferences.bak"),journal.preferencesHash));
+   else lines.Add("迁移前没有偏好文件");
+   if(journal.hadProject)lines.Add("工程备份    "+describe(Path.Combine(stage,"dubbing.bak"),journal.projectHash));
+   else lines.Add(journal.rewroteProject?"迁移前没有活动工程":"本次未替换工程");
+   if(journal.manifestHash!=null)lines.Add("素材清单    "+describe(Path.Combine(stage,"assets.json"),journal.manifestHash));
+  }catch{lines.Add("事务记录或备份目录无法验证，未根据时间猜测备份。");}
+  return string.Join("\n",lines);
+ }
+ void showRecovery084(){
+  var details=T(describeRecovery084(),15,"ink");
+  var panel=box(stack(title("档案恢复 · 只读"),gap(),
+   T("自动回退未完成。已暂停档案写入、联网和音频启动。请保留现有文件与备份。",15,"bad"),
+   line(),details,line(),T("摘要仅用于核对文件，不能证明工程内的每条素材都可用。重新检查不会恢复或改写档案。",14,"sub"),
+   gap(),row("* 12 120",btn("重新检查备份",()=>details.Text=describeRecovery084()),null,btn("退出",Close))),"card",28);
+  panel.MaxWidth=720;panel.VerticalAlignment=VerticalAlignment.Center;
+  Content=new System.Windows.Controls.ScrollViewer{Content=panel,VerticalContentAlignment=VerticalAlignment.Center};
  }
  bool recoverMigration084(){
   if(!File.Exists(migrationMarker084))return true;
@@ -328,7 +368,7 @@ partial class MainWindow {
    File.Delete(migrationMarker084);
    return true;
   }catch(Exception){
-   canSave=false;projectOk=false;
+   canSave=false;projectOk=false;logged=false;readOnlyMigration=true;setNetwork(-1,false);
    error="档案迁移回退失败，已停止档案写入";
    return false;
   }

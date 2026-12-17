@@ -243,7 +243,7 @@ partial class MainWindow {
    return IntPtr.Zero;
   }
   void installTray(){
-   if(tray084!=null)return;
+   if(tray084!=null||readOnlyMigration)return;
    try{
     var menu=new Forms.ContextMenuStrip();
     Action show=delegate{Show();WindowState=WindowState.Normal;Activate();};
