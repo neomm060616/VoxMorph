@@ -126,7 +126,23 @@ class EffectUiCheck {
   Console.WriteLine("PASS injected second write refusal restores original RMS, unconfirmed rollback blocks send");
   fixtureClose084();wait(()=>get("effectWindow084")==null,"stale window");
   check(fxWrite084(0,0)==0,"stale write");
-  set("running",false);w.Close();
+  set("running",false);call("editChain084",new object[]{0,path});
+  check((int)get("fxIndex084")==1,"append");
+  call("editChain084",new object[]{-1,null});check((int)get("fxIndex084")==0,"move");
+  check((bool)call("prepareEffect084",null)&&fixtureOpen084()==1,"dual open");
+  set("running",true);call("openEffect084",null);win=(Window)get("effectWindow084");win.UpdateLayout();
+  slider=(Slider)ui("FxValue");pick=(ComboBox)ui("FxPick");slider.Value=10;
+  wait(()=>pick.IsEnabled&&fxReceipt084(0)==2,"slot zero");
+  double one=fixtureTone084();
+  call("chooseSlot084",new object[]{1});check(get("effectWindow084")==null,"close stale editor");
+  call("openEffect084",null);win=(Window)get("effectWindow084");win.UpdateLayout();
+  slider=(Slider)ui("FxValue");pick=(ComboBox)ui("FxPick");check(Math.Abs(slider.Value-50)<.001,"independent slot");
+  slider.Value=10;wait(()=>pick.IsEnabled&&fxReceipt084(0)==2,"slot one");
+  double two=fixtureTone084();check(one>.01&&two>0&&two<one*.7,"serial response");
+  Console.WriteLine("PASS WPF dual 3BandEQ independent Low controls RMS {0:F7} -> {1:F7}",one,two);
+  win.Close();fixtureClose084();set("running",false);
+  call("editChain084",new object[]{0,null});check((int)get("fxIndex084")==0,"remove");
+  w.Close();
   Console.WriteLine("PASS detached plugin closes controls and rejects stale request");
  }
 }

@@ -126,7 +126,7 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
    if(!dsp->process(block)){fault=2;return;}
    dspTransition=(abs(dsp->v.pitch)<.05f&&abs(dsp->v.formant)<.05f);
   }
-  if(fx084::rack&&!fx084::rack->apply(packet)){
+  if(fx084::rack&&!fx084::applyChain(packet)){
    fault=15;silenceSend();return;
   }
   bool preview=ear084.prepare(packet,inputFollower);

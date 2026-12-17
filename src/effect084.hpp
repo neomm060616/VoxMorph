@@ -180,21 +180,69 @@ struct Rack {
   return true;
  }
 };
-static Rack* rack=nullptr;
-static wstring selected,program;
+// Control-thread changes only while the audio graph is stopped. No allocation in applyChain.
+constexpr int maxChain=4;
+static Rack* chain[maxChain]{};
+static Rack*& rack=chain[0];
+static vector<wstring> selected;
+static wstring program;
+static int focus=0;
 API int effectSelect084(const wchar_t* path,const wchar_t* exe){
- if(active||!exe||!path||wcslen(path)>=32768)return 0;
- selected=path;program=exe;return 1;
+ if(active||rack||!exe||!path||wcslen(path)>=32768)return 0;
+ selected.clear();focus=0;program=exe;
+ if(*path)selected.emplace_back(path);
+ return 1;
 }
-inline void close(){delete rack;rack=nullptr;}
+API int effectAppend084(const wchar_t* path){
+ if(active||rack||selected.empty()||selected.size()>=maxChain||!path||!*path||wcslen(path)>=32768)return 0;
+ selected.emplace_back(path);return 1;
+}
+API int fxFocus084(int index){
+ if(index<0||index>=int(selected.size()))return 0;
+ focus=index;return 1;
+}
+inline void close(){
+ for(auto& slot:chain){delete slot;slot=nullptr;}
+}
 inline bool open(){
- if(selected.empty())return true;
- try{rack=new Rack;rack->launch(selected,program);return true;}catch(...){close();return false;}
+ if(rack)return false;
+ try{
+  for(size_t i=0;i<selected.size();i++){
+   chain[i]=new Rack;chain[i]->launch(selected[i],program);
+  }
+  return true;
+ }catch(...){close();return false;}
 }
-inline unsigned delay(){return rack?lead*hop+min(48000u,rack->map.f->latency.load()):0;}
-API int effectState084(){return !rack?0:rack->map.f->ready?int(delay()):-1;}
-
-inline Panel* panel(){return rack&&rack->map.f->ready&&!rack->map.f->error&&!rack->map.f->stop&&WaitForSingleObject(rack->process.h,0)==WAIT_TIMEOUT?&rack->map.f->panel:nullptr;}
+inline unsigned delay(){
+ unsigned frames=0;
+ for(auto slot:chain)if(slot)frames+=lead*hop+min(48000u,slot->map.f->latency.load());
+ return frames;
+}
+inline bool healthy(Rack* slot){
+ auto f=slot->map.f;
+ return !f->error&&!f->stop&&WaitForSingleObject(slot->process.h,0)==WAIT_TIMEOUT;
+}
+API int effectState084(){
+ for(auto slot:chain)if(slot&&(!healthy(slot)||!slot->map.f->ready))return -1;
+ return int(delay());
+}
+inline bool applyChain(Packet& p){
+ bool ready=true;
+ for(auto slot:chain)if(slot){
+  if(!healthy(slot))return false;
+  if(!slot->map.f->ready){
+   if(GetTickCount64()-slot->started>=8000)return false;
+   ready=false;
+  }
+ }
+ if(!ready){fill_n(p.data,p.n,0.f);return true;}
+ for(auto slot:chain)if(slot&&!slot->apply(p))return false;
+ return true;
+}
+inline Panel* panel(){
+ auto slot=chain[focus];
+ return slot&&healthy(slot)&&slot->map.f->ready?&slot->map.f->panel:nullptr;
+}
 API int fxCount084(unsigned char* cid){
  auto p=panel();if(!p)return -1;
  if(cid)memcpy(cid,p->cid,16);return clamp(p->count,0,maxParams);

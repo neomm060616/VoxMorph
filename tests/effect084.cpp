@@ -36,5 +36,26 @@ int wmain(int argc,wchar_t** argv){
   fx084::close();assert(WaitForSingleObject(proc,2000)==WAIT_OBJECT_0);CloseHandle(proc);
   wprintf(L"PASS %ls; worker reaped\n",mode);fflush(stdout);
  }
+ SetEnvironmentVariableW(L"VM_EFFECT_TEST",L"mono");
+ assert(effectSelect084(argv[2],argv[1]));
+ for(int i=1;i<maxChain;i++)assert(effectAppend084(argv[2]));
+ assert(!effectAppend084(argv[2])&&!fxFocus084(maxChain)&&fx084::open());
+ for(auto slot:chain)assert(WaitForSingleObject(slot->response.h,8000)==WAIT_OBJECT_0);
+ assert(effectState084()==5760&&!effectAppend084(argv[2]));
+ for(int i=0;i<maxChain;i++)for(int j=0;j<i;j++)
+  assert(GetProcessId(chain[i]->process.h)!=GetProcessId(chain[j]->process.h));
+ for(int k=0;k<80;k++){
+  Packet p{};p.n=240;fill_n(p.data,240,.5f);
+  assert(applyChain(p));
+  for(int j=0;j<240;j++)assert(p.data[j]==(k<24?0.f:.03125f));
+  Sleep(6);
+ }
+ assert(TerminateProcess(chain[1]->process.h,73));
+ assert(WaitForSingleObject(chain[1]->process.h,2000)==WAIT_OBJECT_0&&effectState084()<0);
+ dsp=new DSP;dsp->v=dsp->target=Params{3,0,1};active=true;locked=false;fault=0;
+ float samples[240]{};callback(nullptr,nullptr,samples,240);
+ assert(fault==15&&locked&&blocked(3)&&blocked(4));
+ active=false;delete dsp;dsp=nullptr;fx084::close();
+ wprintf(L"PASS four isolated workers, exact 5760 frame delay and cascade gain, middle crash locks both sends\n");
  assert(effectSelect084(L"",argv[1]));assert(fx084::open());assert(!rack);assert(delay()==0);return 0;
 }

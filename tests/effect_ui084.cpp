@@ -10,7 +10,8 @@ API int fxWrite084(int i,int value){
 }
 API int fixtureOpen084(){
  if(!fx084::open()||!fx084::rack)return 0;
- return WaitForSingleObject(fx084::rack->response.h,8000)==WAIT_OBJECT_0;
+ for(auto slot:fx084::chain)if(slot&&WaitForSingleObject(slot->response.h,8000)!=WAIT_OBJECT_0)return 0;
+ return 1;
 }
 API void fixtureClose084(){fx084::close();}
 API double fixtureTone084(){
@@ -18,7 +19,7 @@ API double fixtureTone084(){
  for(int k=0;k<60;k++){
   Packet p{};p.n=240;
   for(int j=0;j<240;j++)p.data[j]=.08*sin(6.2831853*(k*240+j)*80/48000.);
-  if(!fx084::rack->apply(p))return -1;
+  if(!fx084::applyChain(p))return -1;
   Sleep(5);
   if(k>=40)for(int j=0;j<240;j++)sum+=double(p.data[j])*p.data[j];
  }

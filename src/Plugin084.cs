@@ -123,22 +123,62 @@ partial class MainWindow {
  [DllImport(dll)] static extern int effectChild084(IntPtr file,IntPtr request,IntPtr response,IntPtr owner);
  [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int effectSelect084(string path,string exe);
  [DllImport(dll)] static extern int effectState084();
+ [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int effectAppend084(string path);
+ [DllImport(dll)] static extern int fxFocus084(int slot);
  string effectPath084="",effectDigest084="";
+ readonly List<string> fxPaths084=new List<string>();
+ readonly List<string> fxHashes084=new List<string>();
+ int fxIndex084;
+ void chooseSlot084(int index){
+  if(fxApplying084||index<0||index>=fxPaths084.Count)return;
+  if(effectWindow084!=null)effectWindow084.Close();
+  if(running&&fxFocus084(index)!=1)return;
+  fxIndex084=index;effectPath084=fxPaths084[index];effectDigest084=fxHashes084[index];
+ }
+ void editChain084(int move,string file){
+  if(running||externalRvcActive||fxApplying084)return;
+  int i=fxIndex084;
+  if(file!=null){
+   if(fxPaths084.Count>=4)return;
+   string hash=moduleHash084(file);
+   i=fxPaths084.Count;fxPaths084.Add(file);fxHashes084.Add(hash);
+  }else if(i>=fxPaths084.Count)return;
+  else if(move==0){
+   fxPaths084.RemoveAt(i);fxHashes084.RemoveAt(i);
+   i=Math.Min(i,fxPaths084.Count-1);
+  }else{
+   int j=i+move;if(j<0||j>=fxPaths084.Count)return;
+   fxPaths084.Reverse(Math.Min(i,j),2);fxHashes084.Reverse(Math.Min(i,j),2);i=j;
+  }
+  if(i<0){effectPath084=effectDigest084="";fxIndex084=0;}
+  else chooseSlot084(i);
+  error="";render();
+ }
  bool fxApplying084,fxUnsafe084;
  System.Windows.Controls.TextBlock effectLabel084;
  bool prepareEffect084(){
   try{
-   string path=effectPath084==""?"":pluginFile084(effectPath084);
-   effectDigest084=path==""?"":moduleHash084(path);
-   fxUnsafe084=false;fxApplying084=false;
-   if(effectSelect084(path,Assembly.GetExecutingAssembly().Location)==1)return true;
+   if(fxPaths084.Count==0&&effectPath084!=""){
+    string file=pluginFile084(effectPath084);
+    string hash=moduleHash084(file);
+    fxPaths084.Add(file);fxHashes084.Add(hash);
+   }
+   for(int i=0;i<fxPaths084.Count;i++)
+    if(moduleHash084(fxPaths084[i])!=fxHashes084[i])throw new InvalidDataException();
+   if(effectSelect084(fxPaths084.FirstOrDefault()??"",Assembly.GetExecutingAssembly().Location)!=1)throw new InvalidDataException();
+   for(int i=1;i<fxPaths084.Count;i++)if(effectAppend084(fxPaths084[i])!=1)throw new InvalidDataException();
+   if(fxPaths084.Count>0){
+    if(fxFocus084(fxIndex084)!=1)throw new InvalidDataException();
+    effectDigest084=fxHashes084[fxIndex084];
+   }
+   fxUnsafe084=false;fxApplying084=false;return true;
   }catch{}
   error=local084("VST3 文件不可用，已取消启动，请移除或重新选择");return false;
  }
  string effectStatus084(){
   if(effectPath084=="")return local084("实时 VST3 · 已关闭");
   int state=running?effectState084():0;
-  return Path.GetFileName(effectPath084)+" · "+(!running?local084("启动后生效"):state<0?local084("加载中 · 发送锁定"):state==0?local084("未接入"):
+  return string.Join(" → ",fxPaths084.Select(f=>Path.GetFileNameWithoutExtension(f)))+" · "+(!running?local084("启动后生效"):state<0?local084("加载中 · 发送锁定"):state==0?local084("未接入"):
    local084("处理中 · 缓冲和插件延迟")+" "+(state/48.0).ToString("0.0")+" ms");
  }
  System.Windows.FrameworkElement effectPanel084(){
@@ -151,19 +191,34 @@ partial class MainWindow {
     if(System.Windows.MessageBox.Show(this,local084("只加载可信插件。独立进程仍有当前用户的文件与网络权限。")+"\n"+file,
       local084("允许本次会话使用此插件？"),System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Warning,
       System.Windows.MessageBoxResult.No)==System.Windows.MessageBoxResult.Yes&&!running){
-      effectPath084=file;error="";
+      editChain084(0,file);return;
     }
    }catch{error=local084("请选择本地固定盘中的 x64 VST3 文件");}
    render();
   });
-  var remove=btn("移除",delegate{if(!running){effectPath084="";error="";render();}});
-  select.IsEnabled=!running&&!externalRvcActive;
-  remove.IsEnabled=!running&&effectPath084!="";
+  var remove=btn("移除",()=>editChain084(0,null));
+  var up=btn("↑",()=>editChain084(-1,null));var down=btn("↓",()=>editChain084(1,null));
+  AutomationProperties.SetName(up,local084("上移插件"));AutomationProperties.SetName(down,local084("下移插件"));
+  bool canEdit=!running&&!externalRvcActive;
+  select.IsEnabled=canEdit&&fxPaths084.Count<4;remove.IsEnabled=canEdit&&fxPaths084.Count>0;
+  up.IsEnabled=canEdit&&fxIndex084>0;down.IsEnabled=canEdit&&fxIndex084+1<fxPaths084.Count;
+  var slots=new ComboBox{Name="FxSlots",FontSize=15,ItemsSource=fxPaths084.Select((f,i)=>(i+1)+" · "+Path.GetFileNameWithoutExtension(f)).ToArray(),
+   SelectedIndex=fxPaths084.Count>0?fxIndex084:-1};
+  AutomationProperties.SetName(slots,local084("插件链"));
+  slots.SelectionChanged+=delegate{
+   if(slots.SelectedIndex==fxIndex084)return;
+   chooseSlot084(slots.SelectedIndex);
+   if(slots.SelectedIndex!=fxIndex084)slots.SelectedIndex=fxIndex084;
+   up.IsEnabled=!running&&!externalRvcActive&&fxIndex084>0;
+   down.IsEnabled=!running&&!externalRvcActive&&fxIndex084+1<fxPaths084.Count;
+  };
   effectLabel084=T(effectStatus084(),14,"sub");effectLabel084.TextWrapping=System.Windows.TextWrapping.Wrap;
   effectTools084=btn("参数与编辑器",openEffect084);
   effectTools084.IsEnabled=running&&fxCount084(null)>=0;
-  return stack(effectLabel084,gap(),row("* 8 *",select,null,remove),gap(),effectTools084,gap(),
-   T("仅本次会话 · 变声后单效果器 · 停机可换",12,"sub"));
+  var chainRow=row("* 6 44 4 44",slots,null,up,null,down);
+  if(fxPaths084.Count==0)chainRow.Visibility=Visibility.Collapsed;
+  var hint=T("本次会话最多串联 4 个效果器，停机可排序",12,"sub");hint.TextWrapping=TextWrapping.Wrap;
+  return stack(effectLabel084,gap(),chainRow,gap(5),row("* 8 *",select,null,remove),gap(),effectTools084,gap(),hint);
  }
 }
 
@@ -209,7 +264,7 @@ partial class MainWindow {
   }
   var epoch=stream084;
   var win=new Window{Owner=this,Resources=Resources,Background=Background,Foreground=Foreground,FontFamily=FontFamily,
-   Title="VoxMorph · "+Path.GetFileName(effectPath084),Width=570,SizeToContent=SizeToContent.Height,
+   Title="VoxMorph · "+(fxIndex084+1)+" · "+Path.GetFileName(effectPath084),Width=570,SizeToContent=SizeToContent.Height,
    MaxHeight=SystemParameters.WorkArea.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner};
   var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(80)};
   string lastStatus=count==0?"插件没有公开可写参数":"实时生效 · 显示归一化百分比";
