@@ -19,7 +19,7 @@ partial class MainWindow {
   logged=true;loadPreferences();loadLocale();loadProject();loadWindowHint();refresh();openMemory();shownHome=conf.startPage>=0&&conf.startPage<=2?conf.startPage:0;page=shownHome==0?0:8;
  }
  MainWindow(){
-  Title="VoxMorph 0.8.4 · Alpha 1";Icon=Brand084.Mark();FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=16;
+  Title="VoxMorph 0.8.4";Icon=Brand084.Mark();FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=16;
   Width=Math.Min(1456,SystemParameters.WorkArea.Width*.94);Height=Math.Min(939,SystemParameters.WorkArea.Height*.94);
   MinWidth=Math.Min(1000,Width);MinHeight=Math.Min(650,Height);WindowStartupLocation=WindowStartupLocation.CenterScreen;
   var asm=Assembly.GetExecutingAssembly();

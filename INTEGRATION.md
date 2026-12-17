@@ -1,14 +1,14 @@
-﻿# VoxMorph 0.8 开发交接
+﻿# VoxMorph 0.8.4 构建与接入
 
 ### 构建
 
 使用 Windows x64、PowerShell 7、.NET Framework 4.8 WPF 与 x86_64 MinGW-w64 gcc、g++。保持 vendor/mobile-rvc/synth_modules.py 原始字节。build.ps1 只构建，不下载、不安装、不启动。
 
-1. 已有本机工程可直接使用原 vendor 账号资源及 build 下的运行文件。纯源码副本先用 pwsh -File init-account.ps1 在本地创建账号，或通过 -CredentialRoot 指向已初始化的私有目录。不得发布 username.txt、account.dat、登录会话、音色特征、个人配置或带账号的成品。
+1. 已有本机工程可直接使用原 vendor 账号资源及 build 下的运行文件。游客构建无需账号。可选账号构建用 pwsh -File init-account.ps1 在本地创建账号，或通过 -CredentialRoot 指向已初始化的私有目录。不得发布 username.txt、account.dat、登录会话、音色特征、个人配置或带账号的成品。
 2. 在项目根目录运行以下命令。纯源码副本的 -RuntimeRoot 改为已配套的 0.8 免安装版路径。此目录应包含 onnxruntime.dll、DirectML.dll 和六个 ONNX 文件。仅调试编译时可分别运行 -Stage Native 与 -Stage App，无需下载模型。
 
 ```powershell
-pwsh -NoProfile -File .\build.ps1 -Stage All -RuntimeRoot .\build -OutputRoot ..\VoxMorph-0.8.3
+pwsh -NoProfile -File .\build.ps1 -Stage All -RuntimeRoot .\build -OutputRoot .\release -CredentialRoot .\build\guest-empty -WindowHint ""
 ```
 
 3. 额外的 .pth 和 .index 转换通过用户确认后启动现有 RVC 环境的 python.exe，使用 -I -B、torch.load(weights_only=True) 及固定哈希的 MobileSynth。具体依赖见第三方来源。程序可从本机 RvcWindow.local.txt 读取已配置的运行目录，或从设备与路由配置该目录。不要把该文件上传。运行内置引擎不需要 Python 或 RVC GUI。
