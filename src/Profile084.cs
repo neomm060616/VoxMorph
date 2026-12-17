@@ -92,6 +92,6 @@ partial class MainWindow {
    btn("整库迁移",migrateProfile084),null,
    btn("备份",delegate{try{backupDsp084();error="已备份当前 DSP 预设";}catch{error="备份失败，请检查工作区、音频状态与目录";}}),null,
    btn("恢复 DSP 备份",()=>migrate084(true))),gap(),
-   T("DSP 导入只处理预设；整库迁移会先备份当前配置与配音工程，再从所选 0.8.3 目录迁移，不带账号、日志或外部素材。",13,"sub")));
+   T("整库迁移可逐项预览，同名默认保留。替换前备份，不复制账号、日志或外部素材。",13,"sub")));
  }
 }

@@ -188,12 +188,6 @@ partial class MainWindow {
   }
   return plan;
  }
- string migrationSummary084(ProfileMigrationPlan084 plan){
-  string text="配置： "+plan.config.presets.Count+" 个预设， "+plan.config.scenes.Count+" 个场景， "+plan.config.voices.Count+" 个音色， "+plan.config.refs.Count+" 个参考\n";
-  if(plan.hasProject)text+="配音工程： "+plan.project.lines.Count+" 句， "+plan.project.assets.Count+" 个素材， "+plan.internalFiles.Count+" 个内部文件将复制\n";
-  else text+="未发现 Dubbing-083.json，当前配音工程保持不变\n";
-  return text;
- }
  void applyProfile084(ProfileMigrationPlan084 plan,int interruptAt){
   if(plan==null||plan.config==null)throw new InvalidDataException("迁移计划为空");
   if(File.Exists(migrationMarker084)||optionalHash084(cfg)!=plan.targetConfig||optionalHash084(projectFile)!=plan.targetProject||
@@ -265,10 +259,8 @@ partial class MainWindow {
   bool committed=false;
   try{
    var plan=planProfile084(picker.SelectedPath);
-   string message="整库迁移将替换当前 0.8.4 的偏好和配音工程，并先把当前文件备份到 Migration084。\n"+
-    migrationSummary084(plan)+
-    "不导入账号、会话、日志、缓存、凭据、外部模型或外部录音文件。\n源："+plan.sourceDir+"\n继续？";
-   if(MessageBox.Show(this,message,"确认整库迁移",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+   if(!previewMigration084(plan))return;
+   if(!idle084()||!projectOk){error="当前档案或工作状态已改变，请重新预览";render();return;}
    applyProfile084(plan,0);
    committed=true;
    canSave=true;projectOk=true;
@@ -277,6 +269,7 @@ partial class MainWindow {
    render();
   }catch(Exception){
    if(committed){error="整库迁移已写入，但界面重载失败，请重新打开程序";render();return;}
+   if(!File.Exists(migrationMarker084)){error="未提交迁移，请检查来源、素材引用、预览是否已变化及磁盘空间";render();return;}
    bool ok=recoverMigration084();
    error=ok?"整库迁移失败，已恢复原档案":"整库迁移失败，回退未完成，已停止档案写入";
    if(ok){openProfile();error="整库迁移失败，已恢复原档案";render();}

@@ -303,6 +303,46 @@ class ShellCheck {
   }
   File.WriteAllText(project083,sourceProject,new UTF8Encoding(false));
   var migPlan=planMethod.Invoke(migWin,new object[]{migSource});
+  object incoming=migPlan.GetType().GetField("config").GetValue(migPlan);
+  object local=getConfig(type,migWin);
+  Func<object,string,object> member=(o,k)=>o.GetType().GetField(k,flags).GetValue(o);
+  Action<object,string,object> assign=(o,k,newValue)=>o.GetType().GetField(k,flags).SetValue(o,newValue);
+  Func<object,System.Collections.IDictionary> presetsOf=o=>(System.Collections.IDictionary)member(o,"presets");
+  var oldNamed=presetsOf(incoming);var currentNamed=presetsOf(local);
+  oldNamed.Add("A-test",member(incoming,"current"));currentNamed.Add("A-test",member(local,"current"));
+  oldNamed.Add("B-test",member(incoming,"current"));currentNamed.Add("B-test",member(incoming,"current"));
+  float[] incomingValues=(float[])member(member(incoming,"current"),"values");
+  float originalValue=incomingValues[0];incomingValues[0]=((float[])member(member(local,"current"),"values"))[0]==4?3:4;
+  object selectedBefore=member(incoming,"selected");assign(incoming,"selected","A-test");
+  var options=(System.Collections.IList)type.GetMethod("migrationRows084",flags).Invoke(migWin,new object[]{incoming});
+  object conflict=options.Cast<object>().Single(o=>(string)member(o,"key")=="A-test");
+  Check((int)member(conflict,"choice")==0&&(bool)member(options.Cast<object>().Single(o=>(string)member(o,"key")=="B-test"),"same"));
+  Func<bool,object> merge=preferences=>type.GetMethod("mergeMigration084",flags).Invoke(migWin,new object[]{incoming,options,preferences});
+  Check(((float[])member(presetsOf(merge(false))["A-test"],"values"))[0]!=incomingValues[0]);
+  Check((string)member(merge(true),"selected")== (string)member(local,"selected"));
+  assign(conflict,"choice",2);
+  foreach(string name in new[]{" B-test ","自然男声"," "}){
+   assign(conflict,"alias",name);
+   try{merge(true);throw new Exception("accepted invalid alias");}
+   catch(TargetInvocationException ex){Check(ex.InnerException is InvalidDataException);}
+  }
+  assign(conflict,"alias","  A-import  ");
+  var merged=merge(true);
+  Check(presetsOf(merged).Contains("A-import")&&!currentNamed.Contains("A-import")&&(string)member(merged,"selected")=="A-import");
+  assign(conflict,"choice",1);
+  Check(((float[])member(presetsOf(merge(false))["A-test"],"values"))[0]==incomingValues[0]);
+  Console.WriteLine("PASS R64 identical skip, keep, reserved/duplicate rejection, rename with selection, explicit replace");
+  migWin.ShowInTaskbar=false;migWin.Left=-30000;migWin.Top=-30000;migWin.ShowActivated=false;migWin.Show();
+  bool opened=false;
+  migWin.Dispatcher.BeginInvoke(new Action(delegate{
+   var preview=migWin.OwnedWindows.Cast<Window>().Single(q=>q.Title.Contains("0.8.3"));
+   preview.UpdateLayout();opened=preview.ActualHeight>350&&preview.ActualWidth>600;preview.Close();
+  }),System.Windows.Threading.DispatcherPriority.Loaded);
+  Check(!(bool)type.GetMethod("previewMigration084",flags).Invoke(migWin,new object[]{migPlan})&&opened);
+  Check(File.ReadAllBytes(targetCfg).SequenceEqual(oldCfgBytes)&&File.ReadAllBytes(targetProject).SequenceEqual(oldProjectBytes));
+  Console.WriteLine("PASS R64 WPF preview opened and cancelled without profile writes");
+  oldNamed.Remove("A-test");oldNamed.Remove("B-test");currentNamed.Remove("A-test");currentNamed.Remove("B-test");
+  incomingValues[0]=originalValue;assign(incoming,"selected",selectedBefore);
   File.AppendAllText(project083," ");
   bool stale=false;
   try{applyMethod.Invoke(migWin,new object[]{migPlan,0});}catch(TargetInvocationException ex){stale=ex.InnerException is IOException;}
