@@ -14,14 +14,18 @@ partial class MainWindow {
   public Dub project;
   public bool hasProject;
   public string sourceDir,oldDubDir,assetDir;
+  public Dictionary<string,string> hashes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+  public string targetConfig,targetProject;
+  public int externalRefs;
   public List<string> internalFiles=new List<string>();
   public int presetCount,sceneCount,voiceCount,cueCount,assetCount;
  }
  public class ProfileMigrationJournal084 {
   public int schemaVersion=1;
+  public string manifestHash;
   public string id,sourceDir,stageDir,assetDir;
   public bool hadPreferences,rewroteProject,hadProject;
-  public string preferencesBackup,projectBackup,preferencesHash,projectHash;
+  public string preferencesBackup,candidateConfig,candidateProject,projectBackup,preferencesHash,projectHash;
  }
  string migrationMarker084{get{return Path.Combine(home,"profile-migration-084.json");}}
  string migrationRoot084{get{return Path.Combine(home,"Migration084");}}
@@ -35,6 +39,20 @@ partial class MainWindow {
  }
  static string migrationHash084(byte[] data){
   using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(data)).Replace("-","");
+ }
+ static void plainMigrationPath084(string path){
+  if(string.IsNullOrWhiteSpace(path)||path.Length<3||path[1]!=':'||path[2]!='\\'||path.IndexOf(':',2)>=0||
+     new DriveInfo(path.Substring(0,3)).DriveType==DriveType.Network)throw new InvalidDataException("仅允许本机普通路径");
+  string full=Path.GetFullPath(path);
+  for(string p=Path.GetPathRoot(full);p!=full;){
+   int end=full.IndexOf('\\',p.Length);
+   p=end<0?full:full.Substring(0,end+1);
+   if((File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("路径含重解析点");
+  }
+ }
+ static string optionalHash084(string file){
+  if(!File.Exists(file))return null;
+  plainMigrationPath084(file);return migrationHashFile084(file);
  }
  static string migrationHashFile084(string file){
   using(var stream=File.OpenRead(file))return migrationHash084(ReadAllLimited084(stream,64L*1024*1024));
@@ -90,7 +108,11 @@ partial class MainWindow {
  void validateMigrationProject084(Dub d){
   if(d==null||d.lines==null||d.assets==null)throw new InvalidDataException("0.8.3 配音工程缺项");
   if(d.assets.Any(x=>x==null||x.id==null||x.id.Length!=32||x.start<0||x.end<=x.start||x.end>60*clipRate))throw new InvalidDataException("0.8.3 工程素材无效");
-  if(d.lines.Any(x=>x==null||x.pause<0||x.pause>5000||Math.Abs(x.gain)>18))throw new InvalidDataException("0.8.3 工程句子无效");
+  var ids=new HashSet<string>(d.assets.Select(a=>a.id),StringComparer.Ordinal);
+  if(ids.Count!=d.assets.Count||(!string.IsNullOrEmpty(d.active)&&!ids.Contains(d.active)))throw new InvalidDataException("素材 ID 重复或活动卡失联");
+  if(d.lines.Any(x=>x==null||x.id<1||x.id>=d.next||x.text==null||(!string.IsNullOrEmpty(x.card)&&!ids.Contains(x.card)))||
+     d.next<1||d.lines.Select(x=>x.id).Distinct().Count()!=d.lines.Count)throw new InvalidDataException("句子编号、序号或音色卡引用无效");
+  if(d.lines.Any(x=>x==null||float.IsNaN(x.gain)||x.pause<0||x.pause>5000||Math.Abs(x.gain)>18))throw new InvalidDataException("0.8.3 工程句子无效");
  }
  static string migrationRemapPath084(string path,string oldRoot,string newRoot){
   if(string.IsNullOrEmpty(path))return path;
@@ -117,6 +139,8 @@ partial class MainWindow {
   if(migrationUnder084(sourceDir,profiles))throw new InvalidDataException("不能从当前 0.8.4 档案读取整库迁移");
   string pref=Path.Combine(sourceDir,"preferences-v083.json");
   if(!File.Exists(pref)||(File.GetAttributes(pref)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("所选目录缺少 preferences-v083.json");
+  plainMigrationPath084(pref);
+  string prefHash=migrationHashFile084(pref);
   var data=json.Deserialize<Config>(migrationReadText084(pref,2L*1024*1024));
   validateMigrationConfig084(data);
   data.catalogs=new Dictionary<string,string>();
@@ -129,20 +153,38 @@ partial class MainWindow {
   data.recipient084=new Dictionary<string,bool>();
   data.retry084=false;data.fallback084="";
   var plan=new ProfileMigrationPlan084{config=data,sourceDir=sourceDir,presetCount=data.presets.Count,sceneCount=data.scenes.Count,voiceCount=data.voices.Count+data.refs.Count};
+  plan.hashes.Add(pref,prefHash);
+  plan.targetConfig=optionalHash084(cfg);plan.targetProject=optionalHash084(projectFile);
   string projectPath=Path.Combine(sourceDir,"Dubbing-083.json");
   if(File.Exists(projectPath)){
    if((File.GetAttributes(projectPath)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("配音工程不能是重解析文件");
+   plainMigrationPath084(projectPath);
+   plan.hashes.Add(projectPath,migrationHashFile084(projectPath));
    var d=json.Deserialize<Dub>(migrationReadText084(projectPath,16L*1024*1024));
    validateMigrationProject084(d);
    plan.project=d;plan.hasProject=true;plan.oldDubDir=Path.Combine(sourceDir,"Dubbing-083");
    do{plan.assetDir=Path.Combine(dubDir,"import-"+Guid.NewGuid().ToString("N").Substring(0,12));}
    while(Directory.Exists(plan.assetDir)||File.Exists(plan.assetDir));
+   var lengths=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+   Action<string,Asset> inspectFile=(path,assetItem)=>{
+    if(string.IsNullOrWhiteSpace(path))throw new InvalidDataException("素材缺少路径");
+    if(!migrationUnder084(path,plan.oldDubDir)){plan.externalRefs++;return;}
+    string full=Path.GetFullPath(path);plainMigrationPath084(full);
+    int length;
+    if(!lengths.TryGetValue(full,out length)){
+     plan.hashes.Add(full,migrationHashFile084(full));
+     length=decode(full).Length;lengths.Add(full,length);plan.internalFiles.Add(full);
+    }
+    if(assetItem!=null&&(assetItem.end>length||File.GetLastWriteTimeUtc(full).Ticks!=assetItem.stamp))
+     throw new InvalidDataException("素材时间已变化或选区超出音频");
+   };
+   foreach(var a in d.assets)inspectFile(a.path,a);
+   foreach(var c in d.lines){
+    if(!string.IsNullOrEmpty(c.audio))inspectFile(c.audio,null);
+    if(!string.IsNullOrEmpty(c.old))inspectFile(c.old,null);
+   }
    migrationRemapProject084(d,plan.oldDubDir,plan.assetDir);
    plan.cueCount=d.lines.Count;plan.assetCount=d.assets.Count;
-   if(Directory.Exists(plan.oldDubDir)){
-    if((File.GetAttributes(plan.oldDubDir)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("配音素材目录不能是重解析目录");
-    plan.internalFiles.AddRange(Directory.EnumerateFiles(plan.oldDubDir,"*",SearchOption.AllDirectories));
-   }
   }
   return plan;
  }
@@ -154,6 +196,13 @@ partial class MainWindow {
  }
  void applyProfile084(ProfileMigrationPlan084 plan,int interruptAt){
   if(plan==null||plan.config==null)throw new InvalidDataException("迁移计划为空");
+  if(File.Exists(migrationMarker084)||optionalHash084(cfg)!=plan.targetConfig||optionalHash084(projectFile)!=plan.targetProject||
+     plan.hashes.Any(pair=>optionalHash084(pair.Key)!=pair.Value))throw new IOException("预览后档案已改变，请重新检查");
+  if(plan.hasProject&&plan.externalRefs>0)throw new InvalidDataException("存在未核对的外部引用，请保留当前工程");
+  if(plan.hasProject&&(Directory.Exists(plan.assetDir)||File.Exists(plan.assetDir)))throw new IOException("候选目录已存在");
+  plainMigrationPath084(home);
+  if(Directory.Exists(dubDir))plainMigrationPath084(dubDir);
+  if(Directory.Exists(migrationRoot084))plainMigrationPath084(migrationRoot084);
   string id=Guid.NewGuid().ToString("N");
   string stage=Path.Combine(migrationRoot084,id);
   Directory.CreateDirectory(stage);
@@ -171,6 +220,15 @@ partial class MainWindow {
    migrationCopy084(projectFile,journal.projectBackup);
    journal.projectHash=migrationHashFile084(journal.projectBackup);
   }
+  string configText=json.Serialize(plan.config),projectText=plan.hasProject?json.Serialize(plan.project):null;
+  journal.candidateConfig=migrationHash084(Encoding.UTF8.GetBytes(configText));
+  if(plan.hasProject)journal.candidateProject=migrationHash084(Encoding.UTF8.GetBytes(projectText));
+  if(plan.hasProject){
+   string manifest=Path.Combine(stage,"assets.json");
+   migrationWriteText084(manifest,json.Serialize(plan.internalFiles.ToDictionary(
+    path=>path.Substring(plan.oldDubDir.Length+1),path=>plan.hashes[path])));
+   journal.manifestHash=migrationHashFile084(manifest);
+  }
   migrationWriteText084(migrationMarker084,json.Serialize(journal));
   if(plan.hasProject){
    string oldRoot=Path.GetFullPath(plan.oldDubDir).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
@@ -179,14 +237,15 @@ partial class MainWindow {
     string full=Path.GetFullPath(source);
     string rel=full.Substring(oldRoot.Length).TrimStart(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
     string dest=Path.Combine(plan.assetDir,rel);
-    migrationCopy084(source,dest);
-    if(migrationHashFile084(source)!=migrationHashFile084(dest))throw new IOException("迁移素材校验失败");
+    plainMigrationPath084(source);migrationCopy084(source,dest);
+    if(plan.hashes[source]!=migrationHashFile084(dest))throw new IOException("迁移素材校验失败");
    }
   }
-  migrationWriteText084(cfg,json.Serialize(plan.config));
+  if(optionalHash084(cfg)!=plan.targetConfig||optionalHash084(projectFile)!=plan.targetProject)throw new IOException("备份期间档案已变化");
+  migrationWriteText084(cfg,configText);
   if(interruptAt==1)throw new IOException("模拟中断：配置已写入，配音工程未写入");
   if(plan.hasProject){
-   migrationWriteText084(projectFile,json.Serialize(plan.project));
+   migrationWriteText084(projectFile,projectText);
    if(interruptAt==2)throw new IOException("模拟中断：数据已写入，事务尚未确认");
   }
   var checkConfig=json.Deserialize<Config>(File.ReadAllText(cfg));
@@ -227,25 +286,51 @@ partial class MainWindow {
   if(!File.Exists(migrationMarker084))return true;
   try{
    string text;
+   plainMigrationPath084(migrationMarker084);
    using(var stream=File.OpenRead(migrationMarker084))text=new UTF8Encoding(false,true).GetString(ReadAllLimited084(stream,65536));
    var journal=json.Deserialize<ProfileMigrationJournal084>(text);
    if(journal==null||journal.schemaVersion!=1||string.IsNullOrEmpty(journal.id))throw new InvalidDataException("迁移事务文件无效");
-   string root=Path.GetFullPath(migrationRoot084).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
-   if(journal.hadPreferences){
-    if(!migrationUnder084(journal.preferencesBackup,root)||!File.Exists(journal.preferencesBackup)||migrationHashFile084(journal.preferencesBackup)!=journal.preferencesHash)throw new IOException("偏好备份校验失败");
-    migrationWrite084(cfg,File.ReadAllBytes(journal.preferencesBackup));
-   }else if(File.Exists(cfg))File.Delete(cfg);
-   if(journal.rewroteProject){
-    if(journal.hadProject){
-     if(!migrationUnder084(journal.projectBackup,root)||!File.Exists(journal.projectBackup)||migrationHashFile084(journal.projectBackup)!=journal.projectHash)throw new IOException("工程备份校验失败");
-     migrationWrite084(projectFile,File.ReadAllBytes(journal.projectBackup));
-    }else if(File.Exists(projectFile))File.Delete(projectFile);
+   Guid token;
+   if(!Guid.TryParseExact(journal.id,"N",out token)||journal.stageDir!=Path.Combine(migrationRoot084,journal.id))
+    throw new IOException("事务目录无效");
+   plainMigrationPath084(journal.stageDir);
+   Action<string,string,string> verify=(file,name,hash)=>{
+    if(file!=Path.Combine(journal.stageDir,name)||string.IsNullOrEmpty(hash)||optionalHash084(file)!=hash)
+     throw new IOException("备份校验失败");
+   };
+   if(!journal.hadPreferences&&journal.preferencesHash!=null||!journal.hadProject&&journal.projectHash!=null)throw new IOException("原件记录不一致");
+   if(journal.hadPreferences)verify(journal.preferencesBackup,"preferences.bak",journal.preferencesHash);
+   if(journal.rewroteProject&&journal.hadProject)verify(journal.projectBackup,"dubbing.bak",journal.projectHash);
+   Action<string,string,string> unchanged=(file,original,candidate)=>{
+    string actual=optionalHash084(file);
+    if(actual!=original&&(candidate==null||actual!=candidate))throw new IOException("当前文件已变化或旧事务缺少摘要，保留待核");
+   };
+   unchanged(cfg,journal.preferencesHash,journal.candidateConfig);
+   if(journal.rewroteProject)unchanged(projectFile,journal.projectHash,journal.candidateProject);
+   var cleanup=new List<string>();
+   string dir=journal.assetDir;
+   if(!string.IsNullOrEmpty(dir)){
+    if(!journal.rewroteProject||Path.GetDirectoryName(dir)!=dubDir||
+       !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(dir),@"\Aimport-[a-f0-9]{12}\z"))throw new IOException("候选目录无效");
+    string manifest=Path.Combine(journal.stageDir,"assets.json");
+    verify(manifest,"assets.json",journal.manifestHash);
+    var items=json.Deserialize<Dictionary<string,string>>(migrationReadText084(manifest,16L*1024*1024));
+    foreach(var pair in items){
+     string file=Path.GetFullPath(Path.Combine(dir,pair.Key));
+     if(!migrationUnder084(file,dir)||Path.IsPathRooted(pair.Key))throw new IOException("候选路径无效");
+     if(File.Exists(file)&&optionalHash084(file)==pair.Value)cleanup.Add(file);
+    }
    }
-   if(!string.IsNullOrEmpty(journal.assetDir)){
-    string assetRoot=Path.GetFullPath(dubDir).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
-    string assetDir=Path.GetFullPath(journal.assetDir).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
-    if(!migrationUnder084(assetDir,dubDir)||assetDir.Equals(assetRoot,StringComparison.OrdinalIgnoreCase))throw new IOException("迁移素材目录无效");
-    if(Directory.Exists(assetDir))Directory.Delete(assetDir,true);
+   if(journal.hadPreferences)migrationWrite084(cfg,File.ReadAllBytes(journal.preferencesBackup));
+   else if(File.Exists(cfg))File.Delete(cfg);
+   if(journal.rewroteProject){
+    if(journal.hadProject)migrationWrite084(projectFile,File.ReadAllBytes(journal.projectBackup));
+    else if(File.Exists(projectFile))File.Delete(projectFile);
+   }
+   foreach(string file in cleanup)File.Delete(file);
+   if(!string.IsNullOrEmpty(dir)&&Directory.Exists(dir)){
+    plainMigrationPath084(dir);
+    if(!Directory.EnumerateFileSystemEntries(dir).Any())Directory.Delete(dir,false);
    }
    File.Delete(migrationMarker084);
    return true;

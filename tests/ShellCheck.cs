@@ -264,8 +264,8 @@ class ShellCheck {
   var oldHome=(string)h.GetValue(null);
   var beforeImport=Path.Combine(oldHome,"preferences-v084.json.before-import");
   Check(File.Exists(beforeImport));
-  var migTarget=Path.Combine(Path.GetTempPath(),"vm-r64-target-"+Guid.NewGuid().ToString("N"));
-  var migSource=Path.Combine(Path.GetTempPath(),"vm-r64-source-"+Guid.NewGuid().ToString("N"));
+  var migTarget=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"vm-r64-target-"+Guid.NewGuid().ToString("N"));
+  var migSource=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"vm-r64-source-"+Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(migTarget);
   Directory.CreateDirectory(Path.Combine(migSource,"Dubbing-083"));
   string targetCfg=Path.Combine(migTarget,"preferences-v084.json");
@@ -292,7 +292,23 @@ class ShellCheck {
   var migWin=(Window)Activator.CreateInstance(type,true);
   var planMethod=type.GetMethod("planProfile084",flags);
   var applyMethod=type.GetMethod("applyProfile084",flags);
+  string unused=Path.Combine(migSource,"Dubbing-083","unused.txt");
+  File.WriteAllText(unused,"never import");
+  string project083=Path.Combine(migSource,"Dubbing-083.json");
+  foreach(string badProject in new[]{sourceProject.Replace("\"end\":4800","\"end\":4801"),sourceProject.Replace("\"card\":\"\"","\"card\":\"absent\""),sourceProject.Replace("\"next\":2","\"next\":1"),sourceProject.Replace(stamp.ToString(),"1")}){
+   File.WriteAllText(project083,badProject,new UTF8Encoding(false));
+   bool refused=false;
+   try{planMethod.Invoke(migWin,new object[]{migSource});}catch(TargetInvocationException ex){refused=ex.InnerException is InvalidDataException;}
+   Check(refused);
+  }
+  File.WriteAllText(project083,sourceProject,new UTF8Encoding(false));
   var migPlan=planMethod.Invoke(migWin,new object[]{migSource});
+  File.AppendAllText(project083," ");
+  bool stale=false;
+  try{applyMethod.Invoke(migWin,new object[]{migPlan,0});}catch(TargetInvocationException ex){stale=ex.InnerException is IOException;}
+  Check(stale&&File.ReadAllBytes(targetCfg).SequenceEqual(oldCfgBytes)&&!File.Exists(Path.Combine(migTarget,"profile-migration-084.json")));
+  File.WriteAllText(project083,sourceProject,new UTF8Encoding(false));
+  Console.WriteLine("PASS R64 rejects invalid cue, card, stamp, audio bounds and stale preview");
   bool crashed=false;
   try{applyMethod.Invoke(migWin,new object[]{migPlan,1});}
   catch(TargetInvocationException ex){crashed=ex.InnerException is IOException;}
@@ -302,7 +318,15 @@ class ShellCheck {
   Check(!File.ReadAllBytes(targetCfg).SequenceEqual(oldCfgBytes));
   Check(File.ReadAllBytes(targetProject).SequenceEqual(oldProjectBytes));
   string assetDir=(string)migPlan.GetType().GetField("assetDir").GetValue(migPlan);
-  Check(Directory.Exists(assetDir));
+  Check(Directory.Exists(assetDir)&&!File.Exists(Path.Combine(assetDir,"unused.txt"))&&Directory.GetFiles(assetDir).Length==1);
+  string backup=Directory.GetFiles(Path.Combine(migTarget,"Migration084"),"dubbing.bak",SearchOption.AllDirectories).Single();
+  byte[] originalBackup=File.ReadAllBytes(backup);
+  File.AppendAllText(backup,"damage");
+  string activeHash=sha(targetCfg);
+  Check(!(bool)type.GetMethod("recoverMigration084",flags).Invoke(migWin,null));
+  Check(File.Exists(marker)&&sha(targetCfg)==activeHash&&File.ReadAllBytes(targetProject).SequenceEqual(oldProjectBytes));
+  File.WriteAllBytes(backup,originalBackup);
+  Console.WriteLine("PASS R64 damaged second backup leaves both current files untouched");
   type.GetField("logged",flags).SetValue(migWin,false);
   migWin.Close();
   var migRestart=(Window)Activator.CreateInstance(type,true);
@@ -312,6 +336,16 @@ class ShellCheck {
   Check(!Directory.Exists(assetDir));
   Check(sha(Path.Combine(migSource,"preferences-v083.json"))==srcCfgHash);
   Check(sha(Path.Combine(migSource,"Dubbing-083.json"))==srcProjHash);
+  var secondPlan=planMethod.Invoke(migRestart,new object[]{migSource});
+  try{applyMethod.Invoke(migRestart,new object[]{secondPlan,2});throw new Exception("no simulated interruption");}
+  catch(TargetInvocationException ex){Check(ex.InnerException is IOException);}
+  string dir2=(string)secondPlan.GetType().GetField("assetDir").GetValue(secondPlan);
+  string other=Path.Combine(dir2,"other.txt");
+  File.WriteAllText(other,"preserve");
+  Check((bool)type.GetMethod("recoverMigration084",flags).Invoke(migRestart,null));
+  Check(File.ReadAllText(other)=="preserve"&&!File.Exists(Path.Combine(dir2,"old.wav")));
+  Check(!File.Exists(marker)&&File.ReadAllBytes(targetCfg).SequenceEqual(oldCfgBytes)&&File.ReadAllBytes(targetProject).SequenceEqual(oldProjectBytes));
+  Console.WriteLine("PASS R64 second interruption restores both files and preserves unrelated files");
   var plan2=planMethod.Invoke(migRestart,new object[]{migSource});
   applyMethod.Invoke(migRestart,new object[]{plan2,0});
   type.GetMethod("openProfile",flags).Invoke(migRestart,null);
