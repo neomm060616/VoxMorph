@@ -40,6 +40,7 @@ class LiveSendCheck {
    captureSeconds=args.Length>2?int.Parse(args[2]):16;
    capturePrefix=args.Length>3?Path.GetFullPath(args[3]):Path.Combine(Path.GetTempPath(),"vm-r26-live-"+Guid.NewGuid().ToString("N"));
    mode=args.Length>4?args[4].ToLowerInvariant():"dsp";
+   if(mode=="ai-vst-b2"){dualAI=true;}
    if(mode=="ai-b2"){dualAI=true;mode="ai-host-kill";}
    if(newAiFault())captureSeconds=Math.Max(captureSeconds,45);
    voiceFile=args.Length>5&&args[5]!=""?Path.GetFullPath(args[5]):"";
@@ -96,7 +97,7 @@ class LiveSendCheck {
  }
  static bool dualAI;
  static bool newAiFault(){
-  return mode=="ai-timeout"||mode=="ai-timeout-retry"||mode=="ai-model"||mode=="ai-model-retry"||mode=="ai-shared"||
+  return mode=="ai-vst-b2"||mode=="ai-timeout"||mode=="ai-timeout-retry"||mode=="ai-model"||mode=="ai-model-retry"||mode=="ai-shared"||
    mode=="ai-host-kill"||mode=="ai-host-hang"||mode=="ai-host-cmd-hang";
  }
  static Process StartCapture(string wav,string meta,string device,int channels=1,int seconds=-1){
@@ -263,6 +264,11 @@ class LiveSendCheck {
   if(!retryWanted)conf.GetType().GetField("retry084",flags).SetValue(conf,false);
   if(modelMode&&dir.IndexOf("r26-model-test",StringComparison.OrdinalIgnoreCase)<0)
    throw new Exception("model-loss test requires an isolated r26-model-test portable copy, got dir="+dir);
+  if(mode=="ai-vst-b2"){
+   string plugin=Path.Combine(Path.GetDirectoryName(captureExe),"gain084.vst3");
+   if(!File.Exists(plugin))throw new Exception("build tests/gain084.cpp first");
+   type.GetField("effectPath084",flags).SetValue(w,plugin);
+  }
   if(aiMode)Call(w,"selectEngine",new object[]{true,false});
   Call(w,"toggle");
   if(aiMode){
@@ -411,6 +417,27 @@ class LiveSendCheck {
      throw new Exception("AI retry did not respect consent/send lock");
     await Task.Delay(800);
     if(!(bool)Get(w,"sendMuted"))throw new Exception("AI retry reopened send");
+   }else if(mode=="ai-vst-b2"){
+    if((int)type.GetMethod("effectState084",flags).Invoke(null,null)!=1440)throw new Exception("VST latency mismatch");
+    int killed=0;
+    using(var search=new System.Management.ManagementObjectSearcher("SELECT ProcessId,CommandLine FROM Win32_Process WHERE Name='VoxMorph.exe' AND ParentProcessId="+Process.GetCurrentProcess().Id))
+    using(var rows=search.Get()){
+     foreach(System.Management.ManagementObject row in rows){
+      if(!Convert.ToString(row["CommandLine"]).Contains(" --effect-084 "))continue;
+      using(var child=Process.GetProcessById(Convert.ToInt32(row["ProcessId"]))){
+       if(!string.Equals(child.MainModule.FileName,type.Assembly.Location,StringComparison.OrdinalIgnoreCase))throw new Exception("unexpected VST worker");
+       Mark("fault");child.Kill();killed++;
+      }
+     }
+    }
+    if(killed!=1)throw new Exception("no unique effect worker");
+    await WaitUntil(w,delegate{return !(bool)Get(w,"running");},10000,"effect worker exit did not stop engine");
+    string why=(string)Get(w,"error");
+    if(!(bool)Get(w,"sendMuted")||!why.Contains("VST3"))throw new Exception("effect fault not locked: "+why);
+    notes.Add("VST3 worker terminated, locked: "+why);
+    await Task.Delay(250);Mark("fault-from");await Task.Delay(800);Mark("fault-to");
+    await RecoverAiSend(w);
+    if((int)type.GetMethod("effectState084",flags).Invoke(null,null)!=1440)throw new Exception("effect missing after restart");
    }else if(mode=="ai-host-kill"){
     uint hp=(uint)type.GetMethod("audioHostPid084",flags).Invoke(null,null);
     if(hp==0)throw new Exception("audio host pid is zero");
