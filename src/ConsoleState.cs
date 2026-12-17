@@ -19,6 +19,7 @@ class Board {
  public bool repeat,exclusive,micExclusive;
  public string aux="",virtualIn="";
  public bool[] mono=new bool[10];
+ public float[] enhance=new float[2];
  public float[] tone=new float[3];
  public int tap=1,listen;
 }
@@ -34,6 +35,9 @@ partial class MainWindow {
  [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int matrixPlan(int[] ids,string track,string sample);
  [DllImport(dll)] static extern void publish(int open);
  [DllImport(dll)] static extern void transport(int file,int command,int repeat);
+ [DllImport(dll)] static extern void matrixStereo086([Out]double[] data);
+ readonly double[] stereo086=new double[40];
+ bool stereoAvailable=true;
  readonly double[] boardMeters=new double[43];
  readonly string[] buses={"A1","A2","A3","B1","B2"};
  string[] channels{get{return new[]{"麦克风","变声后",string.IsNullOrEmpty(board.virtualIn)?"系统声音":"虚拟输入",string.IsNullOrEmpty(board.aux)?"伴奏":"硬件输入 2","音效"};}}
@@ -42,6 +46,7 @@ partial class MainWindow {
  readonly int[] upper={12,100,1,1,31,1,500,20000,16000,10,15,1,100,100,999,90,0,12};
  void validateBoard(Board b){
   if(b==null||b.names==null||b.names.Length!=5||b.channels==null||b.channels.Length!=5||b.gains==null||b.gains.Length!=5||b.cuts==null||b.cuts.Length!=5||b.listen<0||b.listen>2||b.tap<0||b.tap>9)throw new InvalidDataException("混音参数不完整");
+  if(b.enhance==null||b.enhance.Length!=2||!b.enhance.All(x=>x>=0&&x<=10))throw new InvalidDataException("人声增强参数无效");
   if(b.mono==null||b.mono.Length!=10||b.tone==null||b.tone.Length!=3||!b.tone.All(x=>Math.Abs(x)<=12))throw new InvalidDataException("通道数据无效");
   for(int i=0;i<5;i++){
    var v=b.channels[i];
@@ -64,6 +69,13 @@ partial class MainWindow {
   float[] packed=new float[115];
   for(int i=0;i<5;i++){
    Array.Copy(board.channels[i],0,packed,18*i,18);
+   // Linked values only override the snapshot. Manual rack settings stay intact.
+   if(i<2&&board.enhance[i]>0){
+    float amount=board.enhance[i];
+    packed[18*i+5]=1;
+    packed[18*i+16]=-80+4.5f*amount;
+    packed[18*i+17]=1+.5f*amount;
+   }
    packed[90+i*2]=board.gains[i];packed[91+i*2]=board.cuts[i]?1:0;
   }
   packed[100]=board.tap;packed[101]=solo?2:board.listen;
@@ -180,6 +192,7 @@ partial class MainWindow {
  void tickMatrix(){
   if(running){
    matrixRead(boardMeters);
+   if(stereoAvailable)try{matrixStereo086(stereo086);}catch(EntryPointNotFoundException){stereoAvailable=false;render();}
    if(!sendMuted&&boardMeters[37]!=0){lockSend("发送已静音，请检查推理欠载或 DSP 强度后重新开启");render();}
   }
   if(page==4&&refreshBoard!=null)refreshBoard();

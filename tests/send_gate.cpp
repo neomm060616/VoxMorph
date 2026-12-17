@@ -64,6 +64,20 @@ int main(){
  assert(mixed[0].data[239].l<0&&mixed[3].data[239].l>0&&mixed[4].data[239].l>0);
  audition084(nullptr);assert(!ear084.prepare(pkt,1));
  puts("PASS scope and ear-only routing");
+ // No devices: exercise real summing with both raw channels assigned to every bus.
+ auxOpen=true;auxFeed.reset();StereoBlock rawBlock{};rawBlock.n=480;
+ for(auto& pair:rawBlock.data)pair={.35f,.35f};
+ for(int i=0;i<4;i++)assert(auxFeed.fifo.put(rawBlock));
+ matrix.strips[0][4]=matrix.strips[3][4]=31;
+ matrix.strips[1][4]=0;
+ fill_n(stripsAudio[0],pkt.n,Pair{.2f,.2f});
+ distribute(pkt,false,false);
+ assert(stripsAudio[3][239].l>0&&mixed[0].data[239].l>0);
+ for(int b:{3,4})for(int n=0;n<pkt.n;n++)assert(mixed[b].data[n].l==0&&mixed[b].data[n].r==0);
+ matrix.strips[1][4]=24;matrix.strips[0][3]=1;
+ distribute(pkt,false,false);
+ for(int b:{3,4})assert(mixed[b].data[239].l>0);
+ puts("PASS mic and hardware 2 isolated from B1/B2, monitor solo preserves wet sends");
  float ctl[ControlCount]{};ctl[Eq]=1;ctl[PostGain]=99;
  assert(configure(ctl,nullptr,nullptr)==0&&knobs[Eq].load()==0&&knobs[PostGain].load()==0);
  ctl[PostGain]=0;

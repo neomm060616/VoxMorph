@@ -1,4 +1,6 @@
-# VoxMorph 0.8.5 · Windows x64 工作台版
+# VoxMorph 0.8.6 · Windows x64 工作台版
+
+[更新日志](CHANGELOG.md) · [专业调音台操作与验证](docs/mixer086.md)
 
 VoxMorph 是一个在本机运行的 Windows 变声与配音工作台。用 DSP 或 RVC 实时变声，试听当前参数和建议参数的区别，再决定是否应用；配音可逐句试听，只重生成改过的句子。
 
@@ -13,6 +15,10 @@ VoxMorph runs locally on Windows. It combines real-time DSP/RVC voice changing, 
 变声工作台、配音工作台、音色与素材库、专业调音台、设置中心共用设备、预设与运行状态。初始引擎为低延迟 DSP。侧栏切页保持当前音频链，显式换引擎会释放旧设备并关闭发送。蓝白与渐变紫主题保留。
 
 [历史版本 0.8.0 验收](docs/三模块对照与验收-0.8.0.md) · [构建与接入](INTEGRATION.md) · [第三方来源](docs/第三方来源.md)
+
+### 0.8.6 专业调音台
+
+在「通道与总线」中先选择设备，再检查 B1、B2 静音和外发状态。A 组用于本地监听，B 组用于通话或直播。切换到「外部 Remote」后，连接的是独立的 Voicemeeter。内置急停仅关闭内置外发。
 
 ### 0.8.5 AI 音色复刻
 

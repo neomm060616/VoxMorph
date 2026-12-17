@@ -38,17 +38,12 @@ struct StereoEq {
 void sumMono(Pair* data,int n){
  for(int i=0;i<n;i++)data[i].r=data[i].l=(data[i].l+data[i].r)*.5f;
 }
-struct MeterPair {
- atomic<float> rms{0},peak{0};
- void reset(){rms=peak=0;}
- void write(const Pair* data,int n){
-  float p=0;double energy=0;
-  for(int i=0;i<n;i++){float a=data[i].l,b=data[i].r;
-   p=max(p,max(abs(a),abs(b)));energy+=a*a+b*b;}
-  rms=float(sqrt(energy/max(1,n*2)));
-  float prev=peak;while(prev<p&&!peak.compare_exchange_weak(prev,p)){}
- }
-} meterBank[10];
+#include "meter086.hpp"
+MeterPair meterBank[10];
+// Preserve the original 43-value matrixRead ABI.
+API void matrixStereo086(double* view){
+ for(int i=0;i<10;i++)meterBank[i].readStereo(view+4*i);
+}
 StripFx racks[5];
 Pair stripsAudio[5][480];
 StereoBlock mixed[5];
