@@ -62,7 +62,32 @@ class PaletteCheck {
    Console.WriteLine("PASS palette {0}: 14 WPF routes rendered with focusable emergency button",theme);
   }
   Require(colors.Count==4&&scans==56,"colors");
+  var conf=get("conf");
+  var chosen=conf.GetType().GetField("selected").GetValue(conf);
+  var mic=get("mic");var output=get("dest");
+  call("go",new object[]{7});
+  var project=get("project");var draft=project.GetType().GetField("draft");
+  draft.SetValue(project,"fixture text");
+  int tab=(int)get("maskTab");
+  t.GetField("projectOk",flags).SetValue(w,false);
+  call("libraryTab",new object[]{tab==7?8:7});
+  Require((int)get("page")==7&&(int)get("maskTab")==tab&&(string)draft.GetValue(project)=="fixture text","failed save mutated navigation");
+  t.GetField("projectOk",flags).SetValue(w,true);
+  var metrics=(double[])get("metrics");metrics[7]=48000d*3661;
+  t.GetField("rec",flags).SetValue(w,true);
+  foreach(int page in new[]{0,3,4,7}){
+   call("go",new object[]{page});
+   Require(((TextBlock)get("state")).Text.Contains("01:01:01")&&(bool)get("rec"),"recording indicator");
+  }
+  t.GetField("rec",flags).SetValue(w,false);
+  Require((string)draft.GetValue(project)=="fixture text"&&get("mic")==mic&&get("dest")==output&&
+    chosen.Equals(conf.GetType().GetField("selected").GetValue(conf))&&!(bool)get("aiMode"),"roundtrip");
+  Require(File.ReadAllText(Path.Combine((string)get("home"),"Dubbing-084.json")).Contains("fixture text"),"draft save");
+  Console.WriteLine("PASS module roundtrip: draft persisted, device and preset unchanged, failed save blocks navigation, simulated 01:01:01 indication");
   t.GetField("clipBusy",flags).SetValue(w,true);
+  int priorTab=(int)get("tab");
+  call("navigateSection084",new object[]{3,priorTab==1?0:1});
+  Require((int)get("page")==7&&(int)get("tab")==priorTab,"busy tab");
   call("setPalette",new object[]{0});
   Require((int)t.GetProperty("paletteId",flags).GetValue(w,null)==3,"busy preserved");
   t.GetField("clipBusy",flags).SetValue(w,false);

@@ -233,7 +233,7 @@ partial class MainWindow {
    dial("Mid",board.tone[1],-12,12,0,"dB",x=>{board.tone[1]=x;syncConsole();}),
    dial("Treble",board.tone[2],-12,12,0,"dB",x=>{board.tone[2]=x;syncConsole();}),
    btn("均衡归零",()=>{Array.Clear(board.tone,0,3);syncConsole();render();}));
-  var rack=box(stack(row("* 10 130 10 130 10 169",select,null,on,null,reset,null,btn("引擎与多段 EQ",()=>{tab=0;go(3);})),line(),row("* 24 *",a,null,b),gap(),note,extra));
+  var rack=box(stack(row("* 10 130 10 130 10 169",select,null,on,null,reset,null,btn("引擎与多段 EQ",()=>{navigateSection084(3,0);})),line(),row("* 24 *",a,null,b),gap(),note,extra));
   rack.MinWidth=850;return rack;
  }
  F preferencesPane(List<Action> actions){
@@ -275,7 +275,7 @@ partial class MainWindow {
   }
   list.Children.Add(pad(miniButton(listening?"关监听":"开监听",()=>{listening=!listening;raw=solo=false;apply();render();},listening),0,0,8,0));
   ((Button)list.Children[list.Children.Count-1]).IsEnabled=running&&hasMonitor();
-  list.Children.Add(miniButton("送麦检查",()=>{tab=1;go(3);}));
+  list.Children.Add(miniButton("送麦检查",()=>{navigateSection084(3,1);}));
   top.Children.Add(list);top.Children.Add(gap(9));
   var root=new DockPanel();DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
   remoteTab=boardView==4;

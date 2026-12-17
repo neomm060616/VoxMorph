@@ -15,7 +15,7 @@ partial class MainWindow {
  DateTime playStart;
  double playLength;
  int navPage(){return page==3||page==5?0:page==2?1:page;}
- void libraryTab(int id){maskTab=id;go(6);}
+ void libraryTab(int id){navigateSection084(6,id);}
  void workspaceKeys(object sender,KeyEventArgs e){
   if(logged && e.Key==Key.F12 && Keyboard.Modifiers==ModifierKeys.Control){
    e.Handled=true;if(!e.IsRepeat&&!emergency)emergencyAction(false);return;
@@ -33,8 +33,8 @@ partial class MainWindow {
   var bar=new WrapPanel();
   Action<string,bool,Action> add=(name,on,action)=>bar.Children.Add(pad(btn(name,action,on?"selected":"plain"),0,0,6,0));
   if(navPage()==0){
-   add("调音对比",page==0&&!showLive,()=>{showLive=false;go(0);});
-   add("实时变声",page==0&&showLive,()=>{showLive=true;go(0);});
+   add("调音对比",page==0&&!showLive,()=>{navigateSection084(0,0);});
+   add("实时变声",page==0&&showLive,()=>{navigateSection084(0,1);});
    add("专业参数",page==3,()=>go(3));add("RVC 参数",page==5,()=>go(5));
   }else if(navPage()==1){
    add("设备与路由",page==1,()=>go(1));add("偏好与诊断",page==2,()=>go(2));
@@ -139,7 +139,7 @@ partial class MainWindow {
   if(category==1){
    foreach(var name in new[]{"Mp226","Fp231"}){
     var path=Path.Combine(validationFolder("本地模型"),name);
-    add(name=="Mp226"?"男声  p226":"女声  p231",missing(path,rvcModels)==""?"RVC v2  /  本地 ONNX":"缺少模型文件",btn("用于变声",()=>{chooseLocal(name);if(isRvc&&modelDir==path){showLive=false;go(0);}},"accent"));
+    add(name=="Mp226"?"男声  p226":"女声  p231",missing(path,rvcModels)==""?"RVC v2  /  本地 ONNX":"缺少模型文件",btn("用于变声",()=>{chooseLocal(name);if(isRvc&&modelDir==path){navigateSection084(0,0);}},"accent"));
    }
    foreach(var entry in conf.imports.Where(e=>e.Key!="Mp226"&&e.Key!="Fp231")){
     var item=entry;add(item.Key,"RVC  /  已导入",btn("使用模型",()=>{
@@ -150,13 +150,13 @@ partial class MainWindow {
    }
   }else{
    if(category==0)foreach(var key in conf.refs.Keys){
-    string name=key;add(name,"MeanVC2  /  参考声纹",btn("用于实时变声",()=>{if(running||externalRvcActive){error="请先停止变声";return;}selectEngine(true,true);if(refMode){selectReference(name);showLive=true;go(0);}}));
+    string name=key;add(name,"MeanVC2  /  参考声纹",btn("用于实时变声",()=>{if(running||externalRvcActive){error="请先停止变声";return;}selectEngine(true,true);if(refMode){selectReference(name);navigateSection084(0,1);}}));
    }
    foreach(var item in project.assets.AsEnumerable().Reverse().Where(x=>category==0?x.prompt!="":category==3?x.source=="生成":x.prompt==""&&x.source!="生成")){
     var x=item;
     add(x.name,(x.prompt!=""?"QwenTTS  /  ":x.source+"  /  ")+timeAt(x.end-x.start)+" 秒",
      row("* 6 * 6 *",btn("试听",()=>previewAsset(x)),null,
-      btn(x.prompt!=""?"配音":"作原声",()=>{if(x.prompt!=""){project.active=x.id;saveProject();go(7);}else{showLive=false;go(0);useAsset(x,false);}},"accent"),null,
+      btn(x.prompt!=""?"配音":"作原声",()=>{if(x.prompt!=""){project.active=x.id;saveProject();go(7);}else{navigateSection084(0,0);useAsset(x,false);}},"accent"),null,
       btn("作参考",()=>{openCardEditor();useAsset(x,true);})));
    }
   }

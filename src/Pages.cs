@@ -38,7 +38,7 @@ partial class MainWindow {
  }
  F sw(int i,string label){return btn(label+(val[i]>0?"  ✓":"  关"),delegate{val[i]=1-val[i];apply();render();},val[i]>0?"selected":"");}
  F effects(){
-  if(refMode)return box(stack(title("参考音色"),gap(),T(conf.refName),gap(),T(validId(mix)?"MeanVC2 · 本地声纹已就绪":"请先在工作台创建音色",15,"sub"),gap(),btn("调音工作台",()=>{tab=2;go(3);},"accent")));
+  if(refMode)return box(stack(title("参考音色"),gap(),T(conf.refName),gap(),T(validId(mix)?"MeanVC2 · 本地声纹已就绪":"请先在工作台创建音色",15,"sub"),gap(),btn("调音工作台",()=>{navigateSection084(3,2);},"accent")));
   if(aiMode){
    var path=T(modelDir,14,"sub");path.ToolTip=modelDir;
    var browse=btn("选择模型目录",delegate{
@@ -92,13 +92,13 @@ partial class MainWindow {
     refMode?"MeanVC2   /   从授权录音提取音色，实时转换新语句":
     aiMode?"RVC v2   /   本地 ONNX 模型，兼容 .pth 可在 RVC 页转换":"原生 DSP   /   适合低延迟通话，支持音高和共振峰调节",14,"sub")));
   var left=stack(modes,gap(),deviceBox(false),gap(),box(row("1.2* 10 114 *",run,null,mute,engine)),gap(),
-   box(stack(row("* 140",title("实时电平"),btn("混音与送麦",()=>{tab=1;go(3);},"accent")),gap(14),meter(0),gap(12),meter(1),line(),
+   box(stack(row("* 140",title("实时电平"),btn("混音与送麦",()=>{navigateSection084(3,1);},"accent")),gap(14),meter(0),gap(12),meter(1),line(),
    row("* 130",label("metrics.latency",aiMode?"单块推理耗时":"内部处理耗时"),latency))));
   F list;
   if(refMode)list=conf.refs.Count==0?box(T(conf.refName,15,"sub"),"field",10):combo(conf.refs.Keys.Concat(new[]{conf.refName}).Distinct(),conf.refName,x=>{if(conf.refs.ContainsKey(x))selectReference(x);});
   else if(aiMode)list=combo(new[]{"默认音色"}.Concat(conf.voices.Keys).Concat(new[]{conf.aiName}).Distinct(),conf.aiName,x=>{if(x=="默认音色"||conf.voices.ContainsKey(x))voice(x);});
   else list=combo(defaults.Keys.Concat(conf.presets.Keys).Concat(new[]{conf.selected}).Distinct(),conf.selected,x=>{if(defaults.ContainsKey(x)||conf.presets.ContainsKey(x))choose(x);});
-  var quick=btn(refMode?"导入与分析录音":"调音工作台",()=>{tab=0;if(refMode)maskTab=3;go(refMode?6:3);},"main");
+  var quick=btn(refMode?"导入与分析录音":"调音工作台",()=>{if(refMode)libraryTab(3);else navigateSection084(3,0);},"main");
   var presets=box(stack(row("* 108",title(refMode?"本地音色":"当前预设"),btn("另存预设",storePreset)),gap(13),list,gap(),
     T(refMode?(validId(mix)?"音色特征已就绪":"请先导入本人或获授权的录音"):aiMode?(string.IsNullOrEmpty(conf.modelDir)?"VCTK · All F   /   40 kHz":"自选模型   /   "+new DirectoryInfo(modelDir).Name):
     "音高 "+val[0].ToString("+0.#;-0.#;0")+" 半音     共振峰 "+val[1].ToString("+0.#;-0.#;0")+"     强度 "+val[2].ToString("0")+"%",15,"sub"),gap(),quick));
@@ -122,7 +122,7 @@ partial class MainWindow {
   var route=T(viaMixer?"在官方面板把当前输入送往指定总线，再在通话软件选择最终发布端。":
     routed?"在聊天或游戏的麦克风设置中选择下方录音端。":"仅在本机试听和录制。要送入其他应用，请选 CABLE Input。",15,"sub");
   route.TextWrapping=TextWrapping.Wrap;
-  return stack(deviceBox(true),gap(),box(stack(row("* 164",title("送麦路径"),btn("本地读回检查",()=>{tab=1;go(3);},"accent")),
+  return stack(deviceBox(true),gap(),box(stack(row("* 164",title("送麦路径"),btn("本地读回检查",()=>{navigateSection084(3,1);},"accent")),
    gap(),route,gap(),row("* 18 *",stack(T("播放端  ·  本程序写入",14,"sub"),gap(8),routeLabel),null,
    stack(T("录音端  ·  目标应用接收",14,"sub"),gap(8),T(targetMic,15,"ink",true))),line(),
    row("* 132 *",label("audio.monitor","耳机监听"),listenButton(),pad(T("对端未验证，需在实际通话中确认",14,"sub"),24)))),
@@ -149,9 +149,19 @@ partial class MainWindow {
    box(stack(title("录音文件"),gap(18),T("录音目录"),gap(),row("* 9 122",box(path,"field",10),null,chooseDir),gap(),row("* 140",T("WAV · 48 kHz / 立体声 PCM16",15,"sub"),btn("打开文件夹",folder)))),gap(16),
    networkPanel(),gap(16),box(stack(title("账号"),gap(18),row("* 140",label("account.user",user),btn(accountAction,logout)))));
   diag=T("",16);diag.LineHeight=36;
-  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.4 Alpha 1"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{maskTab=6;go(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
+  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.4 Alpha 1"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{libraryTab(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
  }
- void go(int n){if(!allowNavigation())return;leavePreview();page=n;render();}
+ void go(int n){navigateSection084(n,-1);}
+ void navigateSection084(int target,int section){
+  if(!allowNavigation())return;
+  leavePreview();
+  if(section>=0){
+   if(target==0)showLive=section==1;
+   if(target==3)tab=section;
+   if(target==6)maskTab=section;
+  }
+  page=target;render();
+ }
  void setTheme(bool d){setPalette(d?1:0);}
  int paletteId{get{return conf.palette==2||conf.palette==3?conf.palette:conf.dark?1:0;}}
  void setPalette(int id){
@@ -172,7 +182,7 @@ partial class MainWindow {
   theme();routeLabel=null;if(!logged){login();return;}
   var nav=stack(T("VoxMorph",25,"ink",true),gap(5),T("本地离线模式   ·   0.8.4",14,"sub"),gap(31));
   foreach(int i in new[]{0,7,6,4,1}){
-   int n=i;bool on=i==navPage();var b=btn(label(icons[i],titles[i],on?"primary":"ink"),()=>{if(n==6)maskTab=8;go(n);},on?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;
+   int n=i;bool on=i==navPage();var b=btn(label(icons[i],titles[i],on?"primary":"ink"),()=>{if(n==6)libraryTab(8);else go(n);},on?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;
    System.Windows.Automation.AutomationProperties.SetName(b,local084(titles[i]));
    System.Windows.Automation.AutomationProperties.SetAutomationId(b,"nav-"+i);
    nav.Children.Add(b);nav.Children.Add(gap(5));

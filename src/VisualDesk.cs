@@ -263,7 +263,7 @@ partial class MainWindow {
    return list;
   }
   route084=T("",14,"sub");route084.TextWrapping=TextWrapping.Wrap;
-  return stack(gap(),route084,gap(),engineHistoryPanel(),line(),btn("变声参数",()=>{tab=0;go(3);Activate();}),gap(),btn("混音与送麦",()=>{tab=1;go(3);Activate();}),gap(),btn("参考音色",()=>{tab=2;go(3);Activate();}),gap(),btn("配音工程",()=>{go(7);Activate();}));
+  return stack(gap(),route084,gap(),engineHistoryPanel(),line(),btn("变声参数",()=>{navigateSection084(3,0);Activate();}),gap(),btn("混音与送麦",()=>{navigateSection084(3,1);Activate();}),gap(),btn("参考音色",()=>{navigateSection084(3,2);Activate();}),gap(),btn("配音工程",()=>{go(7);Activate();}));
  }
  void observeDesk(){
   if(memory==null||clipBusy||!logged)return;

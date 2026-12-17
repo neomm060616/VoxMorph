@@ -32,7 +32,7 @@ partial class MainWindow {
   run.IsEnabled=!externalRvcActive;
   moduleSend=btn(sendMuted?"开启外发":"关闭外发",sendSwitch,"accent");
   return box(row("* 10 154 8 118 8 118 8 130 8 116",stack(moduleState,moduleRoute),null,
-    run,null,moduleSend,null,listenButton(),null,btn("送麦检查",()=>{tab=1;go(3);}),null,btn("调音台",()=>go(4))),"card",12);
+    run,null,moduleSend,null,listenButton(),null,btn("送麦检查",()=>{navigateSection084(3,1);}),null,btn("调音台",()=>go(4))),"card",12);
  }
  F selectionBar(bool useAI,bool reference,string caption){
   bool selected=useAI==aiMode&&reference==refMode;
@@ -136,9 +136,9 @@ partial class MainWindow {
   var live=box(stack(title("当前参数"),gap(8),T(kind+"   ·   实时生效",14,"primary",true),line(),
    refMode?wrapNote("基频由 MeanVC2 控制，无单独移调。"):aiMode?dial("半音",mix.pitch,-24,24,4,"半音",x=>{mix.pitch=x;syncMix();},true):dial("半音",val[0],-12,12,-3,"半音",x=>{val[0]=x;apply();},true),
    aiMode?knob("共振峰",-8,8,14,"半音",true):dial("共振峰",val[1],-8,8,-2,"半音",x=>{val[1]=x;apply();},true),
-   knob("增益 dB",-18,12,2,"dB",true),knob("跟随 %",0,100,15,"%",true),gap(),flag("三段 EQ",3),knob("低频 dB",-12,12,4,"dB",true),knob("中频 dB",-12,12,5,"dB",true),knob("高频 dB",-12,12,6,"dB",true),gap(),btn("降噪与动态",()=>{tab=1;go(3);})),"card",14);
+   knob("增益 dB",-18,12,2,"dB",true),knob("跟随 %",0,100,15,"%",true),gap(),flag("三段 EQ",3),knob("低频 dB",-12,12,4,"dB",true),knob("中频 dB",-12,12,5,"dB",true),knob("高频 dB",-12,12,6,"dB",true),gap(),btn("降噪与动态",()=>{navigateSection084(3,1);})),"card",14);
   var compare=comparison();acceptClip(compare,false);
-  return stack(btn("验证音色   ·   双向转换与配音",()=>{leavePreview();maskTab=7;go(6);},"accent"),gap(),selectionBar(true,true,"参考音色"),gap(),quickTake(true),gap(),row("1.36* 12 1.03* 12 *",left,null,advice,null,live),gap(),compare,gap(),refResources());
+  return stack(btn("验证音色   ·   双向转换与配音",()=>{libraryTab(7);},"accent"),gap(),selectionBar(true,true,"参考音色"),gap(),quickTake(true),gap(),row("1.36* 12 1.03* 12 *",left,null,advice,null,live),gap(),compare,gap(),refResources());
  }
  F maskPage(){
   readers=null;

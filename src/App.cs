@@ -354,7 +354,7 @@ partial class MainWindow:Window {
    if(rec&&metrics[8]>0){finish();rec=false;error="录音已停止，磁盘写入错误";render();}
    if(++ticks%10==0)note(report());
   }
-  state.Text=rec?"●  录音 "+TimeSpan.FromSeconds(metrics[7]/48000).ToString(@"mm\:ss"):"●  "+sessionText();
+  state.Text=rec?"●  "+local084("录音")+" "+TimeSpan.FromSeconds(metrics[7]/48000).ToString(@"hh\:mm\:ss"):"●  "+sessionText();
   if(routeLabel!=null)routeLabel.Text=routeText();
   tickPlayer();
   if(page==0&&showLive&&running)engine.Text=engineInfo();

@@ -191,6 +191,7 @@ partial class MainWindow {
   new[]{"profile.add","导入","匯入","Import"},
   new[]{"profile.readonly","档案恢复 · 只读","檔案復原 · 唯讀","Profile recovery · Read only"},
   new[]{"profile.inspect","重新检查备份","重新檢查備份","Check backups"},
+  new[]{"status.recordShort","录音","錄音","Rec"},
   new[]{"pref.dir","更改目录","更改目錄","Browse"},
  };
  static readonly Dictionary<string,string[]> localized=translations.GroupBy(x=>x[1]).ToDictionary(x=>x.Key,x=>x.First());

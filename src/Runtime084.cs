@@ -25,7 +25,7 @@ partial class MainWindow {
  }
  void speed084(int i){
   if(i<0||i>4||running||clipBusy||previewOnly||externalRvcActive)return;
-  if(i==4){tab=0;go(3);return;}
+  if(i==4){navigateSection084(3,0);return;}
   observeDesk();mix.k[23]=water084[i];
   if(aiMode)mix.k[25]=reserve084[i];
   if(isRvc)mix.chunk=chunk084[i];

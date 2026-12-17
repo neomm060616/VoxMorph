@@ -158,7 +158,7 @@ partial class MainWindow {
   var panel=row("96 * 10 155 8 160 8 116",T("本地音色"),combo(options,current,x=>{
    if(x=="自选目录")return;
    conf.ai.dir=conf.modelDir=x=="内置音色"?"":a[x];conf.aiName=x;conf.ai.index="";save();render();
-  }),null,btn("导入 .pth",()=>importOriginal(false)),null,btn("导入 .index",()=>importOriginal(true)),null,btn("模型仓库",()=>{maskTab=6;go(6);}));
+  }),null,btn("导入 .pth",()=>importOriginal(false)),null,btn("导入 .index",()=>importOriginal(true)),null,btn("模型仓库",()=>{libraryTab(6);}));
   panel.IsEnabled=!running&&!externalRvcActive;return panel;
  }
 }
