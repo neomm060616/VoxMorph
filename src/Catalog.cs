@@ -88,7 +88,7 @@ partial class MainWindow {
   offline.IsEnabled=netAllowed.Any(x=>x);
   var buttons=row("* 10 * 10 *",stop,null,revoke,null,offline);
   var status=netCanceled?"取消中，正在清理本次任务…":error;
-  var panel=box(stack(title("模型仓库  /  "+netNames[purpose]),gap(),wrapNote(status),gap(),
+  var panel=box(stack(title(local084("模型仓库")+"  /  "+local084(netNames[purpose])),gap(),wrapNote(status),gap(),
    wrapNote(offline.IsEnabled?"取消任务保留授权。撤销仅关闭本用途。一键离线关闭三项仓库授权。":"仓库联网已禁用，不控制其他应用。"),
    gap(18),buttons,gap(),btn(emergency?"内置外发已急停":"外发急停  Ctrl+F12",emergency?null:(Action)(()=>emergencyAction(false)),"selected")));
   panel.MaxWidth=630;panel.VerticalAlignment=VerticalAlignment.Center;

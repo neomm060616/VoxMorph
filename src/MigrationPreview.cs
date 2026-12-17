@@ -101,7 +101,7 @@ partial class MainWindow {
   prefs.Click+=delegate{update();};projectChoice.Click+=delegate{update();};
   foreach(var item in rows){
    if(item.same)continue;
-   var mode=new ComboBox{ItemsSource=new[]{item.exists?"保留当前":"跳过",item.exists?"替换同名":"导入","另存为"},SelectedIndex=item.choice};
+   var mode=new ComboBox{ItemsSource=new[]{local084(item.exists?"保留当前":"跳过"),local084(item.exists?"替换同名":"导入"),local084("另存为")},SelectedIndex=item.choice};
    var alias=new TextBox{Text=item.alias,MaxLength=36,IsEnabled=false,Background=color("field"),Foreground=color("ink"),Padding=new Thickness(6)};
    mode.SelectionChanged+=delegate{item.choice=mode.SelectedIndex;alias.IsEnabled=item.choice==2;update();};
    alias.TextChanged+=delegate{item.alias=alias.Text;update();};

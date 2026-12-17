@@ -125,8 +125,8 @@ partial class MainWindow {
   if(plot==null)return;
   if(!visible){if(plot.status!="WPF")plot.Dispose();return;}
   plot.Show(shownPlot==null?null:shownPlot.left,shownPlot==null?null:shownPlot.right,softwarePlot);
-  scopeCaption.Text=(frequencyView?"Hann 2048":"双轨")+" · 未对齐 · "+
-   (analyzer!=null&&analyzer.failed?"分析不可用":running&&shownPlot==null?"采集中":plot.status);
+  scopeCaption.Text=(frequencyView?"Hann 2048":local084("双轨"))+" · "+local084("未对齐")+" · "+
+   (analyzer!=null&&analyzer.failed?local084("分析不可用"):running&&shownPlot==null?local084("采集中"):plot.status);
   scopeCaption.ToolTip=(frequencyView?"0 — 24 kHz / 0 至 −80 dBFS · ":"")+plot.status+
    " · 资源代 "+plot.generation+" · 硬件提交 "+plot.submissions+
    (shownPlot==null?"":" · 块 "+shownPlot.sequence+" · 累计丢弃 "+shownPlot.drops+" · 断点 "+shownPlot.breaks);

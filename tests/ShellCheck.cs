@@ -10,6 +10,12 @@ class ShellCheck {
  const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Public;
  static object getConfig(Type t,Window w){return t.GetField("conf",flags).GetValue(w);}
  static void callHome(Type t,Window w,int n){t.GetMethod("home084",flags).Invoke(w,new object[]{n});Check((int)t.GetField("page",flags).GetValue(w)==(n==0?0:8));}
+ static bool buttonText(DependencyObject root,string label){
+  var b=root as System.Windows.Controls.Button;
+  if(b!=null&&label.Equals(b.Content))return true;
+  foreach(var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())if(buttonText(child,label))return true;
+  return false;
+ }
  static void Check(bool ok){if(!ok)throw new Exception("check failed");}
  [STAThread] static void Main(string[] args){
   try{Run(args);}catch(Exception ex){
@@ -80,6 +86,23 @@ class ShellCheck {
   Check(value!=null);
   try{td.GetMethod("parse").Invoke(Activator.CreateInstance(td,new object[]{data.Replace("1,","1,\"schemaVersion\":1,")}),null);throw new Exception("duplicate");}
   catch(TargetInvocationException ex){Check(ex.InnerException is InvalidDataException);}
+  var strings=(string[][])type.GetField("translations",flags).GetValue(null);
+  Check(strings.Select(s=>s[0]).Distinct().Count()==strings.Length&&strings.All(s=>s.Length==4&&s.All(x=>!string.IsNullOrWhiteSpace(x))));
+  var counted=data.Replace("nav.workspace","count.items").Replace("Atelier","{count} objets");
+  Check(td.GetMethod("parse").Invoke(Activator.CreateInstance(td,new object[]{counted}),null)!=null);
+  foreach(string badArg in new[]{"{0}","{wrong}","{count}{count}","{count:0}","{count汉}"}){
+   try{td.GetMethod("parse").Invoke(Activator.CreateInstance(td,new object[]{counted.Replace("{count}",badArg)}),null);throw new Exception("format");}
+   catch(TargetInvocationException ex){Check(ex.InnerException is InvalidDataException);}
+  }
+  for(int language=0;language<=2;language++){
+   loc.SetValue(config,language);
+   Func<string,DependencyObject> buildPage=id=>(DependencyObject)type.GetMethod(id,flags).Invoke(w,null);
+   Check(buttonText(buildPage("validationPage"),new[]{"试听结果","試聽結果","Play result"}[language]));
+   Check(buttonText(buildPage("profilePanel084"),new[]{"整库迁移","整庫移轉","Migrate profile"}[language]));
+   Check(buttonText(buildPage("networkPanel"),new[]{"一键离线","一鍵離線","Go offline"}[language]));
+  }
+  loc.SetValue(config,0);
+  Console.WriteLine("PASS R66 {0} distinct keys with all locales, 9 WPF labels and named count validation",strings.Length);
   Console.WriteLine("PASS navigation translations and language pack validation");
   for(int i=0;i<3;i++){
    config.GetType().GetField("controlStyle").SetValue(config,i);

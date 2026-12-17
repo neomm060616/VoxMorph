@@ -292,7 +292,7 @@ partial class MainWindow {
   if(lastEdit>=0&&Mouse.LeftButton!=MouseButtonState.Pressed&&(DateTime.UtcNow-changedAt).TotalMilliseconds>450){
    rememberDesk();if(bodies[3]!=null)bodies[3].Content=historyPanel();
   }
-  deskStatus.Text=kind+"    /    "+sessionText()+"    ·    "+(previewOnly?"仅耳返草稿"+(!running||!listening?"（请先开启变声和耳返）":""):"实时参数")+"    ·    "+(emergency?"外发急停":sendMuted?"发送关闭":"发送已启用")+"    /    Ctrl+Z、Ctrl+Y";
+  deskStatus.Text=kind+"    /    "+sessionText()+"    ·    "+(previewOnly?local084("仅耳返草稿")+(!running||!listening?local084("（请先开启变声和耳返）"):""):local084("实时参数"))+"    ·    "+local084(emergency?"外发急停":sendMuted?"发送关闭":"发送已启用")+"    /    Ctrl+Z、Ctrl+Y";
   if(DateTime.UtcNow<noticeUntil)deskStatus.Text=historyNotice;
   if(route084!=null)route084.Text=routeText()+" · 流 "+stream084;
   deskStatus.ToolTip="本机会话 "+session084.ToString("N")+" / "+stream084;
@@ -304,7 +304,7 @@ partial class MainWindow {
    bool on=running&&(i!=2||!sendMuted&&routed)&&(i!=3||listening);
    float rms=on?levels084[2*i]:0,peak=on?levels084[2*i+1]:0;
    meterLine[i].Value=Math.Max(0,1+Math.Log10(Math.Max(.001,rms))/3);
-   meterText[i].Text=new[]{"麦克风","变声后","发送 B1","监听 A1"}[i]+"   "+(on?decibel(rms)+" dBFS   峰 "+decibel(peak)+(peak>=1?" 削波":""):"—");
+   meterText[i].Text=local084(new[]{"麦克风","变声后","发送 B1","监听 A1"}[i])+"   "+(on?decibel(rms)+" dBFS   "+local084("峰")+" "+decibel(peak)+(peak>=1?" "+local084("削波"):""):"—");
    meterText[i].Foreground=color(peak>=1?"bad":"ink");
   }
  }
