@@ -70,6 +70,7 @@ atomic<bool> active{false};
 bool micStripOff=false;
 #include "ai_worker.hpp"
 #include "output_host084.hpp"
+#include "effect084.hpp"
 #include "buses.hpp"
 DSP *dsp=nullptr;
 ma_context ctx;ma_device mic;bool init=false,m=false;
@@ -124,6 +125,9 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
   else{
    if(!dsp->process(block)){fault=2;return;}
    dspTransition=(abs(dsp->v.pitch)<.05f&&abs(dsp->v.formant)<.05f);
+  }
+  if(fx084::rack&&!fx084::rack->apply(packet)){
+   fault=15;silenceSend();return;
   }
   bool preview=ear084.prepare(packet,inputFollower);
   channel.run(packet.data,n,inputFollower);

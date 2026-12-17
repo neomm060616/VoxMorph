@@ -114,3 +114,45 @@ partial class MainWindow {
   }catch{return 24;}
  }
 }
+partial class MainWindow {
+ [DllImport(dll)] static extern int effectChild084(IntPtr file,IntPtr request,IntPtr response,IntPtr owner);
+ [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int effectSelect084(string path,string exe);
+ [DllImport(dll)] static extern int effectState084();
+ string effectPath084="";
+ System.Windows.Controls.TextBlock effectLabel084;
+ bool prepareEffect084(){
+  try{
+   string path=effectPath084==""?"":pluginFile084(effectPath084);
+   if(effectSelect084(path,Assembly.GetExecutingAssembly().Location)==1)return true;
+  }catch{}
+  error="VST3 文件不可用，已取消启动，请移除或重新选择";return false;
+ }
+ string effectStatus084(){
+  if(effectPath084=="")return "实时 VST3 · 已关闭";
+  int state=running?effectState084():0;
+  return Path.GetFileName(effectPath084)+" · "+(!running?"启动后生效":state<0?"加载中 · 发送锁定":state==0?"未接入":
+   "处理中 · 缓冲和插件延迟 "+(state/48.0).ToString("0.0")+" ms");
+ }
+ System.Windows.FrameworkElement effectPanel084(){
+  var select=btn("选择 VST3",delegate{
+   if(running)return;
+   var picker=new Microsoft.Win32.OpenFileDialog{Filter="x64 VST3|*.vst3",Multiselect=false};
+   if(picker.ShowDialog(this)!=true||running)return;
+   try{
+    string file=pluginFile084(picker.FileName);
+    if(System.Windows.MessageBox.Show(this,"只加载可信插件。独立进程仍有当前用户的文件与网络权限。\n"+file,
+      "允许本次会话使用此插件？",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Warning,
+      System.Windows.MessageBoxResult.No)==System.Windows.MessageBoxResult.Yes&&!running){
+      effectPath084=file;error="";
+    }
+   }catch{error="请选择本地固定盘中的 x64 VST3 文件";}
+   render();
+  });
+  var remove=btn("移除",delegate{if(!running){effectPath084="";error="";render();}});
+  select.IsEnabled=!running&&!externalRvcActive;
+  remove.IsEnabled=!running&&effectPath084!="";
+  effectLabel084=T(effectStatus084(),14,"sub");effectLabel084.TextWrapping=System.Windows.TextWrapping.Wrap;
+  return stack(effectLabel084,gap(),row("* 8 *",select,null,remove),gap(),
+   T("仅本次会话 · 变声后单效果器 · 停机可换",12,"sub"));
+ }
+}

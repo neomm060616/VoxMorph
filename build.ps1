@@ -24,7 +24,7 @@ if($Stage -in 'All','Native','Core'){
  gcc -O2 -c src\ma.c -o build\ma.o @definitions
  if($LASTEXITCODE){throw 'miniaudio compilation failed'}
  }
- g++ @definitions -std=c++17 -O2 -c src\audio.cpp -o build\audio.o
+ g++ @definitions -std=c++17 -O2 -Ivendor/vst3 -c src\audio.cpp -o build\audio.o
  if($LASTEXITCODE){throw 'audio compilation failed'}
  g++ -shared -static -s "-Wl,-Map,build/VoiceCore.map" build\audio.o build\ma.o -o build\VoiceCore.dll -lole32 -luuid -lwinmm -ldxgi -lmfreadwrite -lmfplat -lmfuuid
  if($LASTEXITCODE){throw 'VoiceCore compilation failed'}
@@ -50,7 +50,7 @@ if($Stage -in 'All','Package'){
    Copy-Item -LiteralPath $WindowHint -Destination $portable
    Copy-Item -LiteralPath $WindowHint -Destination $setupDir
  }
- $licenses=@('docs\第三方来源.md','vendor\MeanVC2\NOTICE','vendor\MeanVC2\LICENSE.CC-BY-SA-3.0','vendor\MeanVC2\LICENSE.MIT-WavLM',
+ $licenses=@('vendor\vst3\pluginterfaces\LICENSE.txt','docs\第三方来源.md','vendor\MeanVC2\NOTICE','vendor\MeanVC2\LICENSE.CC-BY-SA-3.0','vendor\MeanVC2\LICENSE.MIT-WavLM',
  'vendor\mobile-rvc\LICENSE','vendor\mobile-rvc\RVC-MIT.txt','vendor\mobile-rvc\LICENSE-ContentVec','vendor\mobile-rvc\Apache-2.0.txt',
  'vendor\ort\LICENSE','vendor\ort\ThirdPartyNotices.txt','vendor\ort\DirectML-License.txt','vendor\ort\DirectML-ThirdParty.txt')
  Get-Content -LiteralPath $licenses | Set-Content -LiteralPath "$portable\LICENSE.txt" -Encoding utf8

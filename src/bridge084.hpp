@@ -26,6 +26,26 @@ struct Attrs {
 };
 struct Cancelled{};
 struct Failure{int code;};
+inline void spawn084(const wstring& root,const wstring& exe,wstring cmd,Handle& file,Handle& request,Handle& response,Handle& owner,Handle& job,Handle& process){
+  HANDLE handles[]={file.h,request.h,response.h,owner.h};
+  for(auto h:handles)cmd+=L" "+to_wstring(reinterpret_cast<uintptr_t>(h));
+  SIZE_T bytes=0;InitializeProcThreadAttributeList(nullptr,1,0,&bytes);
+  vector<unsigned char> mem(bytes);Attrs attrs;
+  auto list=reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(mem.data());
+  if(!InitializeProcThreadAttributeList(list,1,0,&bytes))throw Failure{6};
+  attrs.list=list;
+  if(!UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,handles,sizeof(handles),nullptr,nullptr))throw Failure{6};
+  STARTUPINFOEXW si{};si.StartupInfo.cb=sizeof(si);si.lpAttributeList=list;
+  PROCESS_INFORMATION pi{};
+  job.h=CreateJobObjectW(nullptr,nullptr);
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+  limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  if(!job.h||!SetInformationJobObject(job.h,JobObjectExtendedLimitInformation,&limits,sizeof(limits)))throw Failure{6};
+  if(!CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,TRUE,EXTENDED_STARTUPINFO_PRESENT|CREATE_NO_WINDOW|CREATE_SUSPENDED,nullptr,root.c_str(),&si.StartupInfo,&pi))throw Failure{6};
+  process.h=pi.hProcess;Handle starter;starter.h=pi.hThread;
+  for(auto h:handles)SetHandleInformation(h,HANDLE_FLAG_INHERIT,0);
+  if(!AssignProcessToJobObject(job.h,process.h)||ResumeThread(starter.h)==DWORD(-1))throw Failure{6};
+}
 struct Bridge {
  Handle file,request,response,owner,process,job;
  View view;
@@ -75,24 +95,7 @@ struct Bridge {
   if(slash==wstring::npos)throw Failure{6};
   auto root=runtime.substr(0,slash),exe=root+L"\\VoxMorph.exe";
   wstring cmd=L"\""+exe+L"\" --stream-084";
-  HANDLE handles[]={file.h,request.h,response.h,owner.h};
-  for(auto h:handles)cmd+=L" "+to_wstring(reinterpret_cast<uintptr_t>(h));
-  SIZE_T bytes=0;InitializeProcThreadAttributeList(nullptr,1,0,&bytes);
-  vector<unsigned char> mem(bytes);Attrs attrs;
-  auto list=reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(mem.data());
-  if(!InitializeProcThreadAttributeList(list,1,0,&bytes))throw Failure{6};
-  attrs.list=list;
-  if(!UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,handles,sizeof(handles),nullptr,nullptr))throw Failure{6};
-  STARTUPINFOEXW si{};si.StartupInfo.cb=sizeof(si);si.lpAttributeList=list;
-  PROCESS_INFORMATION pi{};
-  job.h=CreateJobObjectW(nullptr,nullptr);
-  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-  limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-  if(!job.h||!SetInformationJobObject(job.h,JobObjectExtendedLimitInformation,&limits,sizeof(limits)))throw Failure{6};
-  if(!CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,TRUE,EXTENDED_STARTUPINFO_PRESENT|CREATE_NO_WINDOW|CREATE_SUSPENDED,nullptr,root.c_str(),&si.StartupInfo,&pi))throw Failure{6};
-  process.h=pi.hProcess;Handle starter;starter.h=pi.hThread;
-  for(auto h:handles)SetHandleInformation(h,HANDLE_FLAG_INHERIT,0);
-  if(!AssignProcessToJobObject(job.h,process.h)||ResumeThread(starter.h)==DWORD(-1))throw Failure{6};
+  spawn084(root,exe,cmd,file,request,response,owner,job,process);
   wait(60000);
   hop=f.hop;future=f.future;gpu=f.backend!=0;
   if(hop<240||hop>6720||hop%240||future<0||future>16000)throw Failure{6};

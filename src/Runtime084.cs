@@ -109,7 +109,7 @@ partial class MainWindow {
   resources084=T("",14,"sub");resources084.TextWrapping=TextWrapping.Wrap;
   var backup=btn("选用备用",useBackup084);
   backup.IsEnabled=aiMode&&!running&&!emergency&&defaults.ContainsKey(conf.fallback084);
-  return box(stack(title("性能与故障恢复"),gap(),
+  return box(stack(title("性能与故障恢复"),gap(),effectPanel084(),gap(),
    row("122 *",T("性能档位"),speeds),gap(),
    T("停机设置 · 下次启动生效 · 自定义进入专业参数",13,"sub"),
    T(kind+"  /  预填 "+mix.k[23]+" 块"+(aiMode?"  /  额外 "+mix.k[25]+" ms":"")+
@@ -183,6 +183,7 @@ partial class MainWindow {
  int seconds084;
  void monitor084(){
   if(sample084.ElapsedMilliseconds>=1000){
+   if(page==2&&effectLabel084!=null)effectLabel084.Text=effectStatus084();
    sample084.Restart();
    long idle,k,u;
    if(GetSystemTimes(out idle,out k,out u)){

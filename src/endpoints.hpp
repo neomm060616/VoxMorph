@@ -24,6 +24,7 @@ API void halt(){
  if(auxOpen&&!hostAux)ma_device_uninit(&auxDev);auxOpen=false;hostAux=false;
  checkLoop.stop();finish();
  for(auto& p:players)p.close();
+ fx084::close();
  delete ai;ai=nullptr;delete dsp;dsp=nullptr;
  publishIndex=-1;
 }
@@ -85,6 +86,7 @@ API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runti
  }
  publishIndex=virt;
  try{
+  if(!fx084::open()){halt();return 21;}
   if(dir)ai=new AiWorker(runtime,dir);
   else{dsp=new DSP;dsp->v=dsp->target=*par;}
   for(int i=0;i<2;i++)if(!players[i].open(fileSources[i])){halt();return 7+i;}

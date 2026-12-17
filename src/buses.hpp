@@ -110,8 +110,8 @@ API void emergencySend(int stop){
 }
 API void publish(int on){
  if(!on){if(!locked)silenceSend();return;}
- if(emergencyLatched||!active||fault||mute||sendOff||dryRisk||(ai&&ai->state!=3))return;
- forceWet=true;sendAfter=pts.load();routingEpoch++;locked=false;
+ if(fx084::effectState084()<0||emergencyLatched||!active||fault||mute||sendOff||dryRisk||(ai&&ai->state!=3))return;
+ forceWet=true;sendAfter=pts.load()+fx084::delay();routingEpoch++;locked=false;
 }
 API int matrixPlan(const int* ids,const wchar_t* music,const wchar_t* sound){
  if(active||!ids)return 0;

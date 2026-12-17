@@ -92,6 +92,7 @@ partial class MainWindow {
   if(!sendMuted){lockSend("");render();return;}
   if(!running||externalRvcActive){error="启动内置引擎后再开启发送";return;}
   if(muted||mix.send<=-60){error="请解除全局静音并调高发送总增益";return;}
+  if(effectState084()<0){error="请等待 VST3 加载完成";return;}
   if(aiMode&&phase!=3){error="请等待推理就绪";return;}
   if(usesVm()&&vmInstance(false)==""){error="混音器未运行，发送保持关闭";return;}
   if(!aiMode&&Math.Abs(val[0])<.05&&Math.Abs(val[1])<.05){error="请先设置 DSP 音高或共振峰，禁止直接发送原声";return;}

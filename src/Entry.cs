@@ -49,11 +49,12 @@ partial class MainWindow {
   var cmd=Environment.GetCommandLineArgs();
   if(cmd.Length>1&&cmd[1]=="--factory-worker-084"){Environment.ExitCode=scanWorker084();return;}
   if(cmd.Length>1&&cmd[1]=="--scan-vst3"){Environment.ExitCode=cmd.Length==3?scanPlugin084(cmd[2]):24;return;}
-  if(cmd.Length>1&&cmd[1]=="--stream-084"){
+  if(cmd.Length>1&&(cmd[1]=="--stream-084"||cmd[1]=="--effect-084")){
    Environment.ExitCode=6;
    if(cmd.Length!=6)return;
    var handles=new IntPtr[4];
    for(int j=0;j<4;j++){long n;if(!long.TryParse(cmd[j+2],out n)||n<=0)return;handles[j]=new IntPtr(n);}
+   if(cmd[1]=="--effect-084"){Environment.ExitCode=effectChild084(handles[0],handles[1],handles[2],handles[3]);return;}
    Environment.ExitCode=inferenceChild084(handles[0],handles[1],handles[2],handles[3],
     Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"onnxruntime.dll"));return;
   }

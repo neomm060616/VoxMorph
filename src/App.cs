@@ -263,8 +263,9 @@ partial class MainWindow:Window {
   else if((error=missingEngine()).Length==0&&(error=validatePlan()).Length==0){
    leavePreview();sendMuted=true;sync();syncMix();plan();state.Text="●  启动中";
    int h=head==null?-1:head.index,v=routed?dest.index:-1;
+   if(!prepareEffect084()){render();return;}
    int result=aiMode?startEngine(mic.index,h,v,args,Path.Combine(rootDir,"onnxruntime.dll"),refMode?refDir:modelDir):start(mic.index,h,v,args);
-   if(result!=0){error=openError(result);needScan=result==1||result==4||result>=10;note("start error="+result);}
+   if(result!=0){error=result==21?"VST3 启动失败，请检查插件或移除后再启动":openError(result);needScan=result==1||result==4||(result>=10&&result!=21);note("start error="+result);}
    else{running=true;stream084++;
     if(previewOnly){restoreStacks();draft=postFrame();if(visual!=null)refreshPanels();notice084("流已重建，请重新试听");}
     note("start "+kind+" 48000 mono-stereo "+mic+" / "+head+" / "+dest+" / "+targetMic+" "+json.Serialize(args));}

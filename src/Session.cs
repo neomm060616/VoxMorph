@@ -133,6 +133,7 @@ partial class MainWindow {
    case 11:return "监听设备停止响应 · "+head+"，发送已停止";
    case 12:return "推理后端不可用，请检查 ORT 或在高级项选择 CPU";
    case 13:return "索引不可用，请移除或重选 768 维 .f32";
+   case 15:return "VST3 中断、超时或返回无效音频。发送已锁定，请检查插件后手动重启";
    case 14:return "模型文件已丢失，已锁定发送，请恢复模型后重新启动";
    default:return "端点不可用，请重扫设备 · "+code;
   }
