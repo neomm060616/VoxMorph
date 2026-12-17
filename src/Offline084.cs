@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -56,6 +58,32 @@ partial class MainWindow {
    }
   }catch{return 7;}
  }
+ // JOBOBJECT_EXTENDED_LIMIT_INFORMATION on Windows x64.
+ [StructLayout(LayoutKind.Explicit,Size=144)]
+ struct OfflineLimits084 {
+  [FieldOffset(16)] public uint LimitFlags;
+ }
+ [DllImport("kernel32.dll",SetLastError=true,CharSet=CharSet.Unicode)]
+ static extern SafeFileHandle CreateJobObject(IntPtr attributes,string name);
+ [DllImport("kernel32.dll",SetLastError=true)]
+ static extern bool SetInformationJobObject(SafeFileHandle job,int kind,ref OfflineLimits084 limits,uint size);
+ [DllImport("kernel32.dll",SetLastError=true)]
+ static extern bool AssignProcessToJobObject(SafeFileHandle job,IntPtr process);
+ static SafeFileHandle bindOffline084(Process child){
+  // The worker cannot start conversion until the parent writes the request.
+  var job=CreateJobObject(IntPtr.Zero,null);
+  var limits=new OfflineLimits084{LimitFlags=0x2000}; // KILL_ON_JOB_CLOSE
+  try{
+   if(job.IsInvalid||!SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf(limits))||
+      !AssignProcessToJobObject(job,child.Handle))
+    throw new IOException("离线任务隔离失败，已取消转换",new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+   return job;
+  }catch{
+   job.Dispose();
+   try{if(!child.HasExited){child.Kill();child.WaitForExit(3000);}}catch(InvalidOperationException){}
+   throw;
+  }
+ }
  static float[] offlineJob084(float[] source,Mix m,float[] p,string folder,bool reference){
   if(source==null||source.Length==0||source.Length>48000*600||m.k.Length!=26||p.Length!=7||reference&&(m.id==null||m.id.Length!=256))
    throw new InvalidDataException("离线转换参数无效");
@@ -65,7 +93,8 @@ partial class MainWindow {
    RedirectStandardInput=true,RedirectStandardOutput=true
   };
   var id=Guid.NewGuid().ToByteArray();
-  using(var child=Process.Start(start)){
+  using(var child=Process.Start(start))
+  using(var lifetime=bindOffline084(child)){
    var exchange=Task.Run(delegate{
     using(var writer=new BinaryWriter(child.StandardInput.BaseStream)){
      writer.Write(protocol084);writer.Write(id);writer.Write(source.Length);writer.Write(reference);

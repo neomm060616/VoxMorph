@@ -5,3 +5,7 @@ $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 if($LASTEXITCODE){throw 'shell harness build'}
 & "$PSScriptRoot\..\build\ShellCheck.exe" $dir
 if($LASTEXITCODE){throw 'shell regression'}
+& "$fx\csc.exe" /nologo /platform:x64 "/out:$PSScriptRoot\..\build\OfflineLifetime.exe" "$PSScriptRoot\OfflineLifetime.cs"
+if($LASTEXITCODE){throw 'offline lifetime build'}
+& "$PSScriptRoot\..\build\OfflineLifetime.exe" "$dir\VoxMorph.exe"
+if($LASTEXITCODE){throw 'offline lifetime regression'}
