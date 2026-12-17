@@ -92,7 +92,7 @@ partial class MainWindow {
   if(!sendMuted){lockSend("");render();return;}
   if(!running||externalRvcActive){error="启动内置引擎后再开启发送";return;}
   if(muted||mix.send<=-60){error="请解除全局静音并调高发送总增益";return;}
-  if(fxApplying084||fxUnsafe084){error="插件预设尚未确认，请等待或重新启动引擎";return;}
+  if(fxApplying084||fxUnsafe084){error=local084("插件预设尚未确认，请等待或重新启动引擎");return;}
   if(effectState084()<0){error="请等待 VST3 加载完成";return;}
   if(aiMode&&phase!=3){error="请等待推理就绪";return;}
   if(usesVm()&&vmInstance(false)==""){error="混音器未运行，发送保持关闭";return;}

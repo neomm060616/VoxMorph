@@ -82,10 +82,10 @@ partial class MainWindow {
   while(alive()&&rows.Any(r=>fxReceipt084(r.index)==1)&&clock.ElapsedMilliseconds<2500)await Task.Delay(25);
   return alive()&&accepted&&rows.All(r=>fxReceipt084(r.index)==2&&readFx084(r,false)&&Math.Abs(r.value-values[r.index])<=100);
  }
- FrameworkElement fxPresets084(Window win,List<FxRow084> rows,string cid,TextBlock status,FrameworkElement controls,Button editor,Func<bool> ready){
+ FrameworkElement fxPresets084(Window win,List<FxRow084> rows,string cid,Action<string> reportFx,FrameworkElement controls,Button editor,out Action translate,Func<bool> ready){
   var name=new TextBox{Name="FxName",MaxLength=48,FontSize=15,VerticalContentAlignment=VerticalAlignment.Center};
   var list=new ComboBox{Name="FxPresets",FontSize=15};
-  AutomationProperties.SetName(name,"新预设名称");AutomationProperties.SetName(list,"本档案的参数预设");
+
   var load=btn("应用预设",delegate{});load.Name="FxLoad";
   Action<string> refresh=chosen=>{
    try{
@@ -94,32 +94,38 @@ partial class MainWindow {
     list.ItemsSource=entries;list.SelectedItem=chosen;
     if(list.SelectedIndex<0&&entries.Length>0)list.SelectedIndex=0;
     load.IsEnabled=entries.Length>0;
-   }catch{load.IsEnabled=false;status.Text="预设目录不可用";}
+   }catch{load.IsEnabled=false;reportFx("预设目录不可用");}
   };
   var saveButton=btn("另存预设",delegate{
-   if(!ready()||fxUnsafe084){status.Text="请等待参数回读或重启引擎";return;}
+   if(!ready()||fxUnsafe084){reportFx("请等待参数回读或重启引擎");return;}
    try{
-    var key=fxName084(name.Text);fxSave084(cid,rows,key);refresh(key);name.Clear();status.Text="已保存本档案参数预设";
-   }catch(InvalidDataException){status.Text="名称、插件身份或参数无效，未保存";}
-   catch{status.Text="无法保存，请检查重名或目录权限";}
+    var key=fxName084(name.Text);fxSave084(cid,rows,key);refresh(key);name.Clear();reportFx("已保存本档案参数预设");
+   }catch(InvalidDataException){reportFx("名称、插件身份或参数无效，未保存");}
+   catch{reportFx("无法保存，请检查重名或目录权限");}
   });
   saveButton.Name="FxSave";
-  var area=stack(line(),title("本地参数预设"),gap(6),row("* 8 112",name,null,saveButton),gap(6),row("* 8 112",list,null,load));
+  var caption=title("本地参数预设");
+  translate=delegate{
+   caption.Text=local084("本地参数预设");load.Content=local084("应用预设");saveButton.Content=local084("另存预设");
+   AutomationProperties.SetName(name,local084("新预设名称"));AutomationProperties.SetName(list,local084("本档案的参数预设"));
+   name.ToolTip=local084("新预设名称");
+  };
+  var area=stack(line(),caption,gap(6),row("* 8 148",name,null,saveButton),gap(6),row("* 8 148",list,null,load));
   refresh(null);
   load.Click+=async delegate{
-   if(!ready()||fxApplying084||fxUnsafe084){status.Text="请等待参数回读或重启引擎";return;}
-   if(!sendMuted){status.Text="请先关闭发送再应用整组参数";return;}
+   if(!ready()||fxApplying084||fxUnsafe084){reportFx("请等待参数回读或重启引擎");return;}
+   if(!sendMuted){reportFx("请先关闭发送再应用整组参数");return;}
    int[] current,next;
    try{next=fxLoad084(cid,rows,list.SelectedItem as string);current=fxSnapshot084(rows);}
-   catch{status.Text="预设损坏或版本不匹配，未写入";return;}
+   catch{reportFx("预设损坏或版本不匹配，未写入");return;}
    fxApplying084=true;area.IsEnabled=controls.IsEnabled=editor.IsEnabled=false;
-   status.Text="正在核对整组参数…";
+   reportFx("正在核对整组参数…");
    Func<bool> alive=()=>effectWindow084==win&&ready();
    try{
-    if(await fxBatch084(rows,next,alive))status.Text="整组参数回读一致";
-    else if(alive()&&await fxBatch084(rows,current,alive))status.Text="未能完整应用，已回退";
-    else if(effectWindow084==win){fxUnsafe084=true;status.Text="回退未确认，发送锁定，请重启引擎";}
-   }catch{if(effectWindow084==win){fxUnsafe084=true;status.Text="参数异常，发送锁定，请重启引擎";}}
+    if(await fxBatch084(rows,next,alive))reportFx("整组参数回读一致");
+    else if(alive()&&await fxBatch084(rows,current,alive))reportFx("未能完整应用，已回退");
+    else if(effectWindow084==win){fxUnsafe084=true;reportFx("回退未确认，发送锁定，请重启引擎");}
+   }catch{if(effectWindow084==win){fxUnsafe084=true;reportFx("参数异常，发送锁定，请重启引擎");}}
    finally{
     if(effectWindow084==win){fxApplying084=false;area.IsEnabled=controls.IsEnabled=editor.IsEnabled=true;}
    }

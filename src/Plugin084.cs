@@ -133,13 +133,13 @@ partial class MainWindow {
    fxUnsafe084=false;fxApplying084=false;
    if(effectSelect084(path,Assembly.GetExecutingAssembly().Location)==1)return true;
   }catch{}
-  error="VST3 文件不可用，已取消启动，请移除或重新选择";return false;
+  error=local084("VST3 文件不可用，已取消启动，请移除或重新选择");return false;
  }
  string effectStatus084(){
-  if(effectPath084=="")return "实时 VST3 · 已关闭";
+  if(effectPath084=="")return local084("实时 VST3 · 已关闭");
   int state=running?effectState084():0;
-  return Path.GetFileName(effectPath084)+" · "+(!running?"启动后生效":state<0?"加载中 · 发送锁定":state==0?"未接入":
-   "处理中 · 缓冲和插件延迟 "+(state/48.0).ToString("0.0")+" ms");
+  return Path.GetFileName(effectPath084)+" · "+(!running?local084("启动后生效"):state<0?local084("加载中 · 发送锁定"):state==0?local084("未接入"):
+   local084("处理中 · 缓冲和插件延迟")+" "+(state/48.0).ToString("0.0")+" ms");
  }
  System.Windows.FrameworkElement effectPanel084(){
   var select=btn("选择 VST3",delegate{
@@ -148,12 +148,12 @@ partial class MainWindow {
    if(picker.ShowDialog(this)!=true||running)return;
    try{
     string file=pluginFile084(picker.FileName);
-    if(System.Windows.MessageBox.Show(this,"只加载可信插件。独立进程仍有当前用户的文件与网络权限。\n"+file,
-      "允许本次会话使用此插件？",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Warning,
+    if(System.Windows.MessageBox.Show(this,local084("只加载可信插件。独立进程仍有当前用户的文件与网络权限。")+"\n"+file,
+      local084("允许本次会话使用此插件？"),System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Warning,
       System.Windows.MessageBoxResult.No)==System.Windows.MessageBoxResult.Yes&&!running){
       effectPath084=file;error="";
     }
-   }catch{error="请选择本地固定盘中的 x64 VST3 文件";}
+   }catch{error=local084("请选择本地固定盘中的 x64 VST3 文件");}
    render();
   });
   var remove=btn("移除",delegate{if(!running){effectPath084="";error="";render();}});
@@ -176,6 +176,7 @@ partial class MainWindow {
  const int fxScale084=1000000000;
  Button effectTools084;
  Window effectWindow084;
+ Action refreshFxText084;
  class FxRow084 {
   public uint id;public int index,steps,reset,value;
   public string name;
@@ -202,7 +203,7 @@ partial class MainWindow {
   for(int i=0;i<count;i++){
    var item=new FxRow084{index=i};
    if(!readFx084(item,true)||rows.Any(existing=>existing.id==item.id)){
-    effectLabel084.Text="参数表异常，不能编辑";return;
+    effectLabel084.Text=local084("参数表异常，不能编辑");return;
    }
    rows.Add(item);
   }
@@ -211,11 +212,12 @@ partial class MainWindow {
    Title="VoxMorph · "+Path.GetFileName(effectPath084),Width=570,SizeToContent=SizeToContent.Height,
    MaxHeight=SystemParameters.WorkArea.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner};
   var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(80)};
-  var status=T(count==0?"插件没有公开可写参数":"实时生效 · 显示归一化百分比",14,"sub");
+  string lastStatus=count==0?"插件没有公开可写参数":"实时生效 · 显示归一化百分比";
+  var status=T(lastStatus,14,"sub");status.Name="FxStatus";
+  Action<string> reportFx=message=>{lastStatus=message;status.Text=local084(message);};
   status.TextWrapping=TextWrapping.Wrap;
   var pick=new ComboBox{ItemsSource=rows,SelectedIndex=count>0?0:-1,FontSize=16,Name="FxPick"};
   var slider=new Slider{Minimum=0,Maximum=100,SmallChange=.1,LargeChange=5,Name="FxValue",VerticalAlignment=VerticalAlignment.Center};
-  AutomationProperties.SetName(pick,"插件参数");AutomationProperties.SetName(slider,"归一化百分比");
   var value=T("",15,"primary");value.Name="FxActual";
   var editor=btn("打开原生界面",()=>fxEditor084(fxEditor084(0)==2?2:1));editor.Name="FxEditor";
   bool sync=false;int queued=-1,waiting=-1;long sent=0;
@@ -236,26 +238,26 @@ partial class MainWindow {
    if(fxApplying084)return;
    int state=fxEditor084(0);
    editor.IsEnabled=state>0;
-   editor.Content=state==2?"隐藏原生界面":state==1?"打开原生界面":state<0?"原生界面打开失败":"无原生界面";
+   editor.Content=local084(state==2?"隐藏原生界面":state==1?"打开原生界面":state<0?"原生界面打开失败":"无原生界面");
    var item=pick.SelectedItem as FxRow084;
    if(item==null)return;
    if(!readFx084(item,false)){win.Close();return;}
    if(waiting>=0){
     int receipt=fxReceipt084(item.index);
     if(receipt==1){
-     if(Stopwatch.GetTimestamp()-sent>2*Stopwatch.Frequency)status.Text="控制器响应超时，尚未确认";
+     if(Stopwatch.GetTimestamp()-sent>2*Stopwatch.Frequency)reportFx("控制器响应超时，尚未确认");
      return;
     }
     if(!readFx084(item,false)){win.Close();return;}
-    status.Text=receipt!=2?"控制器拒绝写入":Math.Abs(item.value-waiting)>100?"插件已调整，显示回读值":"控制器已确认";
+    reportFx(receipt!=2?"控制器拒绝写入":Math.Abs(item.value-waiting)>100?"插件已调整，显示回读值":"控制器已确认");
     waiting=-1;
    }
    if(queued>=0){
     int target=queued;queued=-1;
     if(fxWrite084(item.index,target)==1){
-     waiting=target;sent=Stopwatch.GetTimestamp();status.Text="正在等待控制器回读";pick.IsEnabled=false;return;
+     waiting=target;sent=Stopwatch.GetTimestamp();reportFx("正在等待控制器回读");pick.IsEnabled=false;return;
     }
-    status.Text="参数请求未接收";
+    reportFx("参数请求未接收");
    }
    pick.IsEnabled=true;
    if(!slider.IsMouseCaptureWithin)display(item);
@@ -269,12 +271,19 @@ partial class MainWindow {
   resetButton.Click+=delegate{pick.IsEnabled=false;};
   var controls=stack(pick,gap(),row("* 12 106 8 92",slider,null,value,null,resetButton));
   if(count==0)controls.Visibility=Visibility.Collapsed;
-  var presets=count>0?fxPresets084(win,rows,BitConverter.ToString(cid).Replace("-",""),status,controls,editor,
+  Action refreshPresets=null;
+  var presets=count>0?fxPresets084(win,rows,BitConverter.ToString(cid).Replace("-",""),reportFx,controls,editor,out refreshPresets,
    ()=>live()&&queued<0&&waiting<0):null;
   win.Content=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=box(stack(
     title("VST3 · "+Path.GetFileNameWithoutExtension(effectPath084)),gap(),controls,gap(),editor,gap(),presets,gap(),status))};
   win.Closing+=(o,e)=>{if(fxApplying084&&running&&epoch==stream084)e.Cancel=true;};
-  win.Closed+=delegate{timer.Stop();effectWindow084=null;};
+  refreshFxText084=delegate{
+   resetButton.Content=local084("默认值");reportFx(lastStatus);
+   AutomationProperties.SetName(pick,local084("插件参数"));AutomationProperties.SetName(slider,local084("归一化百分比"));
+   if(refreshPresets!=null)refreshPresets();
+  };
+  refreshFxText084();
+  win.Closed+=delegate{timer.Stop();effectWindow084=null;refreshFxText084=null;};
   timer.Tick+=delegate{update();};
   effectWindow084=win;win.Show();update();if(effectWindow084==win)timer.Start();
  }

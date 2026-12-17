@@ -69,6 +69,18 @@ class EffectUiCheck {
   check(Math.Abs(slider.Value-10)<.001&&before>.05&&after>0&&after<.03,"actual change");
   var name=(TextBox)ui("FxName");var save=(Button)ui("FxSave");
   string profile=(string)get("home");
+  name.Text="待保存";
+  string community="{\"schemaVersion\":1,\"culture\":\"fr\",\"baseCulture\":\"en\",\"strings\":{\"fx.save\":\"Enregistrer\"}}";
+  foreach(int language in new[]{1,2,3,0}){
+   call("changeLocale084",new object[]{language,language==3?community:null});
+   win.UpdateLayout();
+   check(get("effectWindow084")==win&&name.Text=="待保存"&&pick.SelectedIndex==0&&Math.Abs(slider.Value-10)<.001,"hot language state");
+   check((string)save.Content==new[]{"另存预设","另存預設","Save as new","Enregistrer"}[language],"save label");
+   check(((TextBlock)ui("FxStatus")).Text==new[]{"控制器已确认","控制器已確認","Confirmed by controller","Confirmed by controller"}[language],"receipt translation");
+   check(System.Windows.Automation.AutomationProperties.GetName(slider)==new[]{"归一化百分比","正規化百分比","Normalized percentage","Normalized percentage"}[language],"slider accessible name");
+  }
+  check(Math.Abs(fixtureTone084()-after)<.001,"locale and signal");
+  Console.WriteLine("PASS R66 live VST3 labels, readback, accessible name, pending preset name and RMS in three locales and community fallback");
   name.Text="../invalid";click(save);
   check(Directory.GetFiles(profile,"*.vmfx",SearchOption.AllDirectories).Length==0,"bad name");
   name.Text="低频测试";click(save);

@@ -8,6 +8,52 @@ using F=System.Windows.FrameworkElement;
 partial class Config {public int locale084;}
 partial class MainWindow {
  static readonly string[][] translations={
+  new[]{"fx.trust","只加载可信插件。独立进程仍有当前用户的文件与网络权限。","只載入可信外掛。獨立處理程序仍有目前使用者的檔案與網路權限。","Only load trusted plugins. The separate process retains your file and network permissions."},
+  new[]{"fx.confirm","允许本次会话使用此插件？","允許本次工作階段使用此外掛？","Allow this plugin for this session?"},
+  new[]{"fx.invalidPath","请选择本地固定盘中的 x64 VST3 文件","請選取本機固定磁碟中的 x64 VST3 檔案","Choose an x64 VST3 file on a fixed local drive."},
+  new[]{"fx.missing","VST3 文件不可用，已取消启动，请移除或重新选择","VST3 檔案無法使用，已取消啟動，請移除或重新選取","VST3 unavailable. Start cancelled. Remove or reselect the plugin."},
+  new[]{"fx.locked","插件预设尚未确认，请等待或重新启动引擎","外掛預設尚未確認，請等候或重新啟動引擎","Plugin preset unconfirmed. Wait or restart the engine."},
+  new[]{"fx.choose","选择 VST3","選擇 VST3","Choose VST3"},
+  new[]{"fx.tools","参数与编辑器","參數與編輯器","Parameters and editor"},
+  new[]{"fx.summary","仅本次会话 · 变声后单效果器 · 停机可换","僅本次工作階段 · 變聲後單效果器 · 停機可換","One post-effect per session. Stop to change it."},
+  new[]{"fx.off","实时 VST3 · 已关闭","即時 VST3 · 已關閉","Live VST3 · Off"},
+  new[]{"fx.start","启动后生效","啟動後生效","Starts with engine"},
+  new[]{"fx.loading","加载中 · 发送锁定","載入中 · 傳送鎖定","Loading · Send locked"},
+  new[]{"fx.absent","未接入","未接入","Disconnected"},
+  new[]{"fx.delay","处理中 · 缓冲和插件延迟","處理中 · 緩衝與外掛延遲","Processing · Buffer and plugin delay"},
+  new[]{"fx.none","插件没有公开可写参数","外掛沒有公開可寫參數","No writable parameters"},
+  new[]{"fx.normalized","实时生效 · 显示归一化百分比","即時生效 · 顯示正規化百分比","Live changes · Normalized percentages"},
+  new[]{"fx.parameter","插件参数","外掛參數","Plugin parameter"},
+  new[]{"fx.pct","归一化百分比","正規化百分比","Normalized percentage"},
+  new[]{"fx.open","打开原生界面","開啟原生介面","Open plugin editor"},
+  new[]{"fx.hide","隐藏原生界面","隱藏原生介面","Hide plugin editor"},
+  new[]{"fx.failed","原生界面打开失败","原生介面開啟失敗","Editor failed to open"},
+  new[]{"fx.noView","无原生界面","無原生介面","No plugin editor"},
+  new[]{"fx.reset","默认值","預設值","Reset"},
+  new[]{"fx.timeout","控制器响应超时，尚未确认","控制器回應逾時，尚未確認","Controller timed out. Value unconfirmed."},
+  new[]{"fx.refused","控制器拒绝写入","控制器拒絕寫入","Controller rejected the change."},
+  new[]{"fx.adjusted","插件已调整，显示回读值","外掛已調整，顯示讀回值","Showing the value adjusted by the plugin."},
+  new[]{"fx.confirmed","控制器已确认","控制器已確認","Confirmed by controller"},
+  new[]{"fx.waiting","正在等待控制器回读","正在等待控制器讀回","Waiting for controller"},
+  new[]{"fx.rejected","参数请求未接收","參數請求未接收","Parameter request rejected"},
+  new[]{"fx.name","新预设名称","新預設名稱","New preset name"},
+  new[]{"fx.list","本档案的参数预设","本檔案的參數預設","Presets in this profile"},
+  new[]{"fx.load","应用预设","套用預設","Apply preset"},
+  new[]{"fx.folder","预设目录不可用","預設目錄無法使用","Preset folder unavailable"},
+  new[]{"fx.save","另存预设","另存預設","Save as new"},
+  new[]{"fx.busy","请等待参数回读或重启引擎","請等待參數讀回或重新啟動引擎","Wait for confirmation or restart the engine."},
+  new[]{"fx.saved","已保存本档案参数预设","已儲存本檔案參數預設","Preset saved in this profile"},
+  new[]{"fx.invalid","名称、插件身份或参数无效，未保存","名稱、外掛身分或參數無效，未儲存","Invalid name, plugin identity or parameters. Nothing saved."},
+  new[]{"fx.duplicate","无法保存，请检查重名或目录权限","無法儲存，請檢查重名或目錄權限","Check for a duplicate name or folder permissions."},
+  new[]{"fx.title","本地参数预设","本機參數預設","Local parameter presets"},
+  new[]{"fx.mute","请先关闭发送再应用整组参数","請先關閉傳送再套用整組參數","Turn off sending before applying a preset."},
+  new[]{"fx.damaged","预设损坏或版本不匹配，未写入","預設損壞或版本不符，未寫入","Damaged or incompatible preset. Nothing changed."},
+  new[]{"fx.checking","正在核对整组参数…","正在核對整組參數…","Checking all parameters…"},
+  new[]{"fx.ok","整组参数回读一致","整組參數讀回一致","All parameter values verified"},
+  new[]{"fx.reverted","未能完整应用，已回退","未能完整套用，已還原","Apply failed. Previous values restored."},
+  new[]{"fx.unsafe","回退未确认，发送锁定，请重启引擎","還原未確認，傳送鎖定，請重新啟動引擎","Restore unconfirmed. Sending locked. Restart the engine."},
+  new[]{"fx.error","参数异常，发送锁定，请重启引擎","參數異常，傳送鎖定，請重新啟動引擎","Parameter error. Sending locked. Restart the engine."},
+  new[]{"fx.badTable","参数表异常，不能编辑","參數表異常，無法編輯","Invalid parameter list. Editing disabled."},
   new[]{"app.name","VoxMorph","VoxMorph","VoxMorph"},
   new[]{"app.tagline","声音，由你塑形","聲音，由你塑形","Shape your sound"},
   new[]{"nav.workspace","可视化工作区","視覺化工作區","Visual Workspace"},
@@ -318,6 +364,7 @@ partial class MainWindow {
    savePlan();visual.Background=Background;rebuildDesk();tickDesk(null,EventArgs.Empty);
   }
   refreshTrayText084();
+  if(refreshFxText084!=null)refreshFxText084();
  }
  void importLanguage(){
   var file=new Microsoft.Win32.OpenFileDialog{Filter="UTF-8 JSON|*.json"};
