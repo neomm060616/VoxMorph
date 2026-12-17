@@ -6,9 +6,41 @@ inline int norm(double v){return int(round(clamp(v,0.,1.)*scale));}
 struct Slot {
  ParamID id; int steps,reset;
  wchar_t title[129];
- atomic<int> current,request,pending,receipt;
+ atomic<int> current,request,pending,receipt,mirror;
+};
+constexpr int laneCapacity=8192;
+struct Lane084 {
+ // 0 idle, 1 armed record, 2 recording, 3 armed playback, 4 playing,
+ // 5 recorded, 6 finished, -1 overflow, 7 stop requested. Worker owns the cursor.
+ atomic<int> mode,index;
+ int count,duration,frame,cursor;
+ int time[laneCapacity],value[laneCapacity];
+ void tick(Slot& s,int& v){
+  int m=mode.load();
+  if(m==7||m==8){mode=m==7&&count?5:0;return;}
+  if(m==1||m==3){
+   frame=cursor=0;
+   if(!mode.compare_exchange_strong(m,m+1))return;
+   ++m;
+  }
+  if(m==2){
+   int actual=v>=0?v:s.current.load();
+   if(!count||value[count-1]!=actual){
+    if(count==laneCapacity){mode=-1;return;}
+    time[count]=frame;value[count++]=actual;
+   }
+   duration=++frame;
+   if(frame>=720000)mode=5;
+  }else if(m==4){
+   if(cursor<count&&time[cursor]==frame){
+    v=value[cursor++];s.current=v;s.mirror=v;
+   }
+   if(++frame>=duration)mode=6;
+  }
+ }
 };
 struct Panel {
+ Lane084 lane;
  char cid[16];
  int count;
  atomic<int> editor,command;
@@ -75,6 +107,8 @@ struct Changes:IParameterChanges{
   n=0;
   for(int i=0;i<panel.count;i++){
    auto& s=panel.slot[i];int v=s.pending.exchange(-1);
+   auto& lane=panel.lane;
+   if(lane.index==i&&lane.mode.load()>0)lane.tick(s,v);
    if(v>=0){points[n].id=s.id;points[n++].v=double(v)/scale;}
   }
  }
@@ -93,9 +127,11 @@ struct Controller:IComponentHandler,IPlugFrame{
  tresult beginEdit(ParamID)override{return kResultOk;}
  tresult endEdit(ParamID)override{return kResultOk;}
  tresult performEdit(ParamID id,double v)override{
-  if(!isfinite(v))return kInvalidArgument;
+  if(!isfinite(v)||v<0||v>1)return kInvalidArgument;
   for(int i=0;i<panel->count;i++){
    auto& s=panel->slot[i];if(s.id!=id)continue;
+   int mode=panel->lane.mode;
+   if((mode==3||mode==4)&&panel->lane.index==i)return kResultFalse;
    s.current=norm(v);s.pending=norm(v);return kResultOk;
   }
   return kResultFalse;
@@ -122,7 +158,7 @@ struct Controller:IComponentHandler,IPlugFrame{
    auto v=edit->getParamNormalized(info.id);
    if(!isfinite(v)||!isfinite(info.defaultNormalizedValue))continue;
    auto& s=p.slot[p.count++];s.id=info.id;s.steps=info.stepCount;s.reset=norm(info.defaultNormalizedValue);
-   memcpy(s.title,info.title,256);s.title[128]=0;s.current=norm(v);s.request=-1;s.pending=-1;s.receipt=0;
+   memcpy(s.title,info.title,256);s.title[128]=0;s.current=norm(v);s.request=-1;s.pending=-1;s.receipt=0;s.mirror=-1;
   }
   view=edit->createView(ViewType::kEditor);
   if(view&&view->isPlatformTypeSupported(kPlatformTypeHWND)==kResultOk)p.editor=1;
@@ -173,7 +209,10 @@ struct Controller:IComponentHandler,IPlugFrame{
   if(cmd==2&&window)ShowWindow(window,SW_HIDE);
   if(window&&!IsWindowVisible(window))panel->editor=1;
   for(int i=0;i<panel->count;i++){
-   auto& s=panel->slot[i];int v=s.request.exchange(-1);
+   auto& s=panel->slot[i];
+   int mirror=s.mirror.exchange(-1);
+   if(mirror>=0)edit->setParamNormalized(s.id,double(mirror)/scale);
+   int v=s.request.exchange(-1);
    if(v>=0){
     if(edit->setParamNormalized(s.id,double(v)/scale)!=kResultOk){s.receipt=-1;continue;}
     double actual=edit->getParamNormalized(s.id);

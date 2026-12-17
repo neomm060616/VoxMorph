@@ -130,7 +130,7 @@ partial class MainWindow {
  readonly List<string> fxHashes084=new List<string>();
  int fxIndex084;
  void chooseSlot084(int index){
-  if(fxApplying084||index<0||index>=fxPaths084.Count)return;
+  if(fxApplying084||laneActive084||index<0||index>=fxPaths084.Count)return;
   if(effectWindow084!=null)effectWindow084.Close();
   if(running&&fxFocus084(index)!=1)return;
   fxIndex084=index;effectPath084=fxPaths084[index];effectDigest084=fxHashes084[index];
@@ -305,9 +305,11 @@ partial class MainWindow {
   };
   var resetButton=btn("默认值",delegate{var item=pick.SelectedItem as FxRow084;if(item!=null)queued=item.reset;});
   resetButton.Name="FxReset";
+  Action syncLane=null;
   Action update=delegate{
    if(!live()){if(fxApplying084)fxUnsafe084=true;fxApplying084=false;win.Close();return;}
    if(fxApplying084)return;
+   if(syncLane!=null)syncLane();
    int state=fxEditor084(0);
    editor.IsEnabled=state>0;
    editor.Content=local084(state==2?"隐藏原生界面":state==1?"打开原生界面":state<0?"原生界面打开失败":"无原生界面");
@@ -331,7 +333,7 @@ partial class MainWindow {
     }
     reportFx("参数请求未接收");
    }
-   pick.IsEnabled=true;
+   pick.IsEnabled=!laneActive084;
    if(!slider.IsMouseCaptureWithin)display(item);
   };
   pick.SelectionChanged+=delegate{if(live())update();};
@@ -345,10 +347,11 @@ partial class MainWindow {
   if(count==0)controls.Visibility=Visibility.Collapsed;
   Action refreshPresets=null;
   var presets=count>0?fxPresets084(win,rows,BitConverter.ToString(cid).Replace("-",""),reportFx,controls,editor,out refreshPresets,
-   ()=>live()&&queued<0&&waiting<0):null;
+   ()=>live()&&!laneActive084&&queued<0&&waiting<0):null;
   var saveState=btn("",delegate{});
   saveState.Name="FxSaveState";
   saveState.Click+=async delegate{
+   if(laneActive084)return;
    if(!live()||fxApplying084||fxUnsafe084||queued>=0||waiting>=0||!sendMuted){
     reportFx("请先关闭发送并等待回读");return;
    }
@@ -368,17 +371,67 @@ partial class MainWindow {
     }
    }
   };
+  string classKey=BitConverter.ToString(cid).Replace("-","");
+  var arm=btn("",delegate{});arm.Name="FxArm";
+  var play=btn("",delegate{});play.Name="FxPlay";
+  var stopLane=btn("",delegate{});stopLane.Name="FxLaneStop";
+  var automation=row("* 6 * 6 *",arm,null,play,null,stopLane);
+  if(count==0)automation.Visibility=Visibility.Collapsed;
+  FxRow084 targetRow=null;bool playingLane=false;
+  Action buttons=delegate{
+   arm.Content=local084("录制参数");play.Content=local084("重放参数");
+   stopLane.Content=local084(playingLane?"停止重放":"停止并保存");
+   arm.IsEnabled=play.IsEnabled=!laneActive084;
+   stopLane.IsEnabled=laneActive084;
+   slider.IsEnabled=resetButton.IsEnabled=!laneActive084||!playingLane;
+   if(presets!=null)presets.IsEnabled=!laneActive084;
+   saveState.IsEnabled=!laneActive084;
+  };
+  Action<bool> launchLane=playback=>{
+   if(!sendMuted||fxApplying084||fxUnsafe084||laneActive084||!live()||waiting>=0||queued>=0){
+    reportFx("请先关闭发送并等待回读");return;
+   }
+   targetRow=pick.SelectedItem as FxRow084;
+   if(targetRow==null)return;
+   try{
+    int[] events=playback?loadLane084(classKey,targetRow.id):null;
+    if(!playback&&File.Exists(laneFile084(classKey,targetRow.id,false))&&
+      MessageBox.Show(win,local084("覆盖此位置上次保存的状态？"),"VST3",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+    if(!live()||effectWindow084!=win||!sendMuted||fxLaneStart084(targetRow.index,events,events==null?0:events.Length)!=1)throw new InvalidDataException();
+    laneActive084=true;playingLane=playback;pick.IsEnabled=false;buttons();
+    reportFx(playback?"正在重放参数":"录制中，调整当前参数");
+   }catch{reportFx("无可用轨迹或启动失败");}
+  };
+  arm.Click+=delegate{launchLane(false);};play.Click+=delegate{launchLane(true);};
+  stopLane.Click+=delegate{if(laneActive084&&live()&&waiting<0&&queued<0)fxLaneStop084();};
+  syncLane=delegate{
+   if(!laneActive084)return;
+   int mode=fxLaneMode084();
+   if(mode==1||mode==2||mode==3||mode==4||mode==7||mode==8)return;
+   laneActive084=false;
+   if(mode==5&&!playingLane){
+    try{saveLane084(classKey,targetRow.id);reportFx("参数轨迹已保存");}
+    catch{reportFx("参数轨迹未保存");}
+   }else reportFx(mode==6?"参数重放完成":mode==0?"已停止":"参数轨迹未保存");
+   playingLane=false;buttons();
+  };
   win.Content=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=box(stack(
-    title("VST3 · "+Path.GetFileNameWithoutExtension(effectPath084)),gap(),controls,gap(),editor,gap(5),saveState,gap(),presets,gap(),status))};
-  win.Closing+=(o,e)=>{if(fxApplying084&&running&&epoch==stream084)e.Cancel=true;};
+    title("VST3 · "+Path.GetFileNameWithoutExtension(effectPath084)),gap(),controls,gap(),automation,gap(),editor,gap(5),saveState,gap(),presets,gap(),status))};
+  win.Closing+=(o,e)=>{
+   if(fxApplying084&&running&&epoch==stream084)e.Cancel=true;
+   if(laneActive084&&live()){
+    if(!playingLane&&MessageBox.Show(win,local084("放弃本次未保存的参数录制？"),"VST3",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes){e.Cancel=true;return;}
+    fxLaneStop084();
+   }
+  };
   refreshFxText084=delegate{
-   saveState.Content=local084("保存插件状态");
+   buttons();saveState.Content=local084("保存插件状态");
    resetButton.Content=local084("默认值");reportFx(lastStatus);
    AutomationProperties.SetName(pick,local084("插件参数"));AutomationProperties.SetName(slider,local084("归一化百分比"));
    if(refreshPresets!=null)refreshPresets();
   };
   refreshFxText084();
-  win.Closed+=delegate{timer.Stop();effectWindow084=null;refreshFxText084=null;};
+  win.Closed+=delegate{if(laneActive084&&live())fxLaneStop084();laneActive084=false;timer.Stop();effectWindow084=null;refreshFxText084=null;};
   timer.Tick+=delegate{update();};
   effectWindow084=win;win.Show();update();if(effectWindow084==win)timer.Start();
  }

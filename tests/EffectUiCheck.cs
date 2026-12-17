@@ -90,6 +90,13 @@ class EffectUiCheck {
   click((Button)ui("FxReset"));wait(()=>pick.IsEnabled&&Math.Abs(slider.Value-50)<.001,"reset");
   double restored=fixtureTone084();check(Math.Abs(restored-before)<.001,"reset output");
   Console.WriteLine("PASS WPF 3BandEQ six parameters, invalid requests blocked, Low 50/10/reset RMS {0:F7}/{1:F7}/{2:F7}",before,after,restored);
+  click((Button)ui("FxArm"));check((bool)get("laneActive084"),"record armed");
+  double high=fixtureTone084();
+  slider.Value=10;
+  wait(()=>((TextBlock)ui("FxStatus")).Text=="控制器已确认"&&fxReceipt084(0)==2,"recorded move");
+  double low=fixtureTone084();check(high>.05&&low<.03&&low>0,"record signal");
+  click((Button)ui("FxLaneStop"));fixtureTone084();
+  wait(()=>!(bool)get("laneActive084")&&Directory.GetFiles(profile,"*.vmauto",SearchOption.AllDirectories).Length==1,"lane save");
   name.Text="低频测试";click(save);
   check(Convert.ToBase64String(bytes)==Convert.ToBase64String(File.ReadAllBytes(file)),"no overwrite");
   win.Close();fixtureClose084();check(fixtureOpen084()==1,"reopen");
@@ -112,6 +119,11 @@ class EffectUiCheck {
   check(Math.Abs(after-recalled)<.001&&!(bool)get("fxUnsafe084"),"preset output");
   for(int i=0;i<6;i++)check(fxReceipt084(i)==2,"all acknowledged");
   Console.WriteLine("PASS six parameter preset persisted over child restart RMS {0:F7}, profile isolation, name, overwrite, version, CID, digest, ID, steps, range, truncation and send guard",recalled);
+  click((Button)ui("FxPlay"));check((bool)get("laneActive084"),"replay armed");
+  double first=fixtureTone084(),second=fixtureTone084();fixtureTone084();
+  wait(()=>!(bool)get("laneActive084"),"replay end");
+  check(Math.Abs(first-high)<.001&&Math.Abs(second-low)<.001,"audio block timeline");
+  Console.WriteLine("PASS WPF recorded and replayed 3BandEQ after restart, 5ms block cadence RMS {0:F7} -> {1:F7}",first,second);
   var editor=(Button)ui("FxEditor");
   click(editor);wait(()=>fxEditor084(0)==2,"editor open");
   click(editor);wait(()=>fxEditor084(0)==1,"editor hide");

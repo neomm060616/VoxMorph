@@ -303,6 +303,44 @@ API int fxReceipt084(int i){
  auto p=panel();if(!p||i<0||i>=clamp(p->count,0,maxParams))return -2;
  return p->slot[i].receipt.load();
 }
+API int fxLaneMode084(){
+ auto p=panel();return p?p->lane.mode.load():-2;
+}
+API int fxLaneStop084(){
+ auto p=panel();if(!p)return 0;
+ auto& mode=p->lane.mode;
+ int m=mode.load();
+ for(;;){
+  if(m!=1&&m!=2&&m!=3&&m!=4)return 0;
+  int next=m==2?7:8;
+  if(mode.compare_exchange_weak(m,next))return 1;
+ }
+}
+API int fxLaneStart084(int index,const int* data,int n){
+ auto p=panel();if(!p||index<0||index>=min(maxParams,p->count))return 0;
+ auto& lane=p->lane;
+ int m=lane.mode;
+ if(m==1||m==2||m==3||m==4||m==7||m==8||p->slot[index].receipt==1)return 0;
+ if(data){
+  if(n<3||n>1+2*laneCapacity||n%2!=1||data[0]<1||data[0]>720000||data[1]!=0)return 0;
+  for(int j=1;j<n;j+=2)
+   if(data[j]<0||data[j]>=data[0]||(j>1&&data[j]<=data[j-2])||data[j+1]<0||data[j+1]>scale)return 0;
+ }else if(n!=0)return 0;
+ lane.mode=0;lane.index=index;lane.count=0;lane.duration=0;
+ if(data){
+  lane.duration=data[0];
+  for(int j=1;j<n;j+=2){lane.time[lane.count]=data[j];lane.value[lane.count++]=data[j+1];}
+ }
+ lane.mode=data?3:1;return 1;
+}
+API int fxLaneRead084(int* data,int capacity){
+ auto p=panel();if(!p||p->lane.mode!=5||!data)return 0;
+ auto& lane=p->lane;int count=lane.count;
+ if(count<1||count>laneCapacity||capacity<1+count*2)return 0;
+ data[0]=lane.duration;
+ for(int i=0;i<count;i++){data[1+2*i]=lane.time[i];data[2+2*i]=lane.value[i];}
+ return 1+count*2;
+}
 API int fxEditor084(int cmd){
  auto p=panel();if(!p)return 0;
  if(cmd&&p->editor>0)p->command=cmd;

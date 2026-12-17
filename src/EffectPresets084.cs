@@ -176,3 +176,32 @@ partial class MainWindow {
   migrationWrite084(stateFile084(i,true),encrypted);
  }
 }
+
+partial class MainWindow {
+ [DllImport(dll)] static extern int fxLaneStart084(int index,int[] data,int count);
+ [DllImport(dll)] static extern int fxLaneMode084();
+ [DllImport(dll)] static extern int fxLaneStop084();
+ [DllImport(dll)] static extern int fxLaneRead084([Out]int[] data,int capacity);
+ bool laneActive084;
+ string laneFile084(string cid,uint id,bool create){
+  string file=Path.Combine(fxFolder084(cid,create),"Lane-"+fxIndex084+"-"+id+".vmauto");
+  if(File.Exists(file)&&(File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+  return file;
+ }
+ byte[] laneKey084(string cid,uint id){
+  return Encoding.UTF8.GetBytes("VM-AUTO1/"+cid+"/"+id+"/"+Convert.ToBase64String(stateEntropy084(fxIndex084)));
+ }
+ void saveLane084(string cid,uint id){
+  var data=new int[16385];int n=fxLaneRead084(data,data.Length);
+  if(!canSave||n<3||n>data.Length||n%2==0)throw new InvalidDataException();
+  var bytes=new byte[n*4];Buffer.BlockCopy(data,0,bytes,0,bytes.Length);
+  migrationWrite084(laneFile084(cid,id,true),ProtectedData.Protect(bytes,laneKey084(cid,id),DataProtectionScope.CurrentUser));
+ }
+ int[] loadLane084(string cid,uint id){
+  byte[] bytes;
+  using(var f=File.OpenRead(laneFile084(cid,id,false)))bytes=ReadAllLimited084(f,100000);
+  bytes=ProtectedData.Unprotect(bytes,laneKey084(cid,id),DataProtectionScope.CurrentUser);
+  if(bytes.Length%4!=0||bytes.Length>16385*4)throw new InvalidDataException();
+  var data=new int[bytes.Length/4];Buffer.BlockCopy(bytes,0,data,0,bytes.Length);return data;
+ }
+}
