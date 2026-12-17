@@ -47,6 +47,8 @@ partial class MainWindow {
  static extern int previewPlay084(string output,IntPtr clip);
  [STAThread] static void Main(){
   var cmd=Environment.GetCommandLineArgs();
+  if(cmd.Length>1&&cmd[1]=="--factory-worker-084"){Environment.ExitCode=scanWorker084();return;}
+  if(cmd.Length>1&&cmd[1]=="--scan-vst3"){Environment.ExitCode=cmd.Length==3?scanPlugin084(cmd[2]):24;return;}
   if(cmd.Length>1&&cmd[1]=="--stream-084"){
    Environment.ExitCode=6;
    if(cmd.Length!=6)return;

@@ -1,0 +1,34 @@
+﻿# Windows x64 工厂扫描
+只对本人信任的本机 VST3 使用。作业对象限制进程生存期，不限制插件以当前用户权限访问文件和网络。不要扫描未知来源的二进制。
+
+在开发目录通过 PowerShell 运行，管道用于等待 GUI 程序输出 JSON。
+~~~powershell
+& ".\release\免安装版\VoxMorph.exe" --scan-vst3 "C:\音效\名称.vst3" | Out-String
+$LASTEXITCODE
+~~~
+支持本机固定盘绝对路径的单文件和 Contents/x86_64-win 同名包。每次请求使用独立进程，退出后返回类 ID 的内存字节十六进制、类别、名称。21 表示超过 8 秒，22 表示加载失败或子进程异常，23 表示响应超时，24 表示路径、隔离或协议错误。不要自动重试。当前只枚举工厂，不实例化、不处理音频。测试命令 pwsh -File tests/plugin084.ps1。
+
+ABI 依据 https://github.com/steinbergmedia/vst3_pluginterfaces/tree/4f547e8e102b47de4a8b8aaf343c73b700786372 的 base/ipluginbase.h 和 base/funknown.h，自写 C# 绑定。未链接 SDK 或第三方插件。上游 LICENSE.txt 原文如下。
+
+MIT License
+
+Copyright (c) 2026, Steinberg Media Technologies GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
