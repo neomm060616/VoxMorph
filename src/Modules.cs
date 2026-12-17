@@ -9,7 +9,7 @@ using F=System.Windows.FrameworkElement;
 partial class MainWindow {
  TextBlock moduleState,moduleRoute;
  Button moduleSend;
- int maskTab;
+ int maskTab=7;
  bool isRvc{get{return aiMode&&!refMode;}}
  void updateModule(){
   if(moduleState==null)return;
@@ -91,7 +91,7 @@ partial class MainWindow {
   var cap=btn(board.micExclusive?"麦克风独占":"麦克风共享",()=>{board.micExclusive=!board.micExclusive;save();render();});
   ex.IsEnabled=cap.IsEnabled=!running&&!externalRvcActive;
   var dev=box(stack(row("* 132 8 145",title("音频设备"),cap,null,ex),line(),wrapNote("WASAPI  ·  48 kHz 固定混音，设备格式自动转换。更改下次启动生效。麦克风独占失败时不自动切换。"),gap(),btn("监听与发布设备",()=>go(1))));
-  return stack(selectionBar(true,false,"RVC"),gap(10),rvcFiles(),gap(10),row("* 12 *",deviceBox(false),null,dev),gap(10),rvcControls(),gap(10),liveControls());
+  return stack(selectionBar(true,false,"RVC"),gap(),quickTake(false),gap(10),rvcFiles(),gap(10),row("* 12 *",deviceBox(false),null,dev),gap(10),rvcControls(),gap(),processorsForRvc(),gap(10),liveControls());
  }
  F wavePanel(){
   if(referenceClip==null)return wrapNote("拖入本人或已获授权的 M4A / WAV / MP3 / FLAC。选择 2–15 秒干净的单人录音。");
@@ -114,7 +114,7 @@ partial class MainWindow {
    if(!wave.IsMouseCaptured)return;
    int end=pos();wave.ReleaseMouseCapture();if(running)return;
    if(Math.Abs(start-end)<2*clipRate){error="请框选至少两秒";return;}
-   a=Math.Min(start,end);b=Math.Min(Math.Max(start,end),a+15*clipRate);refData=null;
+   sameSpeech=false;promptText="";a=Math.Min(start,end);b=Math.Min(Math.Max(start,end),a+15*clipRate);refData=null;
    clipAction("正在分析选区…",inspect,delegate{});
   };
   return wave;
@@ -131,33 +131,34 @@ partial class MainWindow {
   var left=box(stack(row("* 114",title("录音实测"),load),gap(8),T(referenceClip==null?"本机处理 · 可拖入文件":refFile,14,"sub"),
     gap(),wavePanel(),gap(),referenceClip==null?null:selectionPane()),"card",14);
   acceptClip(left,true);
-  var advice=box(stack(title("建议参数"),line(),tuningAdvice(),gap(),wrapNote("建议来自所选参考和干声的差异，无法推断原录音的 EQ、压缩或混响设置。"),line(),make,gap(),T("本地音色 · "+conf.refName,14,"primary",true),
+  var advice=box(stack(title("建议参数"),line(),tuningAdvice(),gap(),wrapNote("先用同段干声转换，再按实际结果对比目标。"),line(),make,gap(),T("本地音色 · "+conf.refName,14,"primary",true),
     gap(),conf.refs.Count==0?(F)wrapNote("创建后会加入本地音色列表。"):combo(conf.refs.Keys,conf.refName,x=>{if(running){error="停止后再选音色";render();return;}if(!refMode)selectEngine(true,true);if(refMode)selectReference(x);})),"card",14);
   var live=box(stack(title("当前参数"),gap(8),T(kind+"   ·   实时生效",14,"primary",true),line(),
    refMode?wrapNote("基频由 MeanVC2 控制，无单独移调。"):aiMode?dial("半音",mix.pitch,-24,24,4,"半音",x=>{mix.pitch=x;syncMix();},true):dial("半音",val[0],-12,12,-3,"半音",x=>{val[0]=x;apply();},true),
    aiMode?knob("共振峰",-8,8,14,"半音",true):dial("共振峰",val[1],-8,8,-2,"半音",x=>{val[1]=x;apply();},true),
    knob("增益 dB",-18,12,2,"dB",true),knob("跟随 %",0,100,15,"%",true),gap(),flag("三段 EQ",3),knob("低频 dB",-12,12,4,"dB",true),knob("中频 dB",-12,12,5,"dB",true),knob("高频 dB",-12,12,6,"dB",true),gap(),btn("降噪与动态",()=>{tab=1;go(3);})),"card",14);
   var compare=comparison();acceptClip(compare,false);
-  return stack(btn("验证音色   ·   文字朗读与双向转换",()=>{leavePreview();maskTab=7;render();},"accent"),gap(),selectionBar(true,true,"参考音色"),gap(),quickTake(true),gap(),row("1.36* 12 1.03* 12 *",left,null,advice,null,live),gap(),compare,gap(),refResources());
+  return stack(btn("验证音色   ·   双向转换与配音",()=>{leavePreview();maskTab=7;render();},"accent"),gap(),selectionBar(true,true,"参考音色"),gap(),quickTake(true),gap(),row("1.36* 12 1.03* 12 *",left,null,advice,null,live),gap(),compare,gap(),refResources());
  }
  F maskPage(){
-  readers=null;string[] names={"AI 变声","普通变声","虚拟声卡","参考音色","文件变声","音效包","模型仓库","验证音色"};
+  readers=null;string[] names={"RVC 参数","普通变声","虚拟声卡","参考音色","文件变声","音效包","模型仓库","验证音色"};
   var nav=new WrapPanel();
-  for(int j=0;j<names.Length;j++){int i=j;nav.Children.Add(pad(btn(names[i],()=>{leavePreview();maskTab=i;render();},maskTab==i?"selected":""),0,0,8));}
+  for(int j=0;j<names.Length;j++){int i=j;nav.Children.Add(pad(btn(names[i],()=>{if(i==0){go(5);return;}if(i==4){go(0);return;}leavePreview();maskTab=i;render();},maskTab==i?"selected":""),0,0,8));}
   F body;
   if(maskTab==7)return stack(nav,gap(),validationPage());
-  if(maskTab==0)body=stack(selectionBar(true,false,"RVC"),gap(),quickTake(false),gap(),rvcFiles(),gap(),rvcControls(),gap(),processorsForRvc());
+  if(maskTab==0)return rvcPage();
   else if(maskTab==1)body=stack(selectionBar(false,false,"DSP"),gap(),aiMode?wrapNote("切换到 DSP 后使用普通变声预设。"):row("* 12 *",effects(),null,deviceBox(false)));
   else if(maskTab==2)body=stack(deviceBox(true),gap(),processors(),gap(),wrapNote("直连 VB-CABLE 时通话应用选择 CABLE Output。发送使用变声后通道，麦克风干声仅供本地监听。"));
   else if(maskTab==3)body=matching();
-  else if(maskTab==4){var c=comparison();acceptClip(c,false);body=stack(c,gap(),wrapNote("拖入 1–15 秒干声。按当前引擎转换，可导出本机 WAV。"),gap(),btn("保存上次转换结果",saveTrial));}
+  else if(maskTab==4)return tuningPage();
   else if(maskTab==6)body=catalogPage();
   else body=stack(box(stack(title("本地音效与伴奏"),line(),sourceBox(4,null),gap(),sourceBox(3,null),gap(),wrapNote("启动后在调音台播放、重播或循环。要发送请分配 B 总线并确认外发。"),gap(),btn("混音与播放",()=>{boardView=0;go(4);},"accent"))));
   return stack(nav,gap(),liveControls(),gap(),body);
  }
  F processorsForRvc(){return isRvc?processors(false):wrapNote("选择 RVC 后可继续调节后期效果。");}
  float[] lastTrial;
- void saveTrial(){
+ void saveTrial(){exportAudio(lastTrial);}
+ void exportAudio(float[] lastTrial){
   if(lastTrial==null){error="请先转换试音";return;}
   var d=new Microsoft.Win32.SaveFileDialog{Filter="PCM WAV|*.wav",FileName="VoxMorph.wav"};
   if(d.ShowDialog(this)!=true)return;

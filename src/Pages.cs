@@ -144,7 +144,7 @@ partial class MainWindow {
  }
  void export(){
   var d=new Microsoft.Win32.SaveFileDialog{FileName="VoiceChanger-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt",Filter="诊断日志|*.txt"};
-  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoiceChanger 0.8.1 WASAPI 48000 stereo\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
+  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoiceChanger 0.8.2 WASAPI 48000 stereo\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
  }
  F settings(){
   var path=T(conf.path,14,"sub");path.ToolTip=conf.path;
@@ -153,35 +153,35 @@ partial class MainWindow {
    box(stack(title("录音文件"),gap(18),T("录音目录"),gap(),row("* 9 122",box(path,"field",10),null,chooseDir),gap(),row("* 140",T("WAV · 48 kHz / 立体声 PCM16",15,"sub"),btn("打开文件夹",folder)))),gap(16),
    box(stack(title("账号"),gap(18),row("* 140",label("\uE77B",user),btn("退出登录",logout)))));
   diag=T("",16);diag.LineHeight=36;
-  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.1 融合测试版"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{maskTab=6;go(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
+  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.2 整理规划版"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{maskTab=6;go(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
  }
- void go(int n){leavePreview();page=n;render();}
+ void go(int n){if(page==7)saveProject();leavePreview();page=n;render();}
  void setTheme(bool d){conf.dark=d;save();render();}
  ScrollViewer currentScroll;
  int lastSurface=-1;
  void render(){
-  finishTake(false);readers=null;int surface=10*page+(page==3?tab:page==6?maskTab:0);
+  finishTake(false);readers=null;activePrompt=null;int surface=10*page+(page==3?tab:page==6?maskTab:0);
   double oldY=lastSurface==surface&&currentScroll!=null?currentScroll.VerticalOffset:0;
   double oldX=lastSurface==surface&&currentScroll!=null?currentScroll.HorizontalOffset:0;
   lastSurface=surface;
   theme();routeLabel=null;if(!logged){login();return;}
-  var nav=stack(T("实时变声器",23,"ink",true),gap(5),T("本地离线模式   ·   0.8.1",14,"sub"),gap(31));
-  foreach(int i in new[]{0,5,4,6,3,1,2}){
-   int n=i;var b=btn(label(icons[i],titles[i],i==page?"primary":"ink"),()=>go(n),i==page?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;nav.Children.Add(b);nav.Children.Add(gap(5));
+  var nav=stack(T("实时变声器",23,"ink",true),gap(5),T("本地离线模式   ·   0.8.2",14,"sub"),gap(31));
+  foreach(int i in new[]{0,7,6,3,5,4,1,2}){
+   int n=i;var b=btn(label(icons[i],titles[i],i==page?"primary":"ink"),()=>{if(n==6)maskTab=7;go(n);},i==page?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;nav.Children.Add(b);nav.Children.Add(gap(5));
   }
   var side=new DockPanel();var bottom=stack(pad(label("\uE77B",user),14),gap(20),btn("退出登录",logout,"selected"),gap(9));DockPanel.SetDock(bottom,Dock.Bottom);side.Children.Add(bottom);side.Children.Add(new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
   state=T("",16,"sub");warning=T(error,15,"bad");
   warning.TextWrapping=TextWrapping.Wrap;warning.MaxHeight=65;
   var header=row("Auto 12 116 * 111 10 52",T(titles[page],30,"ink",true),null,state,warning,btn(conf.dark?"☼   蓝白":"☼   主题",()=>setTheme(!conf.dark)),null,btn(icon("\uE713"),()=>go(2)));
   refreshBoard=null;showOfficial=null;remoteTab=false;
-  var body=page==0?desk():page==1?routing():page==3?workbench():page==4?consolePage():page==5?rvcPage():page==6?maskPage():settings();
+  var body=page==0?tuningPage():page==7?dubPage():page==1?routing():page==3?workbench():page==4?consolePage():page==5?rvcPage():page==6?maskPage():settings();
   var panel=new DockPanel();DockPanel.SetDock(header,Dock.Top);panel.Children.Add(pad(header,0,17,0,18));
   if(page==4){
    panel.Children.Add(pad(body,19,0,19,14));
    var consoleRoot=row("Auto *",box(side,"side",14,0,false),panel);side.Width=ActualWidth>0&&ActualWidth<1180?142:175;
    Content=consoleRoot;update();return;
   }
-  body.MinWidth=(page==3||page>=5)?1050:page==0?825:940;
+  body.MinWidth=(page==3||page>=5)?1050:page==0?1050:940;
   var scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
   // Star columns must receive a finite width even with horizontal scrolling enabled.
   body.SetBinding(FrameworkElement.WidthProperty,new System.Windows.Data.Binding("ViewportWidth"){Source=scroll});

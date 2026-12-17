@@ -27,6 +27,7 @@ class Preset {
 }
 partial class Config {
  public bool dark;
+ public string resource082="";
  public Mix reference=Mix.NewRef();
  public string refName="未创建";
  public Dictionary<string,Mix> refs=new Dictionary<string,Mix>();
@@ -46,7 +47,7 @@ partial class MainWindow:Window {
  [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int startEngine(int mic,int phone,int cable,float[] args,string runtime,string dir);
  [DllImport(dll)] static extern int gpuActive();
  [DllImport(dll)] static extern int aiStatus(out float ms,out int blocks);
- string modelDir{get{return string.IsNullOrEmpty(conf.modelDir)?AppDomain.CurrentDomain.BaseDirectory:conf.modelDir;}}
+ string modelDir{get{return string.IsNullOrEmpty(conf.modelDir)?rootDir:conf.modelDir;}}
  void selectEngine(bool useAI,bool reference=false){
   if(useAI==aiMode&&refMode==reference)return;
   if(rec){error="请先停止录音再切换引擎";return;}
@@ -71,8 +72,8 @@ partial class MainWindow:Window {
  JavaScriptSerializer json=new JavaScriptSerializer();
  Dictionary<string,float[]> defaults=new Dictionary<string,float[]>{
  {"自然男声",new float[]{-3,-2,90,1,1,0,1}},{"清晰通话",new float[]{2,1,75,1,1,2,1}},{"低沉旁白",new float[]{-5,-3,95,0,1,1,1}}};
- string[] titles={"变声台","设备与路由","设置与诊断","调音工作台","调音台","RVC","MicMask"};
- string[] icons={"\uE9D9","\uE7F4","\uE713","\uE9E9","\uE9F3","\uE9D9","\uE720"};
+ string[] titles={"变声与调音","设备与路由","设置与诊断","专业参数","调音台","RVC 参数","素材与音色","情感配音"};
+ string[] icons={"\uE9D9","\uE7F4","\uE713","\uE9E9","\uE9F3","\uE9D9","\uE720","\uE8D2"};
  class Device {
  public int index;public string name,id;public bool cable,vm;
  public override string ToString(){return name;}
@@ -164,7 +165,7 @@ partial class MainWindow:Window {
   var card=box(stack(h,gap(9),sub,gap(32),title("账号"),gap(9),box(row("38 *",icon("\uE77B","sub"),name),"field",11),gap(28),title("密码"),gap(9),box(row("38 * 38",icon("\uE72E","sub"),new Grid{Children={pw,show}},eye),"field",11),text,go),"card",36);
   card.Width=544;card.VerticalAlignment=V.Center;card.HorizontalAlignment=H.Center;Content=card;
  }
- void logout(){stop();closeExternal();aiMode=refMode=false;forgetClips();File.Delete(session);logged=false;page=0;render();}
+ void logout(){saveProject();stop();closeExternal();aiMode=refMode=false;forgetClips();File.Delete(session);logged=false;page=0;render();}
  List<Device> devices(int input){
   var result=new List<Device>();var sb=new StringBuilder(512);
   for(int i=0;endpoint(input,i,sb,0)!=0;i++){
