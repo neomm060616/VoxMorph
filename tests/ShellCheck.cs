@@ -223,6 +223,13 @@ class ShellCheck {
   var streamBefore=get("stream084");
   call("setDryDesk",new object[]{false});
   call("editPost",new object[]{0,-16f});
+  for(int themeIndex=0;themeIndex<4;themeIndex++){
+   call("setPalette",new object[]{themeIndex});
+   var floating=((Window[])get("floats"))[1];
+   Check(floating!=null&&floating.Background==w.Background&&desk.Background==w.Background);
+   Check((bool)get("previewOnly")&&((float[])get("draft"))[0]==-16f&&streamBefore.Equals(get("stream084")));
+  }
+  Console.WriteLine("PASS four palette changes synchronize floating EQ and preserve ear draft and stream");
   string community=data.Replace("\"culture\"","\"baseCulture\":\"en\",\"culture\"").Replace("\"Atelier\"","\"Atelier\",\"other.test\":\"Unknown\"");
   call("changeLocale084",new object[]{3,community});
   Check(desk.Title.Contains("Atelier")&&((Window[])get("floats"))[1].Title.Contains("Post EQ"));

@@ -135,6 +135,7 @@ partial class MainWindow {
   mini.Children.Add(new Border{Width=53,HorizontalAlignment=H.Left,Background=brush(dark?"#413472":"#E5F0FF")});
   mini.Children.Add(pad(stack(new Border{Height=10,Background=brush(dark?"#7663A7":"#DDE8FC")},gap(),new Border{Height=13,Background=brush(dark?"#413667":"#EDF2FA")},gap(),new Border{Height=20,CornerRadius=new CornerRadius(4),Background=brush(dark?"#B39AFF":"#2563EB")}),63,22,12));
   var b=btn(mini,()=>setTheme(dark),conf.palette<2&&dark==conf.dark?"accent":"");b.Height=174;b.Background=dark?new LinearGradientBrush(Color.FromRgb(95,52,127),Color.FromRgb(26,23,77),40):brush("#F1F6FF");
+  System.Windows.Automation.AutomationProperties.SetName(b,local084(dark?"星云紫":"极昼白"));
   return stack(b,gap(),T((dark?"紫色":"蓝白")+(conf.palette<2&&dark==conf.dark?"     ✓ 当前":""),17,"ink",true));
  }
  void export(){
@@ -153,7 +154,11 @@ partial class MainWindow {
  void go(int n){if(!allowNavigation())return;leavePreview();page=n;render();}
  void setTheme(bool d){setPalette(d?1:0);}
  int paletteId{get{return conf.palette==2||conf.palette==3?conf.palette:conf.dark?1:0;}}
- void setPalette(int id){conf.customSkin=null;conf.palette=id;conf.dark=id!=0;save();render();}
+ void setPalette(int id){
+  if(id<0||id>3||clipBusy||takeButton!=null){error="试录或文件任务结束后再切换主题";return;}
+  conf.customSkin=null;conf.palette=id;conf.dark=id!=0;save();render();
+  if(visual!=null)tickDesk(null,EventArgs.Empty);
+ }
  ScrollViewer currentScroll;
  int lastSurface=-1;
  void render(){
@@ -167,14 +172,20 @@ partial class MainWindow {
   theme();routeLabel=null;if(!logged){login();return;}
   var nav=stack(T("VoxMorph",25,"ink",true),gap(5),T("本地离线模式   ·   0.8.4",14,"sub"),gap(31));
   foreach(int i in new[]{0,7,6,4,1}){
-   int n=i;bool on=i==navPage();var b=btn(label(icons[i],titles[i],on?"primary":"ink"),()=>{if(n==6)maskTab=8;go(n);},on?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;nav.Children.Add(b);nav.Children.Add(gap(5));
+   int n=i;bool on=i==navPage();var b=btn(label(icons[i],titles[i],on?"primary":"ink"),()=>{if(n==6)maskTab=8;go(n);},on?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;
+   System.Windows.Automation.AutomationProperties.SetName(b,local084(titles[i]));
+   System.Windows.Automation.AutomationProperties.SetAutomationId(b,"nav-"+i);
+   nav.Children.Add(b);nav.Children.Add(gap(5));
   }
   nav.Children.Add(btn("首页",()=>home084(conf.startPage),"plain"));
   nav.Children.Add(btn("可视化工作区",()=>navigate084("workspace.visual-desk"),"accent"));
   var side=new DockPanel();var bottom=stack(btn(emergency?"解除外发急停":"外发急停  Ctrl+F12",()=>emergencyAction(emergency),"selected"),gap(8),pad(label("account.user",user),14),gap(20),btn(accountAction,logout,"selected"),gap(9));DockPanel.SetDock(bottom,Dock.Bottom);side.Children.Add(bottom);side.Children.Add(new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
   state=T("",16,"sub");warning=T(error,15,"bad");
   warning.TextWrapping=TextWrapping.Wrap;warning.MaxHeight=65;
-  var header=row("Auto 12 156 * 111 10 52",T(titles[page],27,"ink",true),null,state,warning,btn(new[]{"极昼白","星云紫","录音棚黑","赛博霓虹"}[paletteId],()=>setPalette((paletteId+1)%4)),null,btn(icon("settings.gear"),()=>go(2)));
+  var settingsButton=btn(icon("settings.gear"),()=>go(2));
+  System.Windows.Automation.AutomationProperties.SetName(settingsButton,local084("偏好与诊断"));
+  System.Windows.Automation.AutomationProperties.SetAutomationId(settingsButton,"settings");
+  var header=row("Auto 12 156 * 111 10 52",T(titles[page],27,"ink",true),null,state,warning,btn(new[]{"极昼白","星云紫","录音棚黑","赛博霓虹"}[paletteId],()=>setPalette((paletteId+1)%4)),null,settingsButton);
   refreshBoard=null;showOfficial=null;remoteTab=false;
   F body=page==8?landing084():page==0?tuningPage():page==7?dubPage():page==1?routing():page==3?workbench():page==4?consolePage():page==5?rvcPage():page==6?maskPage():settings();
   if(page!=4&&page!=8)body=stack(sectionTabs(),gap(14),body);
