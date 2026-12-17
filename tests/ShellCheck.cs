@@ -346,6 +346,40 @@ class ShellCheck {
    req[0]=Enumerable.Range(0,48000).Select(i=>(float)(.25*Math.Sin(i*.05))).ToArray();
    req[3]=args[0];
    var k=(float[])opts.GetType().GetField("k").GetValue(opts);k[18]=1;
+   var interrupted=(object[])req.Clone();
+   var longSource=new float[48000*45];
+   for(int i=0;i<45;i++)Array.Copy((float[])req[0],0,longSource,i*48000,48000);
+   interrupted[0]=longSource;
+   var pending=System.Threading.Tasks.Task.Run(delegate{
+    try{job.Invoke(null,interrupted);return false;}
+    catch(TargetInvocationException ex){return ex.InnerException is InvalidDataException;}
+   });
+   bool killed=false;
+   var timer=Stopwatch.StartNew();
+   string query="SELECT ProcessId,CommandLine FROM Win32_Process WHERE Name='VoxMorph.exe' AND ParentProcessId="+Process.GetCurrentProcess().Id;
+   using(var search=new System.Management.ManagementObjectSearcher(query)){
+    while(!killed&&!pending.IsCompleted&&timer.ElapsedMilliseconds<15000){
+     using(var rows=search.Get())
+     foreach(System.Management.ManagementObject row in rows){
+      if(!Convert.ToString(row["CommandLine"]).EndsWith("--offline-084"))continue;
+      using(var child=Process.GetProcessById(Convert.ToInt32(row["ProcessId"]))){
+       Check(string.Equals(child.MainModule.FileName,asm.Location,StringComparison.OrdinalIgnoreCase));
+       while(!child.HasExited&&timer.ElapsedMilliseconds<15000){
+        child.Refresh();
+        if(child.Modules.Cast<ProcessModule>().Any(m=>m.ModuleName.Equals("onnxruntime.dll",StringComparison.OrdinalIgnoreCase))){
+         System.Threading.Thread.Sleep(250);
+         child.Kill();Check(child.WaitForExit(3000));killed=true;break;
+        }
+        System.Threading.Thread.Sleep(25);
+       }
+      }
+      break;
+     }
+     System.Threading.Thread.Sleep(40);
+    }
+   }
+   Check(killed&&pending.Wait(5000)&&pending.Result);
+   Console.WriteLine("PASS killed owned offline RVC worker after ORT load, no partial result");
    Check(((float[])job.Invoke(null,req)).Any(v=>Math.Abs(v)>.0001f));
    Console.WriteLine("PASS RVC isolated 48000 generated samples");
    var embedding=new float[256];embedding[0]=1;opts.GetType().GetField("id").SetValue(opts,embedding);
