@@ -36,7 +36,7 @@ partial class MainWindow {
   if(guest || (accountAvailable && remembered()))openProfile();
   render();
   timer.Interval=TimeSpan.FromMilliseconds(100);timer.Tick+=delegate{if(logged){if(visual==null)observeDesk();remoteTick();if(++externalTicks%10==0)pollExternal();}update();};timer.Start();
-  Closing+=(sender,e)=>{if(clipBusy){error="文件仍在处理中，请稍后关闭";e.Cancel=true;return;}if(visual!=null){visual.Close();if(visual!=null){e.Cancel=true;return;}}timer.Stop();if(!logged)return;observeDesk();if(memory!=null)rememberDesk();saveProject();finishTake(false);stop();closeExternal();leavePreview();};
+  Closing+=(sender,e)=>{if(clipBusy){error="文件仍在处理中，请稍后关闭";e.Cancel=true;return;}if(visual!=null){visual.Close();if(visual!=null){e.Cancel=true;return;}}timer.Stop();if(switching084||!logged)return;observeDesk();if(memory!=null)rememberDesk();saveProject();finishTake(false);stop();closeExternal();leavePreview();};
  }
  [System.Runtime.InteropServices.DllImport(dll,CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
  static extern int inferenceChild084(IntPtr map,IntPtr request,IntPtr response,IntPtr owner,string runtime);

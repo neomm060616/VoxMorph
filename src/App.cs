@@ -105,8 +105,27 @@ partial class MainWindow:Window {
   for(int i=0;i<32;i++)diff|=bytes[i]^wanted[i];
   return username==user&&diff==0;
  }
- bool remembered(){try{return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(session),null,DataProtectionScope.CurrentUser))==account;}catch{return false;}}
- void remember(){File.WriteAllBytes(session,ProtectedData.Protect(Encoding.UTF8.GetBytes(account),null,DataProtectionScope.CurrentUser));}
+ string revoked084{get{return session+".revoked";}}
+ bool remembered(){
+  if(guest||!accountAvailable||File.Exists(revoked084))return false;
+  try{
+   plainMigrationPath084(session);
+   return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(session),null,DataProtectionScope.CurrentUser))==account;
+  }catch{return false;}
+ }
+ bool revokeSession084(){
+  if(guest)return true;
+  try{
+   if(!File.Exists(revoked084))migrationWriteText084(revoked084,"revoked");
+   File.Delete(session);
+   return !File.Exists(session);
+  }catch{return false;}
+ }
+ void remember(){
+  if(guest||!accountAvailable)return;
+  migrationWrite084(session,ProtectedData.Protect(Encoding.UTF8.GetBytes(account),null,DataProtectionScope.CurrentUser));
+  if(File.Exists(revoked084))File.Delete(revoked084);
+ }
  void save(){
   if(!canSave)return;
   try{File.WriteAllText(cfg+".tmp",json.Serialize(conf));if(File.Exists(cfg))File.Replace(cfg+".tmp",cfg,null);else File.Move(cfg+".tmp",cfg);}
@@ -175,10 +194,13 @@ partial class MainWindow:Window {
   go.Click+=async delegate{
    string u=name.Text,password=show.IsVisible?show.Text:pw.Password;
    go.IsEnabled=false;text.Text="正在本机校验…";
-   bool ok=await Task.Run(()=>verify(u,password));
+   bool ok=false;
+   try{ok=await Task.Run(()=>verify(u,password));}catch(ArgumentException){}catch(FormatException){}
+   if(!IsVisible||!go.IsLoaded)return;
    password=null;pw.Clear();show.Clear();go.IsEnabled=true;
    if(!ok){text.Text="账号或密码错误，请重试";pw.Focus();return;}
-   remember();openProfile();render();
+   try{remember();}catch{text.Text="未能保存登录状态";return;}
+   openProfile();render();
   };
   var h=T("VoxMorph",39,"ink",true);h.HorizontalAlignment=H.Center;
   var sub=T("本地离线模式",17,"sub");sub.HorizontalAlignment=H.Center;
@@ -186,14 +208,56 @@ partial class MainWindow:Window {
   card.Width=544;card.VerticalAlignment=V.Center;card.HorizontalAlignment=H.Center;Content=card;
  }
  string accountAction{get{return guest?(accountAvailable?"本地账号":"游客说明"):"退出登录";}}
+ bool switching084,sessionLocked084;
+ bool readyToSwitch084(){
+  return accountAvailable&&logged&&canSave&&projectOk&&!running&&!rec&&!clipBusy&&!externalRvcActive&&
+   !dubbing&&takeButton==null&&remote==null&&!switching084&&!readOnlyMigration;
+ }
+ bool sealProfile084(){
+  if(!readyToSwitch084()||visual!=null)return false;
+  sendMuted=true;publish(0);setNetwork(-1,false);leavePreview();
+  try{
+   observeDesk();
+   if(memory!=null){
+    memory.binding=modelToken;memory.keys=ext.Select(x=>x.id).ToArray();
+    migrationWriteText084(historyPath,json.Serialize(memory));
+   }
+   if(!saveProject())return false;
+   migrationWriteText084(cfg,json.Serialize(conf));
+  }catch{error="档案保存失败，已保留当前身份。请检查空间和写入权限";return false;}
+  if(!revokeSession084()){
+   logged=false;sessionLocked084=true;forgetClips();render();return false;
+  }
+  forgetClips();return true;
+ }
+ void showSessionLock084(){
+  var message=(TextBlock)wrapNote("登录状态未能清除，账号已锁定。请重试，未确认前不会切换身份。","bad");
+  var panel=box(stack(title("本地账号已锁定"),gap(),message,gap(),btn("重试退出",delegate{
+   if(!revokeSession084()){message.Text="登录状态仍未清除，请检查档案写入权限。";return;}
+   closeForSwitch084();
+  })));
+  panel.Width=480;panel.VerticalAlignment=V.Center;Content=panel;
+ }
+ void closeForSwitch084(){
+  switching084=true;
+  bool closed=false;
+  EventHandler confirmed=delegate{closed=true;};
+  Closed+=confirmed;
+  try{Close();}finally{Closed-=confirmed;switching084=false;}
+  if(!closed){if(logged)timer.Start();return;}
+  try{
+   string exe=System.Reflection.Assembly.GetExecutingAssembly().Location;
+   Process.Start(exe,guest?"--account --switch":"--switch");
+  }catch{MessageBox.Show("原档案已关闭，新窗口未启动。请重新打开 VoxMorph。");}
+ }
  void logout(){
-  if(!accountAvailable){MessageBox.Show("此构建不含账号资源，游客无需登录即可本地使用。");return;}
-  if(running||rec||clipBusy||externalRvcActive){error="切换前请停止音频与文件处理";return;}
-  if(MessageBox.Show(this,"切换身份需要重新打开窗口，是否继续？","切换身份",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
-  if(!guest)File.Delete(session);
-  string exe=System.Reflection.Assembly.GetExecutingAssembly().Location;
-  Closed+=delegate{System.Diagnostics.Process.Start(exe,guest?"--account --switch":"--switch");};
-  Close();
+  if(!accountAvailable){MessageBox.Show("此构建仅提供本机游客。档案会保存在本机，后续使用同一游客档案的人可以看到已保存的内容。");return;}
+  if(!readyToSwitch084()){
+   error="请先结束音频、录音、试录、外窗、远程控制和文件任务，确认档案可保存后再切换";return;
+  }
+  if(MessageBox.Show(this,"将关闭工作区并保存当前档案，撤销联网许可，清空临时试听并重新打开窗口。继续？","切换身份",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+  if(visual!=null){visual.Close();if(visual!=null)return;}
+  if(sealProfile084())closeForSwitch084();
  }
  List<Device> devices(int input){
   var result=new List<Device>();var sb=new StringBuilder(512);
