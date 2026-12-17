@@ -7,10 +7,17 @@ $expected=Import-Csv -LiteralPath $Ledger -Encoding utf8
 $files=Get-ChildItem -LiteralPath $dir -File
 $assembly=[Reflection.Assembly]::LoadFile($setup)
 $names=$assembly.GetManifestResourceNames()
-$extra=$names|Where-Object {$_ -ne 'wizard' -and $_ -notin $files.Name}
+$extra=$names|Where-Object {$_ -notin @('wizard','brandicon') -and $_ -notin $files.Name}
 if($extra){throw 'Unknown installer resources'}
 $sha=[Security.Cryptography.SHA256]::Create()
 try{
+ foreach($item in @{wizard='Installer.xaml';brandicon='VoxMorph.ico'}.GetEnumerator()){
+   $stream=$assembly.GetManifestResourceStream($item.Key)
+   if(!$stream){throw "Missing installer resource $($item.Key)"}
+   try{$hash=[Convert]::ToHexString($sha.ComputeHash($stream))}finally{$stream.Dispose()}
+   if($hash -ne (Get-FileHash -LiteralPath "$root\src\$($item.Value)").Hash){throw "Installer resource mismatch $($item.Key)"}
+ }
+ Write-Host 'Verified installer wizard and brandicon against source.'
  $output=foreach($f in $files){
    if($f.Name -notin $names){throw "Not in installer: $($f.Name)"}
    $stream=$assembly.GetManifestResourceStream($f.Name)
@@ -22,6 +29,6 @@ try{
  }
  $app=[Reflection.Assembly]::LoadFile((Join-Path $dir 'VoxMorph.exe'))
  if($app.GetManifestResourceNames()|Where-Object {$_ -in 'username','account'}){throw 'Account resources present'}
- $output|Export-Csv "$root\build\package084.csv" -Encoding utf8BOM -NoTypeInformation
+ $output|Export-Csv "$root\build\package084.csv" -Encoding utf8BOM
  Write-Host "Compared $($files.Count) files; no embedded account resources. Distribution HOLD."
 }finally{$sha.Dispose()}
