@@ -1,5 +1,15 @@
 # VoxMorph 0.8.3 · Windows x64 工作台版
 
+VoxMorph 是一个在本机运行的 Windows 变声与配音工作台。用 DSP 或 RVC 实时变声，试听当前参数和建议参数的区别，再决定是否应用；配音可逐句试听，只重生成改过的句子。
+
+VoxMorph runs locally on Windows. It combines real-time DSP/RVC voice changing, A/B tuning, and line-by-line dubbing with optional local Qwen3-TTS.
+
+- **实时变声：** 支持 DSP、RVC 和虚拟麦克风路由，可独立控制监听和发送。
+- **A/B 调音：** 对比同一段录音在当前参数与建议参数下的实际输出，确认后再应用。
+- **逐句配音：** 可锁定满意的句子、单独重生成其他句子。配音需另备本地 QwenTTS 环境与模型。
+
+[Build and setup / 构建与接入](INTEGRATION.md)
+
 变声工作台、配音工作台、音色与素材库、专业调音台、设置中心共用设备、预设与运行状态。初始引擎为低延迟 DSP。侧栏切页保持当前音频链，显式换引擎会释放旧设备并关闭发送。蓝白与渐变紫主题保留。
 
 [历史版本 0.8.0 验收](docs/三模块对照与验收-0.8.0.md) · [构建与接入](INTEGRATION.md) · [第三方来源](docs/第三方来源.md)
