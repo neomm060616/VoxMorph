@@ -5,6 +5,10 @@ $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 if($LASTEXITCODE){throw 'shell harness build'}
 & "$PSScriptRoot\..\build\ShellCheck.exe" $dir
 if($LASTEXITCODE){throw 'shell regression'}
+& "$fx\csc.exe" /nologo /platform:x64 "/lib:$fx\WPF" /r:System.IO.Compression.dll,System.Web.Extensions.dll,WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll "/out:$PSScriptRoot\..\build\SkinImageCheck.exe" "$PSScriptRoot\SkinImageCheck.cs"
+if($LASTEXITCODE){throw 'theme background harness build'}
+& "$PSScriptRoot\..\build\SkinImageCheck.exe" $dir
+if($LASTEXITCODE){throw 'theme background regression'}
 & "$fx\csc.exe" /nologo /platform:x64 "/out:$PSScriptRoot\..\build\OfflineLifetime.exe" "$PSScriptRoot\OfflineLifetime.cs"
 if($LASTEXITCODE){throw 'offline lifetime build'}
 & "$PSScriptRoot\..\build\OfflineLifetime.exe" "$dir\VoxMorph.exe"
