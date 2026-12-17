@@ -115,6 +115,9 @@ partial class MainWindow {
    T(kind+"  /  预填 "+mix.k[23]+" 块"+(aiMode?"  /  额外 "+mix.k[25]+" ms":"")+
     (isRvc?"  /  GPU "+(mix.chunk==0?"自动":mix.chunk+" ms"):""),14),
    gap(),resources084,gap(),
+   btn("手动游戏保护 · 本次会话  "+(game084?"开":"关"),delegate{
+    game084=!game084;if(game084)adjust084(-1,false,true);render();
+   },game084?"selected":""),gap(),
    btn("全屏降低绘图负载  "+(conf.watchFullscreen?"开":"关"),delegate{conf.watchFullscreen=!conf.watchFullscreen;save();render();}),
    gap(),btn("AI 故障重试一次 · 不恢复发送  "+(conf.retry084?"开":"关"),delegate{conf.retry084=!conf.retry084;save();render();}),
    gap(),consentPanel084(),gap(),row("* 6 112",combo(choices,defaults.ContainsKey(conf.fallback084)?conf.fallback084:choices[0],s=>{conf.fallback084=s==choices[0]?"":s;save();render();}),null,backup)));
@@ -129,7 +132,29 @@ partial class MainWindow {
  int pressure084,calm084,stage084;
  long prevUnder084;
  readonly Stopwatch sample084=Stopwatch.StartNew();
- bool full084;
+ bool full084,game084;
+ [DllImport(dll)] static extern int gpuBudgets084([Out]ulong[] rows,int capacity);
+ static double budgetPressure084(ulong[] rows,int count,out string report){
+  double pressure=-1;report="";
+  Func<ulong,string> mb=value=>(value/1048576d).ToString("0");
+  for(int i=0;i<count;i++){
+   int b=i*6;
+   var usage=rows[b+2];var limit=rows[b+3];
+   report+="\n主进程 GPU #"+rows[b]+" · 本地 "+mb(usage)+" / "+(limit>0?mb(limit):"—")+" MiB"+
+    " · 非本地 "+mb(rows[b+4])+" / "+(rows[b+5]>0?mb(rows[b+5]):"—")+" MiB";
+   if(limit>0)pressure=Math.Max(pressure,100d*usage/limit);
+  }
+  if(count<1)report="\n主进程 GPU 预算不可用";
+  return pressure;
+ }
+ double gpuLoad084=-1;
+ int observedSignals084,validSignals084;
+ long gpuStream084=-1,probeStarted084;
+ int missingWindows084;
+ static double mergeLoad084(double cpu,double gpu,bool missing){
+  double hottest=Math.Max(cpu,gpu);
+  return hottest>=85?hottest:missing||cpu<0?-1:hottest;
+ }
  volatile string gpu084="GPU —";
  bool probing084;
  [DllImport(dll)] static extern uint inferencePid084();
@@ -142,9 +167,13 @@ partial class MainWindow {
   if(probing084)return;
   probing084=true;
   int pid;using(var proc=Process.GetCurrentProcess())pid=proc.Id;
-  uint worker=inferencePid084();
+  uint worker=inferencePid084();long stream=stream084;
+  probeStarted084=Stopwatch.GetTimestamp();double pressure=-1;string report="",detail="";int signals=0;
   Task.Run(delegate{
    try{
+    var rows=new ulong[96];int count=gpuBudgets084(rows,16);
+    pressure=budgetPressure084(rows,count,out report);
+    if(pressure>=0)signals|=1;
     string prefix="pid_"+pid+"_";
     var category=new PerformanceCounterCategory("GPU Process Memory");
     float used=0;bool valid=false;
@@ -153,8 +182,8 @@ partial class MainWindow {
       used+=pc.NextValue();valid=true;
      }
     }
-    string memory=valid?"专用显存 "+(used/1048576).ToString("F0")+" MiB":"专用显存 —";
-    gpu084=memory;
+    string memory=valid?"主进程及推理进程专用显存 "+(used/1048576).ToString("F0")+" MiB":"专用显存 —";
+    detail=memory;
     var counters=new System.Collections.Generic.List<PerformanceCounter>();
     try{
      foreach(string instance in new PerformanceCounterCategory("GPU Engine").GetInstanceNames()
@@ -165,22 +194,29 @@ partial class MainWindow {
      if(counters.Count>0){
       System.Threading.Thread.Sleep(300);
       double busy=counters.Max(pc=>pc.NextValue());
-      gpu084=memory+" · 进程 GPU 最忙引擎 "+busy.ToString("0")+"%";
+      if(!double.IsNaN(busy)&&!double.IsInfinity(busy)&&busy>=0){pressure=Math.Max(pressure,busy);signals|=2;}
+      detail=memory+" · 进程 GPU 最忙引擎 "+busy.ToString("0")+"%";
      }
-    }catch{gpu084=memory+" · GPU —";}
+    }catch{detail=memory+" · GPU —";}
     finally{foreach(var pc in counters)pc.Dispose();}
-   }catch{gpu084="进程显存不可用";}
-  }).ContinueWith(t=>Dispatcher.BeginInvoke(new Action(delegate{probing084=false;})));
+   }catch{detail="进程 GPU 计数不可用";}
+  }).ContinueWith(t=>Dispatcher.BeginInvoke(new Action(delegate{
+   probing084=false;
+   if(stream!=stream084||worker!=inferencePid084())return;
+   gpu084=detail+report;
+   gpuStream084=stream;
+   gpuLoad084=pressure;validSignals084=signals;
+  })));
  }
  void adjust084(double load,bool gapNow,bool full){
   if(gapNow){stage084=Math.Max(stage084,1);pressure084=calm084=0;}
   else if(load>=85){calm084=0;if(++pressure084>=2){stage084=Math.Min(2,stage084+1);pressure084=0;}}
   else if(load>=0&&load<=70){pressure084=0;if(++calm084>=10){stage084=Math.Max(0,stage084-1);calm084=0;}}
   else pressure084=calm084=0;
-  if(full)stage084=Math.Max(stage084,1);
+  if(full||game084)stage084=Math.Max(stage084,1);
   deskTimer.Interval=TimeSpan.FromMilliseconds(stage084==0?50:stage084==1?100:200);
  }
- int seconds084;
+ long monitoredStream084=-1;
  void monitor084(){
   if(sample084.ElapsedMilliseconds>=1000){
    if(page==2&&effectLabel084!=null)effectLabel084.Text=effectStatus084();
@@ -196,11 +232,23 @@ partial class MainWindow {
     var screen=Forms.Screen.FromHandle(handle).Bounds;
     full084=rect.left<=screen.Left&&rect.top<=screen.Top&&rect.right>=screen.Right&&rect.bottom>=screen.Bottom;
    }
-   long under=(long)(metrics[10]+metrics[16]);adjust084(load084,running&&under>prevUnder084,full084);prevUnder084=under;
-   if(page==2&&++seconds084%4==1)pollGpu084();
+   if(monitoredStream084!=stream084){
+    pressure084=calm084=missingWindows084=0;prevUnder084=0;
+    observedSignals084=0;monitoredStream084=stream084;gpu084="GPU —";
+   }
+   bool requested=page==2||visual!=null||running;
+   bool fresh=gpuStream084==stream084&&gpuLoad084>=0&&Stopwatch.GetTimestamp()-probeStarted084<2*Stopwatch.Frequency;
+   int validNow=fresh?validSignals084:0;
+   observedSignals084|=validNow;
+   bool missing=requested&&(observedSignals084&~validNow)!=0;
+   missingWindows084=missing?Math.Min(3,missingWindows084+1):0;
+   double combined=mergeLoad084(load084,fresh?gpuLoad084:-1,missing);
+   gpuLoad084=-1;
+   long under=(long)(metrics[10]+metrics[16]);adjust084(combined,running&&under>prevUnder084,full084);prevUnder084=under;
+   if(requested)pollGpu084();
   }
   if(page==2&&resources084!=null)resources084.Text=engineInfo()+(running&&aiMode&&inferenceHop084()>0?" · 实际步长 "+(inferenceHop084()/48)+" ms":"")+" · 系统 CPU "+(load084<0?"—":load084.ToString("0")+"%")+" · "+gpu084+
-   "\n绘图上限 "+(1000/deskTimer.Interval.TotalMilliseconds).ToString("0")+" Hz · "+(full084?"全屏限制":stage084>0?"负载保护":"常规")+
+   "\n绘图上限 "+(1000/deskTimer.Interval.TotalMilliseconds).ToString("0")+" Hz · "+(game084?"手动游戏保护":full084?"全屏限制":stage084>0?"负载保护":"常规")+(missingWindows084>=3?" · GPU 监测中断":"")+
    " · WPF Tier "+(System.Windows.Media.RenderCapability.Tier>>16);
   }
   Forms.NotifyIcon tray084;

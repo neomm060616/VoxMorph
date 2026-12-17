@@ -75,6 +75,11 @@ class ScopeCheck {
     if(l.Points!=x||r.Points!=y)throw new Exception("software");
     Console.WriteLine("SKIP hardware, verified WPF fallback");return;
    }
+   var budgetRows=new ulong[96];
+   int adapters=(int)t.GetMethod("gpuBudgets084",flags).Invoke(null,new object[]{budgetRows,16});
+   for(int i=0;i<adapters;i++)Console.WriteLine("BENCH DXGI process GPU #{0} vendor={1:X4} local bytes={2}/{3} nonlocal={4}/{5}",
+    budgetRows[i*6],budgetRows[i*6+1],budgetRows[i*6+2],budgetRows[i*6+3],budgetRows[i*6+4],budgetRows[i*6+5]);
+   if(args.Length>1&&(adapters<1||budgetRows[3]==0))throw new Exception("budget unavailable");
    int red=count(colors[2]),green=count(colors[3]);
    Console.WriteLine("BENCH readback red={0} green={1}",red,green);
    if(red<150||green<150)throw new Exception("pixels");

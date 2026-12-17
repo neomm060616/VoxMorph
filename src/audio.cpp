@@ -185,3 +185,4 @@ API int record(const wchar_t* name){
 #include "preview_play_host084.hpp"
 #include "verification.hpp"
 #include "plot084.hpp"
+#include "budget084.hpp"
