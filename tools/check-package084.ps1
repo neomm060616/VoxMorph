@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Ledger)
+param([Parameter(Mandatory)][string]$Ledger,[ValidatePattern('^[a-f0-9]{32}$')][string]$A1Run)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 $dir=Join-Path $root 'release\免安装版'
@@ -36,12 +36,35 @@ try{
  }
  $app=[Reflection.Assembly]::LoadFile((Join-Path $dir 'VoxMorph.exe'))
  if($app.GetManifestResourceNames()|Where-Object {$_ -in 'username','account'}){throw 'Account resources present'}
+ if($A1Run){
+  $result=Get-Content -Raw -LiteralPath "$root\build\a1-$A1Run.json"|ConvertFrom-Json
+  if($result.run -ne $A1Run -or $result.dirty -ne $false -or $result.overall -ne 'passed' -or
+    $result.smoke -ne 'passed' -or $result.head -ne (git -C $root rev-parse HEAD) -or
+    $result.headTree -ne (git -C $root rev-parse 'HEAD^{tree}') -or (git -C $root status --porcelain)){
+    throw 'Need clean A1 pass on this commit'
+  }
+  foreach($binary in 'VoiceCore.dll','VoxMorph.exe'){
+    $proofRows=@($result.artifacts|Where-Object file -eq $binary)
+    if($proofRows.Count -ne 1 -or $proofRows[0].sha256 -ne ($output|Where-Object file -eq $binary).sha256){
+      throw "Installer differs from A1 result for $binary"
+    }
+  }
+  Push-Location -LiteralPath $dir
+  try{
+    $exports=& objdump -p VoiceCore.dll
+    if($LASTEXITCODE -or ($exports -match '\bfixture\w*084\b')){throw 'Unexpected native test exports or unreadable DLL'}
+    foreach($api in 'fxCount084','fxParam084','fxEditor084','fxWrite084','fxReceipt084'){
+      if(!($exports -cmatch ("\s"+$api+"$"))){throw "Missing $api"}
+    }
+  }finally{Pop-Location}
+  Write-Host "PASS clean A1 $A1Run matches installer binaries, production VST3 exports verified"
+ }
  $binaryHash=(Get-FileHash -LiteralPath $setup).Hash
  $map=Join-Path $root 'build\VoiceCore.map'
  $ledgerHash=(Get-FileHash -LiteralPath $Ledger).Hash
  $proof=[ordered]@{
   head=(git -C $root rev-parse HEAD);dirty=[bool](git -C $root status --porcelain)
-  installer=$binaryHash;ledger=$ledgerHash;map=(Get-FileHash -LiteralPath $map).Hash
+  a1Run=$A1Run;installer=$binaryHash;ledger=$ledgerHash;map=(Get-FileHash -LiteralPath $map).Hash
   resources=$names.Count;guest=$true;release='HOLD';payload=$output
  }
  Write-A1Atomic "$root\build\package-$binaryHash.json" ($proof|ConvertTo-Json -Depth 5)
