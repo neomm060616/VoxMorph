@@ -242,6 +242,15 @@ partial class MainWindow {
    if(msg==0x0312&&wParam.ToInt32()==hotkeyId084){cancelNetworkTask();handled=true;}
    return IntPtr.Zero;
   }
+  void refreshTrayText084(){
+   if(tray084==null)return;
+   var items=tray084.ContextMenuStrip.Items;
+   items[0].Text=local084("打开 VoxMorph");
+   items[1].Text=local084("取消当前联网任务")+"  Ctrl+Alt+F10";
+   items[2].Text=local084("一键离线");
+   items[3].Text=local084("内置外发急停");
+   items[4].Text=local084("退出");
+  }
   void installTray(){
    if(tray084!=null||readOnlyMigration)return;
    try{
@@ -253,6 +262,7 @@ partial class MainWindow {
     menu.Items.Add("内置外发急停",null,(o,e)=>{if(logged&&!emergency)emergencyAction(false);});
     menu.Items.Add("退出",null,(o,e)=>Close());
     tray084=new Forms.NotifyIcon{Icon=trayIcon084(),Text="VoxMorph 0.8.4",ContextMenuStrip=menu,Visible=true};
+    refreshTrayText084();
     tray084.DoubleClick+=delegate{show();};
     try{Microsoft.Win32.SystemEvents.UserPreferenceChanged+=trayPreferenceChanged;trayPref084=true;}catch{trayPref084=false;}
     var handle=new System.Windows.Interop.WindowInteropHelper(this).Handle;

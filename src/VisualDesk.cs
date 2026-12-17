@@ -135,7 +135,7 @@ partial class MainWindow {
  void openVisual(){
   if(visual!=null){visual.WindowState=WindowState.Normal;visual.Activate();return;}
   loadPlan();observeDesk();if(memory==null)openMemory();if(lastEdit==-2)rememberDesk();
-  visual=window084("VoxMorph   /   可视化工作区",this,deskPlan.main);
+  visual=window084("VoxMorph   /   "+local084("可视化工作区"),this,deskPlan.main);
   visual.MinWidth=660;visual.MinHeight=420;
   visual.Closing+=(sender,e)=>{
    if(previewOnly&&!draft.SequenceEqual(liveBaseline)&&MessageBox.Show(visual,"关闭会放弃未应用的耳返草稿，已保存快照不受影响。继续？","结束试听",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes){e.Cancel=true;return;}
@@ -187,7 +187,7 @@ partial class MainWindow {
    bodies[i]=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch,Content=deskPanel(i)};
    var body=new ScrollViewer{Content=bodies[i],VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
    if(!deskPlan.simple&&p.floating){
-    var win=window084(paneNames[i]+"   /   关闭返回工作区",visual,p);
+    var win=window084(local084(paneNames[i])+"   /   "+local084("关闭返回工作区"),visual,p);
     floats[i]=win;win.Content=box(body);
     win.Closing+=delegate{if(!rebuilding)capture084(win,p);};
     win.Closed+=delegate{
@@ -240,13 +240,13 @@ partial class MainWindow {
    graph.Children.Add(overlay);
    plot=new PlotSurface(overlay,input084,output084,new[]{plotColor("field"),plotColor("line"),plotColor("primary"),plotColor("ok")});
    var freeze=btn(frozen?"继续":"冻结",null);freeze.IsEnabled=true;
-   freeze.Click+=delegate{frozen=!frozen;freeze.Content=frozen?"继续":"冻结";};
+   freeze.Click+=delegate{frozen=!frozen;freeze.Content=local084(frozen?"继续":"冻结");};
    var mode=btn(frequencyView?"波形":"频谱",delegate{frequencyView=!frequencyView;frozen=false;bodies[0].Content=deskPanel(0);});
    scopeCaption=T("",12,"sub");
    var backend=btn(softwarePlot?"启用 GPU":"软件绘图",null);backend.IsEnabled=true;
    backend.Click+=delegate{
     softwarePlot=!softwarePlot;plot.disabled=false;plot.status="WPF";
-    backend.Content=softwarePlot?"启用 GPU":"软件绘图";
+    backend.Content=local084(softwarePlot?"启用 GPU":"软件绘图");
     tickDesk(null,EventArgs.Empty);
    };
    return stack(gap(),row("* * 68 4 68",T("输入",14,"primary"),T("变声后",14,"ok"),mode,null,freeze),gap(),new Viewbox{Stretch=Stretch.Fill,Height=155,Child=graph},row("* 96",scopeCaption,backend));

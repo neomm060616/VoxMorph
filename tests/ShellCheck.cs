@@ -165,6 +165,25 @@ class ShellCheck {
   call("rebuildDesk",null);
   var detached=((Window[])get("floats"))[1];
   Check(detached.IsVisible && detached.Left<SystemParameters.VirtualScreenWidth+SystemParameters.VirtualScreenLeft);
+  var streamBefore=get("stream084");
+  call("setDryDesk",new object[]{false});
+  call("editPost",new object[]{0,-16f});
+  string community=data.Replace("\"culture\"","\"baseCulture\":\"en\",\"culture\"").Replace("\"Atelier\"","\"Atelier\",\"other.test\":\"Unknown\"");
+  call("changeLocale084",new object[]{3,community});
+  Check(desk.Title.Contains("Atelier")&&((Window[])get("floats"))[1].Title.Contains("Post EQ"));
+  Check(((System.Collections.IDictionary)get("pack084")).Count==1);
+  string languageFile=Path.Combine((string)h.GetValue(null),"community.json");
+  foreach(string invalidText in new[]{"../file.txt","www.example.org","\\u202Eabc","{wrong}","file:/asset","<img>"}){
+   try{call("changeLocale084",new object[]{3,community.Replace("Atelier",invalidText)});throw new Exception("invalid language accepted");}
+   catch(TargetInvocationException ex){Check(ex.InnerException is InvalidDataException);}
+  }
+  Check(File.ReadAllText(languageFile)==community&&desk.Title.Contains("Atelier"));
+  call("changeLocale084",new object[]{1,null});
+  Check(desk.Title.Contains("視覺化工作區")&&((Window[])get("floats"))[1].Title.Contains("後級均衡"));
+  call("changeLocale084",new object[]{0,null});
+  Check(desk.Title.Contains("可视化工作区")&&streamBefore.Equals(get("stream084"))&&(bool)get("previewOnly")&&((float[])get("draft"))[0]==-16f);
+  call("setDryDesk",new object[]{false});
+  Console.WriteLine("PASS R66 community fallback, unknown key, malformed pack isolation, live floating title, stream and ear-only draft");
   desk.Close();
   call("openVisual",null);
   press(":");Check(((float[])call("postFrame",null))[0]==-4f);

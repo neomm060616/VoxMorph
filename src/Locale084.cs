@@ -100,20 +100,33 @@ partial class MainWindow {
   new[]{"pref.rec","录音文件","錄音檔案","Recordings"},
   new[]{"pref.route","录音目录","錄音目錄","Folder"},
   new[]{"pref.open","打开文件夹","開啟資料夾","Open folder"},
+  new[]{"desk.return","关闭返回工作区","關閉返回工作區","Close to dock"},
+  new[]{"desk.resume","继续","繼續","Resume"},
+  new[]{"desk.waveMode","波形","波形","Wave"},
+  new[]{"desk.gpu","启用 GPU","啟用 GPU","Use GPU"},
+  new[]{"desk.software","软件绘图","軟體繪圖","Use WPF"},
+  new[]{"tray.open","打开 VoxMorph","開啟 VoxMorph","Open VoxMorph"},
+  new[]{"tray.cancel","取消当前联网任务","取消目前連線工作","Cancel network task"},
+  new[]{"tray.off","一键离线","一鍵離線","Go offline"},
+  new[]{"tray.stop","内置外发急停","內建外送急停","Stop internal sends"},
+  new[]{"tray.exit","退出","退出","Exit"},
   new[]{"pref.dir","更改目录","更改目錄","Browse"},
  };
  static readonly Dictionary<string,string[]> localized=translations.GroupBy(x=>x[1]).ToDictionary(x=>x.Key,x=>x.First());
  Dictionary<string,string> pack084;
+ int parent084;
  string local084(string text){
   if(text==null||conf==null||conf.locale084==0)return text;
   string[] row;
   if(!localized.TryGetValue(text,out row))return text;
   string value;
   if(conf.locale084==3&&pack084!=null&&pack084.TryGetValue(row[0],out value))return value;
-  return row[conf.locale084==2?3:conf.locale084==1?2:1];
+  return row[conf.locale084==3?parent084+1:conf.locale084==2?3:conf.locale084==1?2:1];
  }
  class TextData {
   int i;string s;
+  public int parent,unknown;
+  public string culture,name,author,license,baseCulture;
   public TextData(string text){s=text;}
   void ws(){while(i<s.Length&&" \r\n\t".IndexOf(s[i])>=0)i++;}
   bool take(char c){ws();if(i<s.Length&&s[i]==c){i++;return true;}return false;}
@@ -125,6 +138,7 @@ partial class MainWindow {
     if(c=='"'){
      string text=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<string>(s.Substring(from,i-from));
      if(text.Length>2000||Regex.IsMatch(text,@"[\p{Cf}\p{Cs}<>\\]|[^\S \n]|://|[A-Za-z]:/")||text.Any(ch=>char.IsControl(ch)&&ch!='\n'))throw new InvalidDataException();
+     if(Regex.IsMatch(text,@"(?i)(?:^|\s)(?:\.\.?/|/|www\.|file:|data:|javascript:)|\S+/\S+\.[a-z0-9]{1,8}\b|!\[|\]\("))throw new InvalidDataException();
      return text;
     }
     if(c<32)throw new InvalidDataException();
@@ -148,43 +162,98 @@ partial class MainWindow {
        Func<string,string> args=x=>string.Join(",",Regex.Matches(x,@"\{[A-Za-z_]\w*\}").Cast<Match>().Select(m=>m.Value).OrderBy(t=>t));
        if(string.IsNullOrWhiteSpace(value)||args(value)!=args(src[1])||Regex.IsMatch(Regex.Replace(value,@"\{[A-Za-z_]\w*\}",""),"[{}]"))throw new InvalidDataException();
       }
+      if(items.ContainsKey(id))throw new InvalidDataException();
       items.Add(id,value);
+      if(src==null)unknown++;
      }while(take(','));
      if(!take('}'))throw new InvalidDataException();
     }else if(new[]{"culture","name","author","license","baseCulture"}.Contains(key)){
      string v=str();if(v.Length>(key=="name"?60:80))throw new InvalidDataException();
-     if(key=="culture"&&!Regex.IsMatch(v,@"\A[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*\z"))throw new InvalidDataException();
+     if(key=="culture"){
+      if(!Regex.IsMatch(v,@"\A[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*\z"))throw new InvalidDataException();
+      try{culture=System.Globalization.CultureInfo.GetCultureInfo(v).Name;}
+      catch(ArgumentException){throw new InvalidDataException();}
+     }
+     if(key=="baseCulture"){
+      switch(v.ToLowerInvariant()){
+       case "zh-hant":case "zh-tw":case "zh-hk":parent=1;baseCulture="zh-Hant";break;
+       case "en":case "en-us":case "en-gb":parent=2;baseCulture="en";break;
+       case "zh-hans":case "zh-cn":baseCulture="zh-Hans";break;
+      }
+     }
+     if(key=="author")author=v;if(key=="name")name=v;if(key=="license")license=v;
     }else throw new InvalidDataException();
    }while(take(','));
    if(!take('}'))throw new InvalidDataException();ws();
    if(i!=s.Length||!keys.Contains("schemaVersion")||!keys.Contains("culture")||!items.Keys.Any(k=>translations.Any(x=>x[0]==k)))throw new InvalidDataException();
+   foreach(string k in items.Keys.Where(k=>!translations.Any(x=>x[0]==k)).ToArray())items.Remove(k);
    return items;
   }
  }
  string langPath{get{return Path.Combine(home,"community.json");}}
  void loadLocale(){
+  pack084=null;parent084=0;
   if(conf.locale084<0||conf.locale084>3)conf.locale084=0;
   if(!File.Exists(langPath)){if(conf.locale084==3)conf.locale084=0;return;}
-  try{using(var f=File.OpenRead(langPath))pack084=new TextData(readLimited(f,1048576)).parse();}
+  try{
+   plainMigrationPath084(langPath);
+   using(var f=File.OpenRead(langPath)){
+    var reader=new TextData(readLimited(f,1048576));
+    pack084=reader.parse();parent084=reader.parent;
+   }
+  }
   catch{if(conf.locale084==3)conf.locale084=0;error="语言包损坏，保留原文件";}
+ }
+ void changeLocale084(int index,string data){
+  if(!canSave||readOnlyMigration||index<0||index>3)throw new InvalidDataException();
+  var oldPack=pack084;int oldIndex=conf.locale084,oldParent=parent084;
+  byte[] previous=null;
+  bool written=false;
+  try{
+   if(data!=null){
+    if(index!=3||System.Text.Encoding.UTF8.GetByteCount(data)>1048576)throw new InvalidDataException();
+    var reader=new TextData(data);
+    var next=reader.parse();
+    if(File.Exists(langPath)){
+     plainMigrationPath084(langPath);
+     using(var f=File.OpenRead(langPath))previous=ReadAllLimited084(f,1048576);
+     migrationWrite084(langPath+".bak",previous);
+    }
+    migrationWriteText084(langPath,data);written=true;
+    pack084=next;parent084=reader.parent;
+   }
+   if(index==3&&pack084==null)throw new InvalidDataException();
+   conf.locale084=index;
+   migrationWriteText084(cfg,json.Serialize(conf));
+  }catch{
+   conf.locale084=oldIndex;pack084=oldPack;parent084=oldParent;
+   if(written){if(previous==null)File.Delete(langPath);else migrationWrite084(langPath,previous);}
+   throw;
+  }
+  render();
+  if(visual!=null){
+   visual.Title="VoxMorph   /   "+local084("可视化工作区");
+   savePlan();visual.Background=Background;rebuildDesk();tickDesk(null,EventArgs.Empty);
+  }
+  refreshTrayText084();
  }
  void importLanguage(){
   var file=new Microsoft.Win32.OpenFileDialog{Filter="UTF-8 JSON|*.json"};
   if(file.ShowDialog()!=true)return;
   try{
+   plainMigrationPath084(file.FileName);
+   if(!Path.GetExtension(file.FileName).Equals(".json",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
    string data;using(var stream=File.OpenRead(file.FileName))data=readLimited(stream,1048576);
-   var dict=new TextData(data).parse();
-   var known=dict.Where(kv=>translations.Any(s=>s[0]==kv.Key)).ToList();
-   if(MessageBox.Show(this,"可用 "+known.Count+"，忽略 "+(dict.Count-known.Count)+"，缺项回退简中。\n"+
-    string.Join("\n",known.Take(4).Select(kv=>kv.Key+"  "+kv.Value.Substring(0,Math.Min(50,kv.Value.Length))))+
+   var reader=new TextData(data);var dict=reader.parse();
+   if(MessageBox.Show(this,(reader.name??"未命名")+" · "+reader.culture+"\n作者 "+(reader.author??"未声明")+" · 许可 "+(reader.license??"未声明")+
+    "\n可用 "+dict.Count+"，忽略 "+reader.unknown+"，缺失 "+(translations.Length-dict.Count)+"，回退 "+(reader.baseCulture??"zh-Hans（未指定或不支持）")+"\n"+
+    string.Join("\n",dict.Take(4).Select(kv=>kv.Key+"  "+kv.Value.Substring(0,Math.Min(50,kv.Value.Length))))+
     "\n保存并应用？","语言预览",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-   File.WriteAllText(langPath+".tmp",data,new System.Text.UTF8Encoding(false));
-   if(File.Exists(langPath))File.Replace(langPath+".tmp",langPath,langPath+".bak");else File.Move(langPath+".tmp",langPath);
-   pack084=dict;conf.locale084=3;save();render();
+   changeLocale084(3,data);
   }catch{error="语言包无效或无法保存，保留原设置";}
  }
  F languagePanel(){
   string[] lang=pack084==null?new[]{"简体中文","繁體中文","English"}:new[]{"简体中文","繁體中文","English","Community"};
-  return row("92 * 6 150",T("语言"),combo(lang,lang[conf.locale084],v=>{conf.locale084=Array.IndexOf(lang,v);save();render();}),null,btn("导入语言包",importLanguage));
+  return row("92 * 6 150",T("语言"),combo(lang,lang[conf.locale084],v=>{try{changeLocale084(Array.IndexOf(lang,v),null);}catch{error="无法保存语言选择";render();}}),null,btn("导入语言包",importLanguage));
  }
 }
