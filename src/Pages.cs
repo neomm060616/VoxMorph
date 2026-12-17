@@ -175,6 +175,19 @@ partial class MainWindow {
   if(sessionLocked084){theme();showSessionLock084();return;}
   if(readOnlyMigration){theme();showRecovery084();return;}
   if(netPurpose>=0){showNetworkTask();return;}
+  var previous=System.Windows.Input.FocusManager.GetFocusedElement(this) as Button;
+  var focused=previous==null?"":System.Windows.Automation.AutomationProperties.GetAutomationId(previous);
+  bool hadKeyboard=previous!=null&&previous.IsKeyboardFocused;
+  Button restore=null;
+  Action<Button,string> identify=(button,key)=>{
+   System.Windows.Automation.AutomationProperties.SetAutomationId(button,key);
+   if(focused==key)restore=button;
+  };
+  Action focusAfterRender=delegate{
+   if(restore==null||!restore.IsEnabled)return;
+   System.Windows.Input.FocusManager.SetFocusedElement(this,restore);
+   if(hadKeyboard&&IsActive)restore.Focus();
+  };
   finishTake(false);readers=null;activePrompt=null;reportPanel=null;trackHost=null;playMeter=null;playingLabel=null;int surface=10*page+(page==0&&showLive?1:page==3?tab:page==6?maskTab:0);
   double oldY=lastSurface==surface&&currentScroll!=null?currentScroll.VerticalOffset:0;
   double oldX=lastSurface==surface&&currentScroll!=null?currentScroll.HorizontalOffset:0;
@@ -184,18 +197,25 @@ partial class MainWindow {
   foreach(int i in new[]{0,7,6,4,1}){
    int n=i;bool on=i==navPage();var b=btn(label(icons[i],titles[i],on?"primary":"ink"),()=>{if(n==6)libraryTab(8);else go(n);},on?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;
    System.Windows.Automation.AutomationProperties.SetName(b,local084(titles[i]));
-   System.Windows.Automation.AutomationProperties.SetAutomationId(b,"nav-"+i);
+   identify(b,"nav-"+i);
    nav.Children.Add(b);nav.Children.Add(gap(5));
   }
-  nav.Children.Add(btn("首页",()=>home084(conf.startPage),"plain"));
-  nav.Children.Add(btn("可视化工作区",()=>navigate084("workspace.visual-desk"),"accent"));
-  var side=new DockPanel();var bottom=stack(btn(emergency?"解除外发急停":"外发急停  Ctrl+F12",()=>emergencyAction(emergency),"selected"),gap(8),pad(label("account.user",user),14),gap(20),btn(accountAction,logout,"selected"),gap(9));DockPanel.SetDock(bottom,Dock.Bottom);side.Children.Add(bottom);side.Children.Add(new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
+  var homeButton=btn("首页",()=>home084(conf.startPage),"plain");
+  var workspaceButton=btn("可视化工作区",()=>navigate084("workspace.visual-desk"),"accent");
+  identify(homeButton,"home");identify(workspaceButton,"workspace");
+  nav.Children.Add(homeButton);nav.Children.Add(workspaceButton);
+  var stopButton=btn(emergency?"解除外发急停":"外发急停  Ctrl+F12",()=>emergencyAction(emergency),"selected");
+  identify(stopButton,"emergency");
+  var accountButton=btn(accountAction,logout,"selected");identify(accountButton,"account");
+  var side=new DockPanel();var bottom=stack(stopButton,gap(8),pad(label("account.user",user),14),gap(20),accountButton,gap(9));DockPanel.SetDock(bottom,Dock.Bottom);side.Children.Add(bottom);side.Children.Add(new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
   state=T("",16,"sub");warning=T(error,15,"bad");
   warning.TextWrapping=TextWrapping.Wrap;warning.MaxHeight=65;
   var settingsButton=btn(icon("settings.gear"),()=>go(2));
   System.Windows.Automation.AutomationProperties.SetName(settingsButton,local084("偏好与诊断"));
-  System.Windows.Automation.AutomationProperties.SetAutomationId(settingsButton,"settings");
-  var header=row("Auto 12 156 * 111 10 52",T(titles[page],27,"ink",true),null,state,warning,btn(new[]{"极昼白","星云紫","录音棚黑","赛博霓虹"}[paletteId],()=>setPalette((paletteId+1)%4)),null,settingsButton);
+  identify(settingsButton,"settings");
+  var themeButton=btn(new[]{"极昼白","星云紫","录音棚黑","赛博霓虹"}[paletteId],()=>setPalette((paletteId+1)%4));
+  identify(themeButton,"theme");
+  var header=row("Auto 12 156 * 111 10 52",T(titles[page],27,"ink",true),null,state,warning,themeButton,null,settingsButton);
   refreshBoard=null;showOfficial=null;remoteTab=false;
   F body=page==8?landing084():page==0?tuningPage():page==7?dubPage():page==1?routing():page==3?workbench():page==4?consolePage():page==5?rvcPage():page==6?maskPage():settings();
   if(page!=4&&page!=8)body=stack(sectionTabs(),gap(14),body);
@@ -203,7 +223,7 @@ partial class MainWindow {
   if(page==4){
    panel.Children.Add(pad(body,19,0,19,14));
    var consoleRoot=row("Auto *",box(side,"side",14,0,false),panel);side.Width=ActualWidth>0&&ActualWidth<1180?142:175;
-   consoleRoot.Background=Background;Content=consoleRoot;update();return;
+   consoleRoot.Background=Background;Content=consoleRoot;update();focusAfterRender();return;
   }
   body.MinWidth=(page==3||page==5||page==6)?1050:page==0?960:940;
   var scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
@@ -214,6 +234,6 @@ partial class MainWindow {
   if(oldX>0)scroll.ScrollToHorizontalOffset(oldX);
   panel.Children.Add(scroll);
   var root=row("Auto *",box(side,"side",14,0,false),pad(panel,19,0,19,14));side.Width=184;root.Background=Background;
-  Content=root;update();
+  Content=root;update();focusAfterRender();
  }
 }

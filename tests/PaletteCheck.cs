@@ -62,6 +62,17 @@ class PaletteCheck {
    Console.WriteLine("PASS palette {0}: 14 WPF routes rendered with focusable emergency button",theme);
   }
   Require(colors.Count==4&&scans==56,"colors");
+  foreach(string id in new[]{"nav-0","nav-7","nav-6","nav-4","nav-1","settings","theme","home","emergency","workspace","account"}){
+   var before=Buttons(w).Single(b=>AutomationProperties.GetAutomationId(b)==id);
+   System.Windows.Input.FocusManager.SetFocusedElement(w,before);
+   if(id=="theme"||id=="settings"||id.StartsWith("nav-"))before.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   else call("render",null);
+   w.UpdateLayout();
+   var after=Buttons(w).Single(b=>AutomationProperties.GetAutomationId(b)==id);
+   Require(after!=before&&System.Windows.Input.FocusManager.GetFocusedElement(w)==after&&after.IsVisible&&after.IsEnabled,"logical focus "+id);
+  }
+  Console.WriteLine("PASS R58 logical focus follows 11 shell actions across active section, settings, palette and redraw");
+  call("setPalette",new object[]{3});
   var conf=get("conf");
   var chosen=conf.GetType().GetField("selected").GetValue(conf);
   var mic=get("mic");var output=get("dest");
