@@ -62,6 +62,19 @@ class PaletteCheck {
    Console.WriteLine("PASS palette {0}: 14 WPF routes rendered with focusable emergency button",theme);
   }
   Require(colors.Count==4&&scans==56,"colors");
+  foreach(int width in new[]{1000,1440,1920}){
+   w.Width=width;w.Height=width==1000?650:900;
+   foreach(int id in new[]{0,1,2,3,4,5,6,7}){
+    call("go",new object[]{id});w.UpdateLayout();
+    var emergency=Buttons(w).Single(b=>AutomationProperties.GetAutomationId(b)=="emergency");
+    var area=emergency.TransformToAncestor(w).TransformBounds(new Rect(emergency.RenderSize));
+    Require(area.Left>=0&&area.Top>=0&&area.Right<=w.ActualWidth&&area.Bottom<=w.ActualHeight&&
+     area.Width>=30&&emergency.IsEnabled&&emergency.IsVisible&&emergency.IsHitTestVisible,"emergency bounds "+width+" page "+id);
+    Require(stream.Equals(get("stream084"))&&session.Equals(get("session084")),"resize session");
+   }
+  }
+  Console.WriteLine("PASS R58 24 WPF window/route combinations with visible emergency bounds and unchanged idle session");
+  w.Width=1250;w.Height=800;w.UpdateLayout();
   foreach(string id in new[]{"nav-0","nav-7","nav-6","nav-4","nav-1","settings","theme","home","emergency","workspace","account"}){
    var before=Buttons(w).Single(b=>AutomationProperties.GetAutomationId(b)==id);
    System.Windows.Input.FocusManager.SetFocusedElement(w,before);

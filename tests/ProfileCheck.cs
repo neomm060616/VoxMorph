@@ -38,10 +38,25 @@ class ProfileCheck {
    call("remember",null);Require(!File.Exists(session));
    if(args.Length>2){
     var cfg=get("conf");
+    Require((int)get("shownHome")==2&&(int)get("page")==8);
+    Require((int)cfg.GetType().GetField("startPage").GetValue(cfg)==2);
+    var choice=cfg.GetType().GetField("selected").GetValue(cfg);
+    Require((string)choice==File.ReadAllText(Path.Combine(dir,"test-selection.txt")));
+    var epoch=get("stream084");
+    call("home084",new object[]{0});
+    Require((int)get("page")==0&&epoch.Equals(get("stream084"))&&!(bool)get("running"));
+    Require(choice.Equals(cfg.GetType().GetField("selected").GetValue(cfg)));
+    Require((int)cfg.GetType().GetField("startPage").GetValue(cfg)==2);
+    Console.WriteLine("PASS R36 default cards after process restart, classic switch preserves preset and idle stream");
     Require((int)cfg.GetType().GetField("palette").GetValue(cfg)==2);
     Require(!File.Exists(Path.Combine(dir,"session.bin.revoked")));
     Console.WriteLine("PASS guest reopened with independent preferences and no account session");
    }else{
+    call("home084",new object[]{2});
+    var landing=(System.Windows.Controls.StackPanel)call("landing084",null);
+    var saveHome=landing.Children.OfType<System.Windows.Controls.Button>().Single(x=>x.Content.ToString()=="将此布局设为默认");
+    saveHome.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+    File.WriteAllText(Path.Combine(dir,"test-selection.txt"),(string)get("conf").GetType().GetField("selected").GetValue(get("conf")));
     get("conf").GetType().GetField("palette").SetValue(get("conf"),2);
     Console.WriteLine("PASS guest default entry with no credentials or permissions");
    }

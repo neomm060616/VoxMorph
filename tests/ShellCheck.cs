@@ -229,6 +229,17 @@ class ShellCheck {
    Check(restored==new Rect(-1920+120*scale,-200+80*scale,440*scale,Math.Floor(390*scale)));
    Check((Rect)call("resolveDesk084",new object[]{p,new Rect(0,0,300,150),scale,false})==new Rect(0,0,300,150));
   }
+  var mainLayout=plan.GetType().GetField("main").GetValue(plan);
+  var compactLayout=plan.GetType().GetField("compact").GetValue(plan);
+  Check(mainLayout!=compactLayout);
+  var leftField=mainLayout.GetType().GetField("left");
+  var beforeSwitch=leftField.GetValue(mainLayout);
+  plan.GetType().GetField("simple").SetValue(plan,true);
+  call("rebuildDesk",null);call("storeLayout084",new object[]{true});
+  Check(leftField.GetValue(mainLayout).Equals(beforeSwitch)&&(bool)p.GetType().GetField("floating").GetValue(p));
+  plan.GetType().GetField("simple").SetValue(plan,false);call("rebuildDesk",null);
+  Check(((Window[])get("floats"))[1].IsVisible&&(string)p.GetType().GetField("screen").GetValue(p)=="missing-device");
+  Console.WriteLine("PASS R02 explicit compact save preserves professional bounds and detached target");
   var streamBefore=get("stream084");
   call("setDryDesk",new object[]{false});
   call("editPost",new object[]{0,-16f});
