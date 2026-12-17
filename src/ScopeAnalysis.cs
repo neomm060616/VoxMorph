@@ -122,13 +122,13 @@ partial class MainWindow {
    if(analyzer==null)analyzer=new ScopeWorker(stream084,frequencyView);
    shownPlot=analyzer.latest;
   }
-  if(!visible||input084==null)return;
-  scopeCaption.Text=(frequencyView?"0 — 24 kHz / 0 至 −80 dBFS · Hann 2048":"双轨快照")+" · 未对齐"+
-   (analyzer!=null&&analyzer.failed?" · 分析不可用":running&&shownPlot==null?" · 采集中":"");
-  if(shownPlot==null){
-   if(input084.Points.Count>0){input084.Points=new PointCollection();output084.Points=new PointCollection();}
-  }else if(input084.Points!=shownPlot.left){
-   input084.Points=shownPlot.left;output084.Points=shownPlot.right;
-  }
+  if(plot==null)return;
+  if(!visible){if(plot.status!="WPF")plot.Dispose();return;}
+  plot.Show(shownPlot==null?null:shownPlot.left,shownPlot==null?null:shownPlot.right,softwarePlot);
+  scopeCaption.Text=(frequencyView?"Hann 2048":"双轨")+" · 未对齐 · "+
+   (analyzer!=null&&analyzer.failed?"分析不可用":running&&shownPlot==null?"采集中":plot.status);
+  scopeCaption.ToolTip=(frequencyView?"0 — 24 kHz / 0 至 −80 dBFS · ":"")+plot.status+
+   " · 资源代 "+plot.generation+" · 硬件提交 "+plot.submissions+
+   (shownPlot==null?"":" · 块 "+shownPlot.sequence+" · 累计丢弃 "+shownPlot.drops+" · 断点 "+shownPlot.breaks);
  }
 }

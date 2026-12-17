@@ -151,6 +151,7 @@ partial class MainWindow {
   deskTimer.Interval=TimeSpan.FromMilliseconds(stage084==0?50:stage084==1?100:200);deskTimer.Tick+=tickDesk;deskTimer.Start();
  }
  void clearFloats(){
+  detachPlot();
   rebuilding=true;
   for(int i=0;i<6;i++){if(floats[i]!=null)floats[i].Close();floats[i]=null;bodies[i]=null;}
   rebuilding=false;
@@ -234,11 +235,21 @@ partial class MainWindow {
    var graph=new Canvas{Width=480,Height=210,Background=color("field"),ClipToBounds=true};
    for(int j=1;j<8;j++)graph.Children.Add(new Line{X1=0,X2=480,Y1=j*26,Y2=j*26,Stroke=color("line")});
    graph.Children.Add(input084);graph.Children.Add(output084);
+   detachPlot();
+   var overlay=new Image{Width=480,Height=210,Stretch=Stretch.Fill,Visibility=Visibility.Hidden,IsHitTestVisible=false};
+   graph.Children.Add(overlay);
+   plot=new PlotSurface(overlay,input084,output084,new[]{plotColor("field"),plotColor("line"),plotColor("primary"),plotColor("ok")});
    var freeze=btn(frozen?"继续":"冻结",null);freeze.IsEnabled=true;
    freeze.Click+=delegate{frozen=!frozen;freeze.Content=frozen?"继续":"冻结";};
    var mode=btn(frequencyView?"波形":"频谱",delegate{frequencyView=!frequencyView;frozen=false;bodies[0].Content=deskPanel(0);});
-   scopeCaption=T("",13,"sub");
-   return stack(gap(),row("* * 68 4 68",T("输入",14,"primary"),T("变声后",14,"ok"),mode,null,freeze),gap(),new Viewbox{Stretch=Stretch.Fill,Height=155,Child=graph},scopeCaption);
+   scopeCaption=T("",12,"sub");
+   var backend=btn(softwarePlot?"启用 GPU":"软件绘图",null);backend.IsEnabled=true;
+   backend.Click+=delegate{
+    softwarePlot=!softwarePlot;plot.disabled=false;plot.status="WPF";
+    backend.Content=softwarePlot?"启用 GPU":"软件绘图";
+    tickDesk(null,EventArgs.Empty);
+   };
+   return stack(gap(),row("* * 68 4 68",T("输入",14,"primary"),T("变声后",14,"ok"),mode,null,freeze),gap(),new Viewbox{Stretch=Stretch.Fill,Height=155,Child=graph},row("* 96",scopeCaption,backend));
   }
   if(id==1)return stack(gap(),postControl(0,"增益"),gap(),postControl(1,"均衡器"),gap(),postControl(2,"低频"),gap(),postControl(3,"中频"),gap(),postControl(4,"高频"));
   if(id==2)return stack(gap(),row("* 4 * 4 *",postControl(5,"门"),null,postControl(7,"压缩"),null,postControl(10,"限幅")),gap(),postControl(6,"门限 dB"),gap(),postControl(8,"阈值 dB"),gap(),postControl(9,"压缩比"),gap(),postControl(11,"上限 dB"));
