@@ -38,3 +38,7 @@ SOFTWARE.
 使用上述提交中的 13 个必要接口头文件，位于 vendor/vst3/pluginterfaces，保留 MIT 原文。测试 pwsh -File tests/effect084.ps1 使用自编增益效果器，不依赖外部插件。
 ## 0086 控制器与第三方实测
 新增接口头与原扫描器来自同一 Steinberg 提交和 MIT 许可。使用独立控制器、IHostApplication、消息属性、参数队列及 HWND 编辑器。音频线程独立于插件窗口消息循环。仅测试目录解压 https://github.com/DISTRHO/DPF-Plugins/releases/download/v1.7/DPF-Plugins-v1.7-win64.zip 中的 3BandEQ.vst3，源文件许可声明见 https://github.com/DISTRHO/DPF-Plugins/blob/v1.7/plugins/3BandEQ/DistrhoPluginInfo.h （LGPL），不捆绑插件。测试路径 build/DPF-Plugins-v1.7/3BandEQ.vst3，运行 tests/thirdparty084.ps1，脚本固定本机实测模块哈希。
+
+## 0109 实时控制
+在设置的性能与故障恢复区选择可信 VST3，启动内置引擎后点“参数与编辑器”。参数列表以控制器公开的 ID 为准，跳过隐藏和只读项，上限 1024。滑块为归一化百分比，星号表示请求尚未确认。默认值恢复所选参数，80 ms 合并拖动事件。原生界面由子进程管理，关闭参数窗口不会停止效果器。参数变动直接作用于实时音频，建议先关闭发送。控制器回读只确认参数值，插件处理结果另测。
+本地验证用 tests/effect_ui084.ps1，在独立构件中增加合成信号入口，未修改生产音频回调。仅使用哈希锁定的 3BandEQ，不随包分发。

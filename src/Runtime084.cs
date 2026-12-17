@@ -219,6 +219,7 @@ partial class MainWindow {
  long monitoredStream084=-1;
  void monitor084(){
   if(sample084.ElapsedMilliseconds>=1000){
+   if(page==2&&effectTools084!=null)effectTools084.IsEnabled=running&&fxCount084(null)>=0;
    if(page==2&&effectLabel084!=null)effectLabel084.Text=effectStatus084();
    sample084.Restart();
    long idle,k,u;

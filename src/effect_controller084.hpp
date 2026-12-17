@@ -6,7 +6,7 @@ inline int norm(double v){return int(round(clamp(v,0.,1.)*scale));}
 struct Slot {
  ParamID id; int steps,reset;
  wchar_t title[129];
- atomic<int> current,request,pending;
+ atomic<int> current,request,pending,receipt;
 };
 struct Panel {
  char cid[16];
@@ -122,7 +122,7 @@ struct Controller:IComponentHandler,IPlugFrame{
    auto v=edit->getParamNormalized(info.id);
    if(!isfinite(v)||!isfinite(info.defaultNormalizedValue))continue;
    auto& s=p.slot[p.count++];s.id=info.id;s.steps=info.stepCount;s.reset=norm(info.defaultNormalizedValue);
-   memcpy(s.title,info.title,256);s.title[128]=0;s.current=norm(v);s.request=-1;s.pending=-1;
+   memcpy(s.title,info.title,256);s.title[128]=0;s.current=norm(v);s.request=-1;s.pending=-1;s.receipt=0;
   }
   view=edit->createView(ViewType::kEditor);
   if(view&&view->isPlatformTypeSupported(kPlatformTypeHWND)==kResultOk)p.editor=1;
@@ -175,8 +175,9 @@ struct Controller:IComponentHandler,IPlugFrame{
   for(int i=0;i<panel->count;i++){
    auto& s=panel->slot[i];int v=s.request.exchange(-1);
    if(v>=0){
-    if(edit->setParamNormalized(s.id,double(v)/scale)!=kResultOk)continue;
-    double actual=edit->getParamNormalized(s.id);if(isfinite(actual))performEdit(s.id,actual);
+    if(edit->setParamNormalized(s.id,double(v)/scale)!=kResultOk){s.receipt=-1;continue;}
+    double actual=edit->getParamNormalized(s.id);
+    s.receipt=isfinite(actual)&&actual>=0&&actual<=1&&performEdit(s.id,actual)==kResultOk?2:-1;
    }
   }
  }

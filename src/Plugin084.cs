@@ -1,5 +1,10 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using System.Windows.Automation;
 using System.Text;
 using System.Diagnostics;
 using System.Reflection;
@@ -152,7 +157,118 @@ partial class MainWindow {
   select.IsEnabled=!running&&!externalRvcActive;
   remove.IsEnabled=!running&&effectPath084!="";
   effectLabel084=T(effectStatus084(),14,"sub");effectLabel084.TextWrapping=System.Windows.TextWrapping.Wrap;
-  return stack(effectLabel084,gap(),row("* 8 *",select,null,remove),gap(),
+  effectTools084=btn("参数与编辑器",openEffect084);
+  effectTools084.IsEnabled=running&&fxCount084(null)>=0;
+  return stack(effectLabel084,gap(),row("* 8 *",select,null,remove),gap(),effectTools084,gap(),
    T("仅本次会话 · 变声后单效果器 · 停机可换",12,"sub"));
+ }
+}
+
+partial class MainWindow {
+ [DllImport(dll)] static extern int fxCount084([Out]byte[] cid);
+ [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int fxParam084(int i,[Out]StringBuilder label,out uint id,out int steps,out int reset);
+ [DllImport(dll)] static extern int fxWrite084(int i,int value);
+ [DllImport(dll)] static extern int fxReceipt084(int i);
+ [DllImport(dll)] static extern int fxEditor084(int command);
+ const int fxScale084=1000000000;
+ Button effectTools084;
+ Window effectWindow084;
+ class FxRow084 {
+  public uint id;public int index,steps,reset,value;
+  public string name;
+  public override string ToString(){return name+"  ·  #"+id;}
+ }
+ static bool readFx084(FxRow084 item,bool initial){
+  uint id;int steps,reset;var name=initial?new StringBuilder(130):null;
+  int value=fxParam084(item.index,name,out id,out steps,out reset);
+  if(value<0||value>fxScale084||reset<0||reset>fxScale084||steps<0)return false;
+  if(!initial&&(item.id!=id||item.steps!=steps||item.reset!=reset))return false;
+  if(initial)item.name=new string(name.ToString().Where(c=>!char.IsControl(c)).ToArray()).Trim();
+  item.value=value;item.id=id;item.steps=steps;item.reset=reset;return true;
+ }
+ static int snapFx084(double percent,int steps){
+  double x=Math.Max(0,Math.Min(1,percent/100));
+  if(steps>0)x=Math.Round(x*steps,MidpointRounding.AwayFromZero)/steps;
+  return (int)Math.Round(x*fxScale084);
+ }
+ void openEffect084(){
+  if(effectWindow084!=null){effectWindow084.Activate();return;}
+  byte[] cid=new byte[16];int count=fxCount084(cid);
+  if(!running||count<0||count>1024)return;
+  var rows=new List<FxRow084>();
+  for(int i=0;i<count;i++){
+   var item=new FxRow084{index=i};
+   if(!readFx084(item,true)||rows.Any(existing=>existing.id==item.id)){
+    effectLabel084.Text="参数表异常，不能编辑";return;
+   }
+   rows.Add(item);
+  }
+  var epoch=stream084;
+  var win=new Window{Owner=this,Resources=Resources,Background=Background,Foreground=Foreground,FontFamily=FontFamily,
+   Title="VoxMorph · "+Path.GetFileName(effectPath084),Width=570,SizeToContent=SizeToContent.Height,
+   MaxHeight=SystemParameters.WorkArea.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+  var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(80)};
+  var status=T(count==0?"插件没有公开可写参数":"实时生效 · 显示归一化百分比",14,"sub");
+  status.TextWrapping=TextWrapping.Wrap;
+  var pick=new ComboBox{ItemsSource=rows,SelectedIndex=count>0?0:-1,FontSize=16,Name="FxPick"};
+  var slider=new Slider{Minimum=0,Maximum=100,SmallChange=.1,LargeChange=5,Name="FxValue",VerticalAlignment=VerticalAlignment.Center};
+  AutomationProperties.SetName(pick,"插件参数");AutomationProperties.SetName(slider,"归一化百分比");
+  var value=T("",15,"primary");value.Name="FxActual";
+  var editor=btn("打开原生界面",()=>fxEditor084(fxEditor084(0)==2?2:1));editor.Name="FxEditor";
+  bool sync=false;int queued=-1,waiting=-1;long sent=0;
+  Func<bool> live=()=>running&&epoch==stream084&&fxCount084(null)==count;
+  Action<FxRow084> display=item=>{
+   sync=true;
+   try{
+    slider.TickFrequency=item.steps>0?100d/item.steps:1;slider.IsSnapToTickEnabled=item.steps>0;
+    slider.SmallChange=item.steps>0?100d/item.steps:.1;
+    slider.Value=100d*item.value/fxScale084;
+    value.Text=slider.Value.ToString("0.####")+" %";
+   }finally{sync=false;}
+  };
+  var resetButton=btn("默认值",delegate{var item=pick.SelectedItem as FxRow084;if(item!=null)queued=item.reset;});
+  resetButton.Name="FxReset";
+  Action update=delegate{
+   if(!live()){win.Close();return;}
+   int state=fxEditor084(0);
+   editor.IsEnabled=state>0;
+   editor.Content=state==2?"隐藏原生界面":state==1?"打开原生界面":state<0?"原生界面打开失败":"无原生界面";
+   var item=pick.SelectedItem as FxRow084;
+   if(item==null)return;
+   if(!readFx084(item,false)){win.Close();return;}
+   if(waiting>=0){
+    int receipt=fxReceipt084(item.index);
+    if(receipt==1){
+     if(Stopwatch.GetTimestamp()-sent>2*Stopwatch.Frequency)status.Text="控制器响应超时，尚未确认";
+     return;
+    }
+    if(!readFx084(item,false)){win.Close();return;}
+    status.Text=receipt!=2?"控制器拒绝写入":Math.Abs(item.value-waiting)>100?"插件已调整，显示回读值":"控制器已确认";
+    waiting=-1;
+   }
+   if(queued>=0){
+    int target=queued;queued=-1;
+    if(fxWrite084(item.index,target)==1){
+     waiting=target;sent=Stopwatch.GetTimestamp();status.Text="正在等待控制器回读";pick.IsEnabled=false;return;
+    }
+    status.Text="参数请求未接收";
+   }
+   pick.IsEnabled=true;
+   if(!slider.IsMouseCaptureWithin)display(item);
+  };
+  pick.SelectionChanged+=delegate{if(live())update();};
+  slider.ValueChanged+=delegate{
+   if(sync)return;
+   var item=pick.SelectedItem as FxRow084;
+   if(item!=null){queued=snapFx084(slider.Value,item.steps);pick.IsEnabled=false;value.Text=slider.Value.ToString("0.####")+" % *";}
+  };
+  resetButton.Click+=delegate{pick.IsEnabled=false;};
+  var controls=stack(pick,gap(),row("* 12 106 8 92",slider,null,value,null,resetButton));
+  if(count==0)controls.Visibility=Visibility.Collapsed;
+  win.Content=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=box(stack(
+    title("VST3 · "+Path.GetFileNameWithoutExtension(effectPath084)),gap(),controls,gap(),editor,gap(),status))};
+  win.Closed+=delegate{timer.Stop();effectWindow084=null;};
+  timer.Tick+=delegate{update();};
+  effectWindow084=win;win.Show();update();if(effectWindow084==win)timer.Start();
  }
 }

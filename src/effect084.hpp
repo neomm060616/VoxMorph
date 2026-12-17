@@ -194,21 +194,27 @@ inline bool open(){
 inline unsigned delay(){return rack?lead*hop+min(48000u,rack->map.f->latency.load()):0;}
 API int effectState084(){return !rack?0:rack->map.f->ready?int(delay()):-1;}
 
-inline Panel* panel(){return rack&&rack->map.f->ready?&rack->map.f->panel:nullptr;}
+inline Panel* panel(){return rack&&rack->map.f->ready&&!rack->map.f->error&&!rack->map.f->stop&&WaitForSingleObject(rack->process.h,0)==WAIT_TIMEOUT?&rack->map.f->panel:nullptr;}
 API int fxCount084(unsigned char* cid){
  auto p=panel();if(!p)return -1;
  if(cid)memcpy(cid,p->cid,16);return clamp(p->count,0,maxParams);
 }
 API int fxParam084(int i,wchar_t* label,unsigned* id,int* steps,int* reset){
- if(i<0||i>=fxCount084(nullptr))return -1;
- auto& s=panel()->slot[i];
+ auto p=panel();if(!p||i<0||i>=clamp(p->count,0,maxParams))return -1;
+ auto& s=p->slot[i];
  if(label){copy_n(s.title,128,label);label[128]=0;}
  if(id)*id=s.id;if(steps)*steps=s.steps;if(reset)*reset=s.reset;
  return s.current.load();
 }
 API int fxWrite084(int i,int value){
- if(i<0||i>=fxCount084(nullptr)||value<0||value>scale)return 0;
- panel()->slot[i].request=value;return 1;
+ auto p=panel();if(!p||i<0||i>=clamp(p->count,0,maxParams)||value<0||value>scale)return 0;
+ auto& s=p->slot[i];
+ if(s.receipt==1)return 0;
+ s.receipt=1;s.request=value;return 1;
+}
+API int fxReceipt084(int i){
+ auto p=panel();if(!p||i<0||i>=clamp(p->count,0,maxParams))return -2;
+ return p->slot[i].receipt.load();
 }
 API int fxEditor084(int cmd){
  auto p=panel();if(!p)return 0;

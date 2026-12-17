@@ -307,6 +307,7 @@ partial class MainWindow:Window {
  void stop(){
   if(running){
    if(state!=null)state.Text="●  退出中";publish(0);
+   if(effectWindow084!=null)effectWindow084.Close();
    note("stop "+report());halt();stream084++;
    if(previewOnly){restoreStacks();draft=postFrame();if(visual!=null)refreshPanels();notice084("音频已停止，试听草稿失效");}
   }
