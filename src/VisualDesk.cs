@@ -14,7 +14,6 @@ using F=System.Windows.FrameworkElement;
 using FilePath=System.IO.Path;
 
 partial class MainWindow {
- [DllImport(dll)] static extern int scopeRead(int enabled,[Out]float[] wave,[Out]float[] levels);
  public class Placement {
   public double x,y,w,h;
   public bool floating,hidden;
@@ -29,14 +28,14 @@ partial class MainWindow {
  readonly string[] paneNames={"双路示波","后级均衡 · dB","动态处理","历史与快照","通道电平","引擎与路由"};
  readonly Window[] floats=new Window[6];
  readonly ContentControl[] bodies=new ContentControl[6];
- readonly float[] waveform084=new float[960],levels084=new float[8];
+ readonly float[] levels084=new float[8];
  readonly TextBlock[] meterText=new TextBlock[4];
  readonly ProgressBar[] meterLine=new ProgressBar[4];
  readonly DispatcherTimer deskTimer=new DispatcherTimer();
  Window visual;
  DeskPlan deskPlan;
  Canvas surface;
- TextBlock deskStatus,route084;
+ TextBlock deskStatus,route084,scopeCaption;
  Polyline input084,output084;
  bool rebuilding,frozen,layoutDirty,frequencyView;
  // Short-block Hann spectrum. Bins 1..Nyquist are uniformly spaced in Hz.
@@ -143,7 +142,7 @@ partial class MainWindow {
    if(takeButton!=null){finishTake(false);error="工作区关闭，已取消试录";}
    deskTimer.Stop();deskTimer.Tick-=tickDesk;
    Microsoft.Win32.SystemEvents.DisplaySettingsChanged-=display084;
-   savePlan();observeDesk();restoreStacks();rememberDesk();scopeRead(0,null,null);
+   savePlan();observeDesk();restoreStacks();rememberDesk();stopAnalysis();shownPlot=null;frozen=false;
    if((page==3||page==0||page==5)&&takeButton==null&&!clipBusy)render();
    clearFloats();visual=null;
   };
@@ -238,7 +237,8 @@ partial class MainWindow {
    var freeze=btn(frozen?"继续":"冻结",null);freeze.IsEnabled=true;
    freeze.Click+=delegate{frozen=!frozen;freeze.Content=frozen?"继续":"冻结";};
    var mode=btn(frequencyView?"波形":"频谱",delegate{frequencyView=!frequencyView;frozen=false;bodies[0].Content=deskPanel(0);});
-   return stack(gap(),row("* * 68 4 68",T("输入",14,"primary"),T("变声后",14,"ok"),mode,null,freeze),gap(),new Viewbox{Stretch=Stretch.Fill,Height=155,Child=graph},T(frequencyView?"0 — 24 kHz   /   0 至 −80 dBFS · Hann":"采集块快照 · 非延迟对齐",13,"sub"));
+   scopeCaption=T("",13,"sub");
+   return stack(gap(),row("* * 68 4 68",T("输入",14,"primary"),T("变声后",14,"ok"),mode,null,freeze),gap(),new Viewbox{Stretch=Stretch.Fill,Height=155,Child=graph},scopeCaption);
   }
   if(id==1)return stack(gap(),postControl(0,"增益"),gap(),postControl(1,"均衡器"),gap(),postControl(2,"低频"),gap(),postControl(3,"中频"),gap(),postControl(4,"高频"));
   if(id==2)return stack(gap(),row("* 4 * 4 *",postControl(5,"门"),null,postControl(7,"压缩"),null,postControl(10,"限幅")),gap(),postControl(6,"门限 dB"),gap(),postControl(8,"阈值 dB"),gap(),postControl(9,"压缩比"),gap(),postControl(11,"上限 dB"));
@@ -285,15 +285,9 @@ partial class MainWindow {
   if(DateTime.UtcNow<noticeUntil)deskStatus.Text=historyNotice;
   if(route084!=null)route084.Text=routeText()+" · 流 "+stream084;
   deskStatus.ToolTip="本机会话 "+session084.ToString("N")+" / "+stream084;
-  if(visual.WindowState==WindowState.Minimized&&floats.All(f=>f==null||f.WindowState==WindowState.Minimized)){
-   scopeRead(0,null,null);return;
-  }
-  int n=scopeRead(running?1:0,waveform084,levels084);
-  if(!frozen&&input084!=null&&(n>0||!running&&input084.Points.Count>0)){
-   for(int c=0;c<2;c++){
-    (c==0?input084:output084).Points=trace084(waveform084,480*c,n,frequencyView,c);
-   }
-  }
+  var host=floats[0]??visual;
+  updateAnalysis(bodies[0]!=null&&bodies[0].IsVisible&&host.WindowState!=WindowState.Minimized);
+  if(running)scopeLevels(levels084);
   if(meterLine[0]==null)return;
   for(int i=0;i<4;i++){
    bool on=running&&(i!=2||!sendMuted&&routed)&&(i!=3||listening);

@@ -12,7 +12,7 @@ API void halt(){
  active=false;silenceSend();
  cap084::stopCaptureHost();
  if(m)ma_device_uninit(&mic);
- audition084(nullptr);scope084.ready=false;
+ audition084(nullptr);scope084.stop();
  m=false;
  for(int b=0;b<5;b++)if(opened[b]){
   if(!hostBus[b])ma_device_uninit(&busDev[b]);

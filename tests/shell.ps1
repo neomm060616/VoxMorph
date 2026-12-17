@@ -1,4 +1,5 @@
 $ErrorActionPreference='Stop'
+& "$PSScriptRoot\scope.ps1"
 $dir=(Resolve-Path "$PSScriptRoot\..\release\免安装版").Path
 $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 & "$fx\csc.exe" /nologo /platform:x64 "/lib:$fx\WPF" /r:System.Management.dll,WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll "/out:$PSScriptRoot\..\build\ShellCheck.exe" "$PSScriptRoot\ShellCheck.cs"

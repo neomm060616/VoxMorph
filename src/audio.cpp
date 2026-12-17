@@ -145,7 +145,7 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
    if(meters[0].rms>.001f)checkLoop.inputSeen=true;
    if(meters[1].rms>.0001f)checkLoop.engineSeen=true;
   }
-  scope084.push(adjusted,packet.data,n);
+  scope084.push(adjusted,packet.data,n,packet.pts);
   distribute(packet,silent,preview);
   pts+=n;src+=n;count-=n;
  }

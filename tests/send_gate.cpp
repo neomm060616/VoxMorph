@@ -40,6 +40,21 @@ int main(){
  assert(scopeRead(1,wave,level)==4&&wave[0]==.2f&&wave[480]==.1f);
  assert(level[1]==.2f);
  assert(!scopeRead(1,wave,level)&&level[1]==0&&meters[0].peak==.2f);scopeRead(0,nullptr,nullptr);
+ i64 meta[8]{},gen=scopeSubscribe(1);
+ scope084.push(in,wet,481);
+ for(int j=0;j<34;j++)scope084.push(in,wet,4,4*j);
+ for(int j=0;j<32;j++){
+  assert(scopeNext(gen,wave,meta)==4&&meta[1]==4*j&&meta[4]==gen&&meta[5]==48000&&meta[7]==0);
+ }
+ assert(scopeNext(gen,wave,meta)==0);
+ scope084.push(in,wet,4,136);
+ assert(scopeNext(gen,wave,meta)==4&&meta[3]==3);
+ scope084.push(in,wet,4,140);
+ i64 nextGen=scopeSubscribe(1);scope084.push(wet,in,4,0);
+ assert(scopeNext(gen,wave,meta)==-1);
+ assert(scopeNext(nextGen,wave,meta)==4&&meta[1]==0&&wave[0]==.1f);
+ scopeSubscribe(0);
+ puts("PASS scope ring bounds, gaps, generation and channel order");
  Packet pkt{};pkt.n=240;pkt.pts=9000;fill_n(pkt.data,240,.25f);
  matrix.strips[1][4]=31;
  float draft[12]={-15};audition084(draft);
