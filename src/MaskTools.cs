@@ -38,7 +38,7 @@ partial class MainWindow {
   if(takeButton==null)return;
   if(convert&&liveTake&&!draining){
    draining=true;takeTimer.Stop();takeButton.Content="等待尾音…";takeButton.ReleaseMouseCapture();
-   takeTimer.Interval=TimeSpan.FromMilliseconds(600+mix.k[25]);takeTimer.Start();return;
+   takeTimer.Interval=TimeSpan.FromMilliseconds(600+(aiMode?mix.k[25]:0));takeTimer.Start();return;
   }
   takeTimer.Stop();var btn=takeButton;takeButton=null;draining=false;
   btn.ReleaseMouseCapture();btn.Content="按住录一句";

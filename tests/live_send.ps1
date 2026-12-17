@@ -1,4 +1,4 @@
-param([string]$Mode='dsp',[string]$Voice='',[int]$SoakSeconds=600)
+param([string]$Mode='dsp',[string]$Voice='',[int]$SoakSeconds=600,[int]$Reserve=-1)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot\..").Path
 $portable=(Resolve-Path "$root\release\免安装版").Path
@@ -15,7 +15,7 @@ try{
  & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /platform:x64 "/lib:$fx\WPF" /r:System.dll,System.Core.dll,WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll "/out:$harness" (Join-Path $root 'tests\LiveSendCheck.cs')
  if($LASTEXITCODE){throw 'live send harness build'}
  $prefix=Join-Path $root ('build\r26-live-'+ (Get-Date -Format 'yyyyMMdd-HHmmss'))
- & $harness $portable $capture 16 $prefix $Mode $Voice $SoakSeconds
+ & $harness $portable $capture 16 $prefix $Mode $Voice $SoakSeconds $Reserve
  if($LASTEXITCODE){throw 'live send check'}
 }finally{
  if(Test-Path -LiteralPath $harness){Remove-Item -LiteralPath $harness -Force -ErrorAction SilentlyContinue}

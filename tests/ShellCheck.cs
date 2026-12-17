@@ -31,6 +31,12 @@ class ShellCheck {
   foreach(var name in new[]{"logged","sendMuted","guest"})Check((bool)type.GetField(name,flags).GetValue(w));
   foreach(var name in new[]{"running","aiMode"})Check(!(bool)type.GetField(name,flags).GetValue(w));
   foreach(ProcessModule m in Process.GetCurrentProcess().Modules)Check(!m.ModuleName.Equals("onnxruntime.dll",StringComparison.OrdinalIgnoreCase));
+  var cfg=getConfig(type,w);
+  var aiCfg=cfg.GetType().GetField("ai",flags).GetValue(cfg);
+  var refCfg=cfg.GetType().GetField("reference",flags).GetValue(cfg);
+  Check((float)((float[])aiCfg.GetType().GetField("k",flags).GetValue(aiCfg))[25]==80);
+  Check((float)((float[])refCfg.GetType().GetField("k",flags).GetValue(refCfg))[25]==0);
+  Console.WriteLine("PASS RVC default and reference reserve 80/0 ms");
   var network=type.GetMethod("setNetwork",flags);
   network.Invoke(w,new object[]{0,true});
   network.Invoke(w,new object[]{-1,false});

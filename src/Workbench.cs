@@ -9,8 +9,9 @@ class Mix {
  public float input=0,send=0,ear=0,pitch=4,gate=-54,chunk=0,blend=20;
  public string dir="",index="";
  public float[] id=null;
- public float[] k=new float[]{0,0,0,0,0,0,0,0,-48,0,-18,3,0,-1,0,0,0,0,0,6,605,0,0,4,2,0};
- public static Mix NewRef(){var m=new Mix();m.k[19]=1;return m;}
+ // The 80 ms AI reserve is the shipped default for RVC; the baseline 70 ms margin under-ran at 5-23 s.
+ public float[] k=new float[]{0,0,0,0,0,0,0,0,-48,0,-18,3,0,-1,0,0,0,0,0,6,605,0,0,4,2,80};
+ public static Mix NewRef(){var m=new Mix();m.k[19]=1;m.k[25]=0;return m;}
 }
 partial class MainWindow {
  [DllImport(dll)] static extern void mixSettings(float[] values,int off);

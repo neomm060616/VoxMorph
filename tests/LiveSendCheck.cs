@@ -22,6 +22,7 @@ class LiveSendCheck {
  static string captureExe,capturePrefix,eventLog;
  static int captureSeconds;
  static int soakSeconds=600;
+ static int reserveOverride=-1;
  static string mode="dsp";
  static string voiceFile="";
  static readonly List<string> events=new List<string>();
@@ -36,6 +37,7 @@ class LiveSendCheck {
    mode=args.Length>4?args[4].ToLowerInvariant():"dsp";
    voiceFile=args.Length>5&&args[5]!=""?Path.GetFullPath(args[5]):"";
    soakSeconds=args.Length>6?int.Parse(args[6]):600;
+   reserveOverride=args.Length>7?int.Parse(args[7]):-1;
    eventLog=capturePrefix+"-events.txt";
    Directory.SetCurrentDirectory(dir);
    var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
@@ -282,6 +284,7 @@ class LiveSendCheck {
   if(voiceFile=="")File.Delete(tone);
  }
  static async Task RunSoak(Window w,bool ai,int speed){
+  w.Closing+=delegate{try{File.AppendAllText(capturePrefix+"-window.log",DateTime.Now.ToString("o")+" closing\n");}catch{}};
   string tone=capturePrefix+"-tone.wav";
   if(voiceFile=="")WriteTone(tone,20);
   else if(!File.Exists(voiceFile))throw new Exception("soak voice file not found");
@@ -306,17 +309,28 @@ class LiveSendCheck {
   if(Get(w,"mic")==null||Get(w,"dest")==null)throw new Exception("soak device refresh failed: "+(string)Get(w,"error"));
   if(ai)Call(w,"selectEngine",new object[]{true,false});
   if(ai&&speed>=0)Call(w,"speed084",new object[]{speed});
+  if(ai&&reserveOverride>=0){
+   var aiCfg=conf.GetType().GetField("ai").GetValue(conf);
+   var aiK=(float[])aiCfg.GetType().GetField("k").GetValue(aiCfg);
+   aiK[25]=reserveOverride;
+  }
   Call(w,"toggle");
   if(ai)for(int i=0;i<300&&(int)Get(w,"phase")<3&&(bool)Get(w,"running");i++)await Task.Delay(100);
   if(!(bool)Get(w,"running")||(ai&&(int)Get(w,"phase")<3))throw new Exception("soak engine did not start: "+(string)Get(w,"error"));
   ClickWhenShown("确认发送目标");
   Call(w,"sendSwitch");
   if((bool)Get(w,"sendMuted"))throw new Exception("soak send remained locked: "+(string)Get(w,"error"));
+  w.IsEnabled=false;w.Hide();
   if(ai){
    int gpu=(int)type.GetMethod("gpuActive",flags).Invoke(null,null);
    int hop=(int)type.GetMethod("inferenceHop084",flags).Invoke(null,null);
-   notes.Add("soak start gpu="+gpu+" hop="+hop+" phase="+(int)Get(w,"phase"));
+   var aiCfg=conf.GetType().GetField("ai").GetValue(conf);
+   var aiK=(float[])aiCfg.GetType().GetField("k").GetValue(aiCfg);
+   float chunk=(float)aiCfg.GetType().GetField("chunk").GetValue(aiCfg);
+   notes.Add("soak start gpu="+gpu+" hop="+hop+" phase="+(int)Get(w,"phase")+" reserve="+(int)aiK[25]+" water="+(int)aiK[23]+" chunk="+chunk+" expectedPreloadMs="+((gpu!=0?hop/48+70:400)+(int)aiK[25]));
   }
+  string progress=capturePrefix+"-soak-progress.txt";
+  try{File.WriteAllText(progress,notes.Count>0?notes[notes.Count-1]+"\n":"");}catch{}
   var player=new SoundPlayer(voiceFile==""?tone:voiceFile);
   player.PlayLooping();
   await Task.Delay(1200);
@@ -338,7 +352,11 @@ class LiveSendCheck {
     }
     maxRss=Math.Max(maxRss,Process.GetCurrentProcess().WorkingSet64);
     if(sw.Elapsed.TotalSeconds>=nextReport){
-     Console.WriteLine("SOAK t="+nextReport+"s fault="+maxFault+" drops="+maxDrops+" overload="+maxOverload+" rssMB="+(maxRss/1048576));
+     double[] epNow=(double[])Get(w,"endpoints");
+     double framesNow=epNow.Length>1?epNow[1]-startFrames:0;
+     string line="SOAK t="+nextReport+"s fault="+maxFault+" drops="+maxDrops+" overload="+maxOverload+" rssMB="+(maxRss/1048576)+" worker="+(float)Get(w,"workerMs")+" maxWorker="+maxWorker+" sendFrames="+framesNow;
+     Console.WriteLine(line);
+     try{File.AppendAllText(progress,line+"\n");}catch{}
      nextReport+=60;
     }
    }
@@ -348,10 +366,22 @@ class LiveSendCheck {
    File.WriteAllLines(capturePrefix+"-soak.txt",notes);
    throw;
   }
+  string endWav=capturePrefix+"-end.wav",endMeta=capturePrefix+"-end.meta";
+  double endRms=0;
+  if(!string.IsNullOrEmpty(captureExe)){
+   var capEnd=StartCapture(endWav,endMeta,"CABLE Output",1);
+   if(ReadTick(endMeta)=="")throw new Exception("end capture did not start");
+   capEnd.WaitForExit(30000);
+   if(!File.Exists(endWav))throw new Exception("end capture missing");
+   endRms=Rms(File.ReadAllBytes(endWav),2,14);
+   notes.Add("end capture="+endWav+" rms="+endRms.ToString("F6",System.Globalization.CultureInfo.InvariantCulture));
+  }
+  if((bool)Get(w,"sendMuted")||!(bool)Get(w,"running"))throw new Exception("send stopped before end capture");
+  if(endRms<=0.0005)throw new Exception("end capture silent");
   double[] epEnd=(double[])Get(w,"endpoints");
   double frames=(epEnd.Length>1?epEnd[1]:0)-startFrames;
   player.Stop();Call(w,"stop");
-  notes.Add("soak mode="+(ai?"RVC":"DSP")+" seconds="+soakSeconds+" fault="+maxFault+" drops="+maxDrops+" overload="+maxOverload+" maxRssMB="+(maxRss/1048576.0).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+" sendFrames="+frames.ToString("0",System.Globalization.CultureInfo.InvariantCulture)+" maxWorkerMs="+maxWorker);
+  notes.Add("soak mode="+(ai?"RVC":"DSP")+" seconds="+soakSeconds+" fault="+maxFault+" drops="+maxDrops+" overload="+maxOverload+" maxRssMB="+(maxRss/1048576.0).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+" sendFrames="+frames.ToString("0",System.Globalization.CultureInfo.InvariantCulture)+" maxWorkerMs="+maxWorker+" endRms="+endRms.ToString("F6",System.Globalization.CultureInfo.InvariantCulture));
   File.WriteAllLines(capturePrefix+"-soak.txt",notes);
   if(maxFault!=0||maxDrops!=0||frames<soakSeconds*48000*0.5)throw new Exception("soak stability threshold failed");
   Console.WriteLine("PASS live "+(ai?"RVC":"DSP")+" soak "+soakSeconds+"s, fault=0, drops=0, send frames active");
