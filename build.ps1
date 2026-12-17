@@ -11,7 +11,7 @@ $ErrorActionPreference='Stop'
 $OutputRoot=[IO.Path]::GetFullPath($OutputRoot)
 $RuntimeRoot=[IO.Path]::GetFullPath($RuntimeRoot)
 $CredentialRoot=[IO.Path]::GetFullPath($CredentialRoot)
-$WindowHint=[IO.Path]::GetFullPath($WindowHint)
+if($WindowHint){$WindowHint=[IO.Path]::GetFullPath($WindowHint)}
 Set-Location -LiteralPath $PSScriptRoot
 $portable=Join-Path $OutputRoot '免安装版'
 $setupDir=Join-Path $OutputRoot '安装包'

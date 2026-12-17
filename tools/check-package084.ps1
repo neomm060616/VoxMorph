@@ -4,11 +4,18 @@ $root=Split-Path $PSScriptRoot
 $dir=Join-Path $root 'release\免安装版'
 $setup=Join-Path $root 'release\安装包\VoxMorph-0.8.4-Setup-x64.exe'
 $expected=Import-Csv -LiteralPath $Ledger -Encoding utf8
-$files=Get-ChildItem -LiteralPath $dir -File
+$files=Get-ChildItem -LiteralPath $dir -Force -File
+if($expected.Count -ne 14 -or $files.Count -ne 14 -or
+ (Compare-Object ($expected.文件|Sort-Object -Unique) ($files.Name|Sort-Object -Unique) -CaseSensitive)){
+ throw 'Reviewed payload requires precisely 14 files'
+}
+. "$PSScriptRoot\a1-state.ps1"
+Test-A1Assets $dir "$PSScriptRoot\a1-assets.sha256"
+Write-Host 'PASS package runtime/model pins (8 local files)'
 $assembly=[Reflection.Assembly]::LoadFile($setup)
 $names=$assembly.GetManifestResourceNames()
 $extra=$names|Where-Object {$_ -notin @('wizard','brandicon') -and $_ -notin $files.Name}
-if($extra){throw 'Unknown installer resources'}
+if($extra -or $names.Count -ne 16){throw 'Unknown installer resources'}
 $sha=[Security.Cryptography.SHA256]::Create()
 try{
  foreach($item in @{wizard='Installer.xaml';brandicon='VoxMorph.ico'}.GetEnumerator()){
@@ -29,6 +36,16 @@ try{
  }
  $app=[Reflection.Assembly]::LoadFile((Join-Path $dir 'VoxMorph.exe'))
  if($app.GetManifestResourceNames()|Where-Object {$_ -in 'username','account'}){throw 'Account resources present'}
+ $binaryHash=(Get-FileHash -LiteralPath $setup).Hash
+ $map=Join-Path $root 'build\VoiceCore.map'
+ $ledgerHash=(Get-FileHash -LiteralPath $Ledger).Hash
+ $proof=[ordered]@{
+  head=(git -C $root rev-parse HEAD);dirty=[bool](git -C $root status --porcelain)
+  installer=$binaryHash;ledger=$ledgerHash;map=(Get-FileHash -LiteralPath $map).Hash
+  resources=$names.Count;guest=$true;release='HOLD';payload=$output
+ }
+ Write-A1Atomic "$root\build\package-$binaryHash.json" ($proof|ConvertTo-Json -Depth 5)
+ Write-Host "PASS installer SHA256 $binaryHash"
  $output|Export-Csv "$root\build\package084.csv" -Encoding utf8BOM
  Write-Host "Compared $($files.Count) files; no embedded account resources. Distribution HOLD."
 }finally{$sha.Dispose()}
