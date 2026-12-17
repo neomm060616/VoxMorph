@@ -92,6 +92,23 @@ class CatalogCancelCheck {
    var tray=(System.Windows.Forms.NotifyIcon)field("tray084");
    Check(tray!=null&&tray.Visible,"tray installed");
    try{
+   var menu=tray.ContextMenuStrip.Items;
+   Check(menu.Count==5&&tray.Icon!=null,"tray menu");
+   foreach(int language in new[]{1,2,0}){
+    type.GetMethod("changeLocale084",flags).Invoke(w,new object[]{language,null});
+    Check(menu[0].Text==new[]{"打开 VoxMorph","開啟 VoxMorph","Open VoxMorph"}[language]&&
+     menu[1].Text.EndsWith("Ctrl+Alt+F10")&&
+     menu[2].Text==new[]{"一键离线","一鍵離線","Go offline"}[language]&&
+     menu[3].Text==new[]{"内置外发急停","內建外送急停","Stop internal sends"}[language]&&
+     menu[4].Text==(language==2?"Exit":"退出"),"tray localization");
+   }
+   foreach(var category in new[]{Microsoft.Win32.UserPreferenceCategory.General,Microsoft.Win32.UserPreferenceCategory.Color,Microsoft.Win32.UserPreferenceCategory.Accessibility}){
+    var previous=tray.Icon;
+    type.GetMethod("trayPreferenceChanged",flags).Invoke(w,new object[]{null,new Microsoft.Win32.UserPreferenceChangedEventArgs(category)});
+    Pump(()=>!Object.ReferenceEquals(previous,tray.Icon),"queued tray icon refresh");
+    Check(tray.Icon!=null&&tray.Visible&&tray.Icon.Handle!=IntPtr.Zero&&tray.ContextMenuStrip.Items==menu,"live tray");
+   }
+   Console.WriteLine("PASS R40 live tray, five entries in three languages, simulated preference notifications refresh the icon");
    foreach(string name in new[]{"CancelCatalog","RevokeCatalog","OfflineCatalog","TrayCancel","Hotkey","TrayOffline"}){
     if(name=="Hotkey"&&(IntPtr)field("hotkey084")==IntPtr.Zero){
      Console.WriteLine("SKIP hotkey registration unavailable");continue;
@@ -112,6 +129,10 @@ class CatalogCancelCheck {
     Check(perms[0]==(!offline&&name!="RevokeCatalog")&&perms[1]==!offline&&perms[2]==perms[1],"purpose scope");
     Console.WriteLine("PASS WPF "+name+" during active TLS, scoped permissions and no publication");
    }
+   Check(!(bool)field("emergency"),"not already stopped");
+   menu[3].PerformClick();menu[3].PerformClick();
+   Check((bool)field("emergency")&&(bool)field("sendMuted"),"repeat emergency cannot release");
+   Console.WriteLine("PASS tray emergency locks idle send and second activation cannot unlock");
    }finally{type.GetMethod("disposeTray",flags).Invoke(w,null);}
    Check((IntPtr)field("hotkey084")==IntPtr.Zero&&field("tray084")==null,"release tray");
    Console.WriteLine("PASS tray and hotkey released");
