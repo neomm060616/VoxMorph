@@ -12,7 +12,7 @@ try{
  if(-not (Test-Path $portFile)){throw 'TLS test server did not start'}
  $port=(Get-Content $portFile -Raw -Encoding ASCII).Trim()
  if(-not (Test-Path $harness)){
-  & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /platform:x64 "/lib:$fx\WPF" /r:System.dll,System.Core.dll,WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll "/out:$harness" (Join-Path $root 'tests\CatalogCancelCheck.cs')
+  & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /platform:x64 "/lib:$fx\WPF" /r:System.dll,System.Core.dll,System.Windows.Forms.dll,System.Drawing.dll,WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll "/out:$harness" (Join-Path $root 'tests\CatalogCancelCheck.cs')
   if($LASTEXITCODE){throw 'net cancel harness build'}
  }
  & $harness $portable ("https://127.0.0.1:$port/slow?token=secret") (Join-Path $run 'connected.txt')

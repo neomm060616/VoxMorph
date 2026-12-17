@@ -11,6 +11,8 @@ using System.Windows.Controls;
 using System.Windows.Media;
 
 class CatalogCancelCheck {
+ [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="PostMessageW")]
+ static extern bool PostMessage(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp);
  const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Public;
  static void Check(bool ok,string what){if(!ok)throw new Exception("check failed: "+what);}
  static Button Find(DependencyObject root,string name){
@@ -86,19 +88,33 @@ class CatalogCancelCheck {
    var perms=(bool[])field("netAllowed");
    var permit=type.GetMethod("setNetwork",flags);
    var load=type.GetMethod("loadCatalog",flags);
-   foreach(string name in new[]{"CancelCatalog","RevokeCatalog","OfflineCatalog"}){
+   type.GetMethod("installTray",flags).Invoke(w,null);
+   var tray=(System.Windows.Forms.NotifyIcon)field("tray084");
+   Check(tray!=null&&tray.Visible,"tray installed");
+   try{
+   foreach(string name in new[]{"CancelCatalog","RevokeCatalog","OfflineCatalog","TrayCancel","Hotkey","TrayOffline"}){
+    if(name=="Hotkey"&&(IntPtr)field("hotkey084")==IntPtr.Zero){
+     Console.WriteLine("SKIP hotkey registration unavailable");continue;
+    }
     File.Delete(marker);
     for(int i=0;i<3;i++)permit.Invoke(w,new object[]{i,true});
     load.Invoke(w,new object[]{"slow",origin.GetLeftPart(UriPartial.Authority)+"/slow.json"});
     Pump(()=>File.Exists(marker),"HTTPS received");
     Check(!idle(),"active");
     type.GetMethod("render",flags).Invoke(w,null);
-    InvokeButton(w,name);
+    if(name=="Hotkey"){
+     Check(PostMessage((IntPtr)field("hotkey084"),0x0312,new IntPtr(0x0841),new IntPtr((0x79<<16)|3)),"WM_HOTKEY");
+    }else if(name.StartsWith("Tray"))tray.ContextMenuStrip.Items[name=="TrayOffline"?2:1].PerformClick();
+    else InvokeButton(w,name);
     Pump(idle,"returned to idle");
     Check(((string)field("error")).Contains("取消")&&(string)field("catalogKey")=="","no publication");
-    Check(perms[0]==(name=="CancelCatalog")&&perms[1]==(name!="OfflineCatalog")&&perms[2]==perms[1],"purpose scope");
+    bool offline=name=="OfflineCatalog"||name=="TrayOffline";
+    Check(perms[0]==(!offline&&name!="RevokeCatalog")&&perms[1]==!offline&&perms[2]==perms[1],"purpose scope");
     Console.WriteLine("PASS WPF "+name+" during active TLS, scoped permissions and no publication");
    }
+   }finally{type.GetMethod("disposeTray",flags).Invoke(w,null);}
+   Check((IntPtr)field("hotkey084")==IntPtr.Zero&&field("tray084")==null,"release tray");
+   Console.WriteLine("PASS tray and hotkey released");
    File.Delete(marker);
    load.Invoke(w,new object[]{"blocked",origin.GetLeftPart(UriPartial.Authority)+"/slow.json"});
    Pump(idle,"offline denial");
