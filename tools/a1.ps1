@@ -36,7 +36,7 @@ try{
    }catch{Write-StageEvent $stage 'failed' $key;throw}
  }
  $common=@('build.ps1','tools/a1.ps1')
- $native=$common+@('src/*.cpp','src/*.hpp','src/ma.c','vendor/miniaudio.h','vendor/ort/*.h','vendor/vst3/pluginterfaces/base/*.h','vendor/vst3/pluginterfaces/vst/*.h','tests/send_gate.*')
+ $native=$common+@('src/*.cpp','src/*.hpp','src/ma.c','vendor/miniaudio.h','vendor/ort/*.h','vendor/vst3/pluginterfaces/gui/*.h','vendor/vst3/pluginterfaces/base/*.h','vendor/vst3/pluginterfaces/vst/*.h','tests/send_gate.*')
  $portable='release\免安装版'
  Invoke-CheckedStage 'Native' $native "$portable\VoiceCore.dll" {
     & .\build.ps1 -Stage Native

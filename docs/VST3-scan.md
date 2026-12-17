@@ -36,3 +36,5 @@ SOFTWARE.
 ## 0083 实时处理
 设置 → 性能与故障恢复 → 选择 VST3。停机时选择可信 x64 文件，包目录请进入 Contents/x86_64-win 选择同名模块。仅当前会话保留。选用工厂首个 Audio Module Class 的初始参数。独立子进程处理变声后人声，插件只收到单声道人声，立体声插件双路复制输入，输出取均值。单输入总线和单输出总线、48 kHz、float32、每块 240 帧。额外固定 1440 帧缓冲，另计插件报告延迟。无插件时不进入处理队列。插件退出、迟到、非有限值或动态改变延迟会停机锁定，移除或重启后手动确认发送。未支持侧链、多个插件、原生编辑器、自动化、工程保存或离线插件渲染。处理进程不是安全沙箱。
 使用上述提交中的 13 个必要接口头文件，位于 vendor/vst3/pluginterfaces，保留 MIT 原文。测试 pwsh -File tests/effect084.ps1 使用自编增益效果器，不依赖外部插件。
+## 0086 控制器与第三方实测
+新增接口头与原扫描器来自同一 Steinberg 提交和 MIT 许可。使用独立控制器、IHostApplication、消息属性、参数队列及 HWND 编辑器。音频线程独立于插件窗口消息循环。仅测试目录解压 https://github.com/DISTRHO/DPF-Plugins/releases/download/v1.7/DPF-Plugins-v1.7-win64.zip 中的 3BandEQ.vst3，源文件许可声明见 https://github.com/DISTRHO/DPF-Plugins/blob/v1.7/plugins/3BandEQ/DistrhoPluginInfo.h （LGPL），不捆绑插件。测试路径 build/DPF-Plugins-v1.7/3BandEQ.vst3，运行 tests/thirdparty084.ps1，脚本固定本机实测模块哈希。

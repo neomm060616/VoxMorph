@@ -1,11 +1,18 @@
 #pragma once
 #include <pluginterfaces/vst/ivstaudioprocessor.h>
+#include <map>
+#include <pluginterfaces/vst/ivsteditcontroller.h>
+#include <pluginterfaces/vst/ivstparameterchanges.h>
+#include <pluginterfaces/vst/ivsthostapplication.h>
+#include <pluginterfaces/gui/iplugview.h>
 namespace fx084 {
 using namespace Steinberg;
 using namespace Steinberg::Vst;
 using isolated084::Handle;
 constexpr unsigned hop=240, slots=16, lead=6;
+#include "effect_controller084.hpp"
 struct Frame {
+ Panel panel;
  wchar_t path[32768];
  atomic<unsigned> stop,ready,w,r,error,latency;
  float input[slots][hop],output[slots][hop];
@@ -15,16 +22,8 @@ struct Mapping {
  Frame* f=nullptr;
  ~Mapping(){if(f)UnmapViewOfFile(f);}
 };
-struct Host: FUnknown {
- tresult PLUGIN_API queryInterface(const TUID id,void** ptr) override{
-  *ptr=nullptr;if(memcmp(id,FUnknown_iid,16))return kNoInterface;
-  *ptr=this;return kResultOk;
- }
- uint32 PLUGIN_API addRef()override{return 1;}
- uint32 PLUGIN_API release()override{return 1;}
-};
 struct Effect {
- Host host;
+ Host host;Controller controller;Changes changes;
  HMODULE module=nullptr;
  IPluginFactory* factory=nullptr;
  IComponent* component=nullptr;
@@ -35,6 +34,7 @@ struct Effect {
  ~Effect(){
   if(processing)processor->setProcessing(false);
   if(on)component->setActive(false);
+  controller.shutdown();
   if(processor)processor->release();
   if(init)component->terminate();
   if(component)component->release();
@@ -44,7 +44,7 @@ struct Effect {
    FreeLibrary(module);
   }
  }
- bool load(const wchar_t* path){
+ bool load(const wchar_t* path,Panel& panel){
   module=LoadLibraryExW(path,nullptr,0x900);if(!module)return false;
   auto entry=(Init)GetProcAddress(module,"InitDll");
   if(entry&&!entry())return false;
@@ -56,6 +56,7 @@ struct Effect {
    PClassInfo info{};
    if(factory->getClassInfo(i,&info)!=kResultOk)return false;
    if(!strncmp(info.category,kVstAudioEffectClass,sizeof(info.category))){
+    memcpy(panel.cid,info.cid,16);
     if(factory->createInstance(info.cid,IComponent_iid,(void**)&component)!=kResultOk)return false;
     break;
    }
@@ -65,6 +66,7 @@ struct Effect {
   if(component->queryInterface(IAudioProcessor_iid,(void**)&processor)!=kResultOk||!processor||
      processor->canProcessSampleSize(kSample32)!=kResultOk||
      component->getBusCount(kAudio,kInput)!=1||component->getBusCount(kAudio,kOutput)!=1)return false;
+  controller.setup(component,factory,host,panel);
   for(int c:{1,2}){
    SpeakerArrangement in=c==1?SpeakerArr::kMono:SpeakerArr::kStereo,out=in;
    if(processor->setBusArrangements(&in,1,&out,1)!=kResultOk)continue;
@@ -86,6 +88,7 @@ struct Effect {
   input.numChannels=output.numChannels=channels;input.channelBuffers32=src;output.channelBuffers32=dst;
   ProcessData data;data.processMode=kRealtime;data.symbolicSampleSize=kSample32;
   data.numInputs=data.numOutputs=1;data.inputs=&input;data.outputs=&output;data.numSamples=hop;
+  changes.pull(*controller.panel);data.inputParameterChanges=&changes;
   if(processor->process(data)!=kResultOk)return false;
   for(unsigned i=0;i<hop;i++){
    float y=channels==1?b[0][i]:(b[0][i]+b[1][i])*.5f;
@@ -102,21 +105,38 @@ API int effectChild084(HANDLE file,HANDLE request,HANDLE response,HANDLE owner){
  Frame& f=*map.f;
  try{
   Effect plugin;
-  if(!plugin.load(f.path)){f.error=1;return 2;}
+  if(!plugin.load(f.path,f.panel)){f.error=1;return 2;}
   unsigned latency=plugin.processor->getLatencySamples();
   if(latency>48000){f.error=2;return 3;}
   f.latency=latency;f.ready=1;SetEvent(response);
   HANDLE events[]={owner,request};
-  unsigned seq=0;
-  SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_ABOVE_NORMAL);
-  while(WaitForMultipleObjects(2,events,FALSE,INFINITE)==WAIT_OBJECT_0+1&&!f.stop){
-   while(seq!=f.w&&!f.stop){
-    if(!plugin.run(f.input[seq%slots],f.output[seq%slots])||plugin.processor->getLatencySamples()!=latency){
-     f.error=3;return 4;
+  atomic<bool> done{false};
+  thread audio([&]{
+   try{
+    unsigned seq=0;
+    SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_ABOVE_NORMAL);
+    while(WaitForMultipleObjects(2,events,FALSE,INFINITE)==WAIT_OBJECT_0+1&&!f.stop){
+     while(seq!=f.w&&!f.stop){
+      if(!plugin.run(f.input[seq%slots],f.output[seq%slots])||plugin.processor->getLatencySamples()!=latency){
+       f.error=3;f.stop=1;break;
+      }
+      f.r=++seq;
+     }
     }
-    f.r=++seq;
+   }catch(...){f.error=4;}
+   done=true;
+  });
+  try{
+   while(!done&&!f.stop){
+    MsgWaitForMultipleObjects(1,&owner,FALSE,10,QS_ALLINPUT);
+    MSG msg;
+    for(int i=0;i<100&&PeekMessageW(&msg,nullptr,0,0,PM_REMOVE);i++){
+     TranslateMessage(&msg);DispatchMessageW(&msg);
+    }
+    plugin.controller.tick();
    }
-  }
+  }catch(...){f.error=4;}
+  f.stop=1;SetEvent(request);audio.join();
   return 0;
  }catch(...){f.error=4;return 5;}
 }
@@ -173,4 +193,26 @@ inline bool open(){
 }
 inline unsigned delay(){return rack?lead*hop+min(48000u,rack->map.f->latency.load()):0;}
 API int effectState084(){return !rack?0:rack->map.f->ready?int(delay()):-1;}
+
+inline Panel* panel(){return rack&&rack->map.f->ready?&rack->map.f->panel:nullptr;}
+API int fxCount084(unsigned char* cid){
+ auto p=panel();if(!p)return -1;
+ if(cid)memcpy(cid,p->cid,16);return clamp(p->count,0,maxParams);
+}
+API int fxParam084(int i,wchar_t* label,unsigned* id,int* steps,int* reset){
+ if(i<0||i>=fxCount084(nullptr))return -1;
+ auto& s=panel()->slot[i];
+ if(label){copy_n(s.title,128,label);label[128]=0;}
+ if(id)*id=s.id;if(steps)*steps=s.steps;if(reset)*reset=s.reset;
+ return s.current.load();
+}
+API int fxWrite084(int i,int value){
+ if(i<0||i>=fxCount084(nullptr)||value<0||value>scale)return 0;
+ panel()->slot[i].request=value;return 1;
+}
+API int fxEditor084(int cmd){
+ auto p=panel();if(!p)return 0;
+ if(cmd&&p->editor>0)p->command=cmd;
+ return p->editor.load();
+}
 }
