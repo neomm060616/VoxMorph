@@ -33,15 +33,33 @@ int wmain(int argc,wchar_t** argv){
  double after=play();
  printf("index %d RMS %.7f -> %.7f normalized %d\n",gain,before,after,fxParam084(gain,nullptr,nullptr,nullptr,nullptr));fflush(stdout);
  assert(before>0&&abs(after-before)>0.001);
- assert(fxEditor084(1)>0);Sleep(800);
  auto pid=GetProcessId(rack->process.h);
- HWND window=FindWindowW(L"VoxMorphEffect084",nullptr);DWORD actual=0;
+ HWND window=nullptr;DWORD actual=0;
+ auto waitEditor=[&](bool visible){
+  auto start=GetTickCount64();
+  do{
+   if(WaitForSingleObject(rack->process.h,0)!=WAIT_TIMEOUT||fxEditor084(0)<0)return false;
+   for(HWND candidate=nullptr;(candidate=FindWindowExW(nullptr,candidate,L"VoxMorphEffect084",nullptr));){
+    DWORD owner=0;GetWindowThreadProcessId(candidate,&owner);
+    if(owner!=pid)continue;
+    window=candidate;
+    if((IsWindowVisible(window)!=FALSE)==visible&&fxEditor084(0)==(visible?2:1)&&
+       (!visible||GetWindow(window,GW_CHILD)!=nullptr)){
+     printf("editor visible %d acknowledged in %llu ms\n",visible,GetTickCount64()-start);fflush(stdout);
+     return true;
+    }
+   }
+   Sleep(10);
+  }while(GetTickCount64()-start<8000);
+  return false;
+ };
+ assert(fxEditor084(1)>0);assert(waitEditor(true));
  GetWindowThreadProcessId(window,&actual);
  printf("editor state %d pid match %d visible %d child %d\n",fxEditor084(0),pid==actual,IsWindowVisible(window),GetWindow(window,GW_CHILD)!=nullptr);fflush(stdout);
  assert(pid==actual&&IsWindowVisible(window)&&fxEditor084(0)==2);
  assert(play()>0);
- fxEditor084(2);Sleep(100);assert(!IsWindowVisible(window));
- fxEditor084(1);Sleep(200);assert(IsWindowVisible(window));fx084::close();
+ fxEditor084(2);assert(waitEditor(false));assert(!IsWindowVisible(window));
+ fxEditor084(1);assert(waitEditor(true));assert(IsWindowVisible(window));fx084::close();
  puts("PASS editor opened, processed, hidden, reopened and closed");
  return 0;
 }
