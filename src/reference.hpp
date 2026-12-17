@@ -30,14 +30,17 @@ Floats down(const float* input,int count){
  return y;
 }
 API int embedVoice(const wchar_t* runtime,const wchar_t* dir,const float* samples,int n,float* dest){
- if(n<48000*2||n>48000*15)return 0;
+ if(!runtime||!dir||!samples||!dest||n<48000*2||n>48000*15)return 0;
  try{
   vc::loadRuntime(runtime);Graph g(5);
   Ort::Session net(g.env,(wstring(dir)+L"\\speaker.onnx").c_str(),g.opts);
   auto wave=down(samples,n);auto x=g.tensor(wave.data(),{1,(int64_t)wave.size()});
   const char *in="wave",*out="emb";
   auto batch=net.Run(Ort::RunOptions{nullptr},&in,&x,1,&out,1);
-  copy_n(vc::Model::result(batch[0],{1,256}),256,dest);
+  auto embedding=vc::Model::result(batch[0],{1,256});
+  if(!any_of(embedding,embedding+256,[](float x){return x!=0;})||
+     any_of(embedding,embedding+256,[](float x){return !isfinite(x)||abs(x)>=10000;}))return 0;
+  copy_n(embedding,256,dest);
   return 1;
  }catch(const exception& e){fprintf(stderr,"%s\n",e.what());return 0;}
 }
@@ -82,13 +85,14 @@ struct Stream:Graph {
  Bank bank;
  float speaker[256],pcm[2000]{},fb[880],att[12288]{},cnn[12288]{},bn[3*256]{};
  float noise[640]{},history[80*20]{},window[640],prev=0;
+ float levelHistory[future+hop]{},gate=0;
  Floats keys=Floats(1),values=Floats(1),cs=Floats(640*321),sn=cs;
  int64_t off=4,past=0;
  mt19937 randGen{17};normal_distribution<float> normal;
  int steps;
  Stream(const wstring& dir,const float* id,int threads,int flow):Graph(threads),
   enc(env,(dir+L"\\content_80ms.onnx").c_str(),opts),dit(env,(dir+L"\\dit_40ms.onnx").c_str(),opts),
-  voc(env,(dir+L"\\vocoder.onnx").c_str(),opts),steps(flow){
+  voc(env,(dir+L"\\vocoder.onnx").c_str(),opts),steps(clamp(flow,1,3)){
   copy_n(id,256,speaker);
   for(int j=0;j<640;j++){
    window[j]=(.5-.5*cos(tau*j/640))/960;
@@ -128,10 +132,15 @@ struct Stream:Graph {
   for(int i=0;i<320;i++)history[12*80+index*320+i]=.5f*(x[i]+1);
  }
  void convert(const float* input,float* output){
+  memmove(levelHistory,levelHistory+hop,future*sizeof(float));
+  copy_n(input,hop,levelHistory+future);
   auto wave=down(input,hop);
   memmove(pcm,pcm+1280,720*sizeof(float));copy_n(wave.data(),1280,pcm+720);
   for(int i=0;i<11;i++)bank.frame(pcm+160*i,fb+80*i);
   const char *in[]={"fbank","offset","att_cache","cnn_cache"},*out[]={"bn","att_cache_out","cnn_cache_out"};
+  // FastU2++ has a finite positional table (5000). As in the upstream
+  // streaming entry point, rebase to the four retained attention positions.
+  if(off>=4000)off=4;
   Ort::Value args[]={tensor(fb,{1,11,80}),tensor(&off,{}),tensor(att,{6,4,4,128}),tensor(cnn,{6,1,256,8})};
   auto data=enc.Run(Ort::RunOptions{nullptr},in,args,4,out,3);off+=2;
   copy_n(vc::Model::result(data[0],{1,2,256}),512,bn+256);
@@ -157,8 +166,21 @@ struct Stream:Graph {
   for(int i=0;i<1280;i++){
    if(!isfinite(y[i]))throw runtime_error("vocoder");
    float v=clamp(y[i],-1.f,1.f);
-   for(int j=0;j<3;j++)*output++=prev+(v-prev)*((j+1)/3.f);
+   for(int j=0;j<3;j++)output[3*i+j]=prev+(v-prev)*((j+1)/3.f);
    prev=v;
+  }
+  // A flow model can synthesize noise even for all-zero inputs. Follow
+  // source energy at the corresponding output timestamp, not the newest
+  // microphone block. Continue updating all graph caches in silence.
+  for(int i=0;i<hop;i+=240){
+   float energy=0;
+   for(int j=0;j<240;j++)energy+=levelHistory[i+j]*levelHistory[i+j];
+   float target=clamp((sqrtf(energy/240)-.0002f)/.0004f,0.f,1.f);
+   for(int j=0;j<240;j++){
+    gate+=(target-gate)*(gate<target?.009f:.0015f);
+    if(gate<1e-5f)gate=0;
+    output[i+j]*=gate;
+   }
   }
  }
 };

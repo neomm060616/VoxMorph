@@ -7,8 +7,14 @@ atomic<bool> useReference{false};
 float identityVector[256]{};
 wstring featuresFile;
 int opt(int key,int fallback){int v=int(knobs[key].load());return v?v:fallback;}
+void invalidateCheck();
+bool sourceMuted(){return mute||knobs[InputOff]||knobs[EffectOff];}
 API int configure(float* p,const float* spk,const wchar_t* index){
- for(int i=0;i<ControlCount;i++)knobs[i]=isfinite(p[i])?p[i]:0;
+ if(!p)return 0;
+ static constexpr float low[]={0,0,-18,0,-12,-12,-12,0,-80,0,-48,1,0,-18,-8,0,-80,-80,0,1,250,0,0,2,1,0};
+ static constexpr float high[]={1,1,12,1,12,12,12,1,-15,1,-3,12,1,0,8,100,0,0,2,12,605,1,100,10,3,200};
+ for(int i=0;i<ControlCount;i++)knobs[i]=isfinite(p[i])&&p[i]!=0?clamp(p[i],low[i],high[i]):0;
+ if(sourceMuted())invalidateCheck();
  if(!active){
   featuresFile=index?index:L"";
   useReference=spk!=nullptr;
@@ -45,7 +51,7 @@ struct Channel {
    dyn+=(gain-dyn)*(gain<dyn?.012f:.002f);
    y*=dyn;
    if(v[Limiter])y=clamp(y,-lim,lim);
-   data[i]=v[EffectOff]?0.f:y;
+   data[i]=v[EffectOff]||!isfinite(y)?0.f:clamp(y,-1.f,1.f);
   }
  }
  void clean(float* x,int n){

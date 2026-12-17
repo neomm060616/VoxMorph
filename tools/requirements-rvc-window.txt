@@ -1,0 +1,18 @@
+# Optional separate RVC GUI, Windows x64, PM on CPU.
+# Direct dependencies and selected compatibility pins observed locally.
+# Use a clean venv. Keep torch and torchaudio on the same backend.
+FreeSimpleGUI==5.1.1
+torch==2.8.0
+torchaudio==2.8.0
+transformers==4.49.0
+huggingface-hub==0.34.4
+tokenizers==0.21.4
+faiss-cpu==1.13.2
+numpy==2.3.4
+scipy==1.16.2
+librosa==0.10.2.post1
+numba==0.62.1
+llvmlite==0.45.1
+sounddevice==0.5.3
+soundfile==0.14.0
+praat-parselmouth==0.4.6

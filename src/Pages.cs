@@ -13,14 +13,19 @@ using V=System.Windows.VerticalAlignment;
 using Forms=System.Windows.Forms;
 partial class MainWindow {
  F deviceBox(bool full){
-  var input=combo(inputs,mic,x=>{mic=x;sync();});input.IsEnabled=!running;
-  var output=combo(outputs,dest,x=>{dest=x;if(!x.cable)head=x;sync();render();});output.IsEnabled=!running;
-  var hp=combo(heads,head,x=>{head=x;sync();});hp.IsEnabled=!running;
+  var input=combo(inputs,mic,x=>{mic=x;sync();error="";});input.IsEnabled=!running;
+  var output=combo(outputs,dest,x=>{leavePreview();dest=x;if(!routed)head=x;else if(head==null)head=pick(heads,conf.current.head);sync();error="";render();});output.IsEnabled=!running;
+  var hp=combo(heads,head,x=>{leavePreview();head=x;sync();error="";});hp.IsEnabled=!running;
   var detect=btn("↻   重新检测",delegate{refresh();render();});detect.IsEnabled=!running;
-  var route=box(T("  物理麦克风   →   变声台   →   "+(routed?"CABLE Input":dest==null?"仅录音":"本机输出（仅监听）"),15,"sub"),"tint",8,6,false);
+  input.IsEnabled=output.IsEnabled=hp.IsEnabled=!running&&!externalRvcActive;
+  var route=box(T("  麦克风   →   "+kind+"   →   "+(viaMixer?"Voicemeeter":routed?"CABLE Input":dest==null?"仅录音":"本机输出（仅监听）"),15,"sub"),"tint",8,6,false);
+  var pub=combo(publications,publication,x=>{publication=x;conf.publishId=x.id;error="";render();});pub.IsEnabled=!running;
+  hp.ToolTip=head==null?"请选耳机":head.name;
+  output.ToolTip=dest==null?"请选择发送端或本地耳机":dest.name;
   var lead=full?(F)row("* 144",title("设备"),detect):(F)title("设备");
   return box(stack(lead,gap(12),full?(F)row("* 22 *",stack(T("麦克风"),gap(8),input),null,stack(T("输出设备"),gap(8),output)):stack(row("120 *",T("麦克风"),input),gap(10),row("120 *",T("输出设备"),output)),gap(),route,
   full&&routed?pad(row("133 *",T("监听耳机"),hp),0,12):null,
+  full&&viaMixer?pad(row("133 *",T("最终发布端"),pub),0,12):null,
   hasCable?null:pad(box(row("* 104",T(full?"未检测到完整 VB-CABLE，请单独安装驱动后重新检测。本机试听和录音仍可用。":"  ●  未检测到 VB-CABLE，本机试听和录音仍可用。",14,"bad"),full?null:btn("查看设置",()=>go(1),"accent")),"warn",6,6,false),0,10)));
  }
  F meter(int i){
@@ -44,16 +49,16 @@ partial class MainWindow {
    var browse=btn("选择模型目录",delegate{
     using(var d=new Forms.FolderBrowserDialog{SelectedPath=modelDir,Description="请选择含 content.onnx 和 voice.onnx 的可信本地文件夹"}){
      if(d.ShowDialog()!=Forms.DialogResult.OK)return;
-     if(!File.Exists(Path.Combine(d.SelectedPath,"content.onnx"))||!File.Exists(Path.Combine(d.SelectedPath,"voice.onnx"))){error="目录缺少 content.onnx 或 voice.onnx";return;}
-     conf.modelDir=d.SelectedPath;save();error="";render();
+     if(!localFolder(d.SelectedPath)||!File.Exists(Path.Combine(d.SelectedPath,"content.onnx"))||!File.Exists(Path.Combine(d.SelectedPath,"voice.onnx"))){error="目录缺少 content.onnx 或 voice.onnx";return;}
+     conf.modelDir=conf.ai.dir=d.SelectedPath;save();error="";render();
     }
    },"accent");
-   var reset=btn("恢复内置模型",delegate{conf.modelDir="";save();error="";render();});
+   var reset=btn("恢复内置模型",delegate{conf.modelDir=conf.ai.dir="";save();error="";render();});
    reset.IsEnabled=browse.IsEnabled=!running;
    return box(stack(title("自然音色 AI"),gap(14),T(string.IsNullOrEmpty(conf.modelDir)?"VCTK · All F     /     RVC v2 · 40 kHz":new DirectoryInfo(modelDir).Name+"     /     RVC v2 · 40 kHz"),gap(),box(path,"field",10),gap(),row("* 12 *",browse,null,reset),gap(),T("停止后可更换模型。加载或推理异常时保持静音。",14,"sub")));
   }
   return box(stack(row("* 114",title("DSP 参数"),btn("重置参数",delegate{conf.current.values=(float[])defaults.First().Value.Clone();apply();render();})),gap(4),slider(0,"音高",-12,12),gap(2),slider(1,"共振峰",-8,8),gap(2),slider(2,"效果强度",0,100),gap(6),
-  
+
   row("145 *",btn(advanced?"⌃  收起参数":"⌄  高级参数",delegate{advanced=!advanced;render();}),pad(T("高通 · 降噪 · 增益 · 限幅",14,"sub"),16)),
   advanced?stack(gap(),slider(5,"增益",-18,18),gap(),row("* 10 * 10 *",sw(3,"高通"),null,sw(4,"降噪"),null,sw(6,"软限幅"))):null));
  }
@@ -61,13 +66,13 @@ partial class MainWindow {
   if(defaults.ContainsKey(s))conf.current.values=(float[])defaults[s].Clone();
   else{
    var p=conf.presets[s];
-   if(running&&(p.mic!=conf.current.mic||p.head!=conf.current.head||p.output!=conf.current.output)){error="预设包含其他设备，请先停止变声";render();return;}
+   if(running&&(restart(p.mix)||p.mic!=conf.current.mic||p.head!=conf.current.head||p.output!=conf.current.output)){error="预设包含其他设备，请先停止变声";render();return;}
    conf.current=json.Deserialize<Preset>(json.Serialize(p));if(!running)refresh();
   }conf.selected=s;apply();save();render();
  }
  void storePreset(){
   var w=new Window{Owner=this,Title="保存预设",Width=425,Height=220,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=color("card"),Foreground=color("ink"),ResizeMode=ResizeMode.NoResize,Resources=Resources};
-  var name=new TextBox{Text=refMode?(conf.refName=="未创建"?"我的参考":conf.refName):aiMode?(conf.aiName=="默认音色"?"我的音色":conf.aiName):defaults.ContainsKey(conf.selected)?"我的预设":conf.selected,FontSize=18,Height=42,Padding=new Thickness(8),MaxLength=36};
+  var name=new TextBox{Text=refMode?(conf.refName=="未创建"?"我的参考":conf.refName):aiMode?(conf.aiName=="默认音色"?"我的音色":conf.aiName):defaults.ContainsKey(conf.selected)?"我的预设":conf.selected,FontSize=18,Height=42,Padding=new Thickness(8),MaxLength=36,Background=color("field"),Foreground=color("ink"),CaretBrush=color("ink")};
   var saveBtn=btn("保存",delegate{
    string key=name.Text.Trim();if(key==""||(refMode?key=="未创建":aiMode?key=="默认音色":defaults.ContainsKey(key))){MessageBox.Show("请输入新的预设名称");return;}
    if((refMode?conf.refs.ContainsKey(key):aiMode?conf.voices.ContainsKey(key):conf.presets.ContainsKey(key))&&MessageBox.Show("覆盖同名预设？","保存",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
@@ -77,41 +82,57 @@ partial class MainWindow {
   saveBtn.IsDefault=true;w.Content=pad(stack(T("预设名称"),gap(),name,gap(),saveBtn),23,18,23);w.ShowDialog();
  }
  F listenButton(){
-  var b=btn(listening?"●  已开启":"○  已关闭",delegate{listening=!listening;raw=false;apply();render();},listening?"selected":"");b.IsEnabled=running&&head!=null&&!head.cable;return b;
+  var b=btn(listening?"●  已开启":"○  已关闭",delegate{listening=!listening;raw=solo=false;apply();render();},listening?"selected":"");b.IsEnabled=running&&head!=null&&!head.cable;return b;
  }
  F desk(){
-  var run=btn(running?"停止变声":needScan?"重新检测":"开始变声",toggle,"main");run.Height=47;
-  var mute=btn(muted?"解除静音":"静音",delegate{muted=!muted;apply();render();},muted?"selected":"");mute.IsEnabled=running;
-  engine=T("●    DSP · "+(running?"运行中":mic!=null&&!needScan?"已就绪":"待检测"),15,running?"ok":"sub");engine.HorizontalAlignment=H.Right;
+  var run=btn(externalRvcActive?"管理 RVC 原窗":running?"停止变声":needScan?"重新检测":"开始变声",()=>{if(externalRvcActive)go(1);else toggle();},"main");run.Height=48;
+  var mute=btn(muted?"解除静音":"全局静音",delegate{muted=!muted;apply();render();},muted?"selected":"");mute.IsEnabled=running;
+  engine=T(externalRvcActive?"原窗管理":kind+" · "+(missingEngine()!=""?"模型缺失":refMode&&!validId(mix)?"需提取音色":mic!=null&&!needScan?"已就绪":"待检测"),15,"sub");engine.HorizontalAlignment=H.Right;
   latency=T("未测量",15);latency.HorizontalAlignment=H.Right;
-  var left=stack(deviceBox(false),gap(10),box(row("182 18 124 *",run,null,mute,engine)),gap(14),
-    box(stack(title("输入与输出电平"),gap(11),meter(0),gap(9),meter(1),line(),row("* 136",label("\uE823",aiMode?"单块推理耗时":"内部处理耗时"),latency))),gap(10),effects());
-  var fast=defaults.Keys.Select(x=>btn(x,()=>choose(x),conf.selected==x?"selected":"")).ToArray();
-  var store=btn("保存预设",storePreset,"accent");store.Height=42;
-  var presets=box(stack(title("预设"),gap(18),combo(defaults.Keys.Concat(conf.presets.Keys).ToList(),conf.selected,choose),gap(15),store,gap(16),row("* 8 * 8 *",fast[0],null,fast[1],null,fast[2])));
-  presets.IsEnabled=!aiMode;presets.Opacity=aiMode?.55:1;
-  var dsp=btn(stack(label("\uE9D9","低延迟 DSP"),gap(9),T(!aiMode?"当前模式":"切换",14,"sub")),()=>selectEngine(false),!aiMode?"accent":"");dsp.Height=100;
-  var ai=btn(stack(label("\uE950","自然音色 AI"),gap(9),T(aiMode&&!refMode?"当前模式":"切换",14,"sub")),()=>selectEngine(true),aiMode&&!refMode?"accent":"");
-  var mode=box(stack(title("变声模式"),gap(16),row("* 14 *",dsp,null,ai)));
+  var modes=box(stack(row("* 160",title("变声模式"),rvcLaunchButton()),gap(14),
+   row("* 9 * 9 *",btn("低延迟 DSP",()=>selectEngine(false),!aiMode&&!externalRvcActive?"selected":""),null,
+     btn("内置 RVC",()=>selectEngine(true),aiMode&&!refMode&&!externalRvcActive?"selected":""),null,
+     btn("参考音色",()=>selectEngine(true,true),refMode&&!externalRvcActive?"selected":"")),
+   gap(12),T(externalRvcActive?"请在原窗设置设备和启停，关闭后再启动内置引擎。":
+    refMode?"MeanVC2   /   从授权录音提取音色，实时转换新语句":
+    aiMode?"RVC v2   /   本地 ONNX 模型，原版 .pth 请使用原窗":"原生 DSP   /   适合低延迟通话，支持音高和共振峰调节",14,"sub")));
+  var left=stack(modes,gap(),deviceBox(false),gap(),box(row("1.2* 10 114 *",run,null,mute,engine)),gap(),
+   box(stack(row("* 140",title("实时电平"),btn("混音与送麦",()=>{tab=1;go(3);},"accent")),gap(14),meter(0),gap(12),meter(1),line(),
+    row("* 130",label("\uE823",aiMode?"单块推理耗时":"内部处理耗时"),latency))));
+  F list;
+  if(refMode)list=conf.refs.Count==0?box(T(conf.refName,15,"sub"),"field",10):combo(conf.refs.Keys.Concat(new[]{conf.refName}).Distinct(),conf.refName,x=>{if(conf.refs.ContainsKey(x))selectReference(x);});
+  else if(aiMode)list=combo(new[]{"默认音色"}.Concat(conf.voices.Keys).Concat(new[]{conf.aiName}).Distinct(),conf.aiName,x=>{if(x=="默认音色"||conf.voices.ContainsKey(x))voice(x);});
+  else list=combo(defaults.Keys.Concat(conf.presets.Keys).Concat(new[]{conf.selected}).Distinct(),conf.selected,x=>{if(defaults.ContainsKey(x)||conf.presets.ContainsKey(x))choose(x);});
+  var quick=btn(refMode?"导入与分析录音":"调音工作台",()=>{tab=refMode?2:0;go(3);},"main");
+  var presets=box(stack(row("* 108",title(refMode?"本地音色":"当前预设"),btn("另存预设",storePreset)),gap(13),list,gap(),
+    T(refMode?(validId(mix)?"音色特征已就绪":"请先导入本人或获授权的录音"):aiMode?(string.IsNullOrEmpty(conf.modelDir)?"VCTK · All F   /   40 kHz":"自选模型   /   "+new DirectoryInfo(modelDir).Name):
+    "音高 "+val[0].ToString("+0.#;-0.#;0")+" 半音     共振峰 "+val[1].ToString("+0.#;-0.#;0")+"     强度 "+val[2].ToString("0")+"%",15,"sub"),gap(),quick));
   var rb=btn(rec?"停止录音":"开始录音",recordToggle,rec?"selected":"");rb.IsEnabled=running;
   clock=T("",16,"sub");clock.HorizontalAlignment=H.Right;
   var compare=btn(raw?"结束原声对比":"按住对比原声",delegate{});compare.IsEnabled=listening;
   compare.PreviewMouseLeftButtonDown+=delegate{raw=true;apply();};
   compare.PreviewMouseLeftButtonUp+=delegate{raw=false;apply();};compare.LostMouseCapture+=delegate{raw=false;apply();};
-  var tools=box(stack(title("快捷工具"),gap(16),row("* 130",label("\uE7F6","耳机监听"),listenButton()),gap(18),
-   row("44 148 *",icon("\uE720"),rb,clock),gap(16),row("* 14 *",btn("打开文件夹",folder),null,compare),gap(10),line(),
-   row("* 113",stack(T("虚拟输出 · "+routeText(),15,!hasCable?"bad":routed?"ok":"sub"),gap(14),T("对端验证 · 未验证",15,"sub")),btn("查看设置",()=>go(1),"accent")),gap(16),
-   T(running?"切换设备前请先停止变声":"启动后可监听，建议佩戴耳机",14,"sub")));
-  return row("1.39* 19 *",left,null,stack(presets,gap(16),mode,gap(16),tools));
+  var tools=box(stack(title("耳返与录音"),gap(15),row("* 125",label("\uE7F6","耳机监听"),listenButton()),gap(14),
+   row("38 136 *",icon("\uE720"),rb,clock),gap(14),row("* 12 *",btn("打开文件夹",folder),null,compare),gap(14),T("请佩戴耳机再开启监听。原声对比只进耳机。",14,"sub")));
+  routeLabel=T("",15,"primary",true);
+  var send=btn(sendMuted?"恢复发送":"发送静音",()=>{sendMuted=!sendMuted;syncMix();render();},sendMuted?"selected":"");
+  send.IsEnabled=routed&&!externalRvcActive;
+  var route=box(stack(row("* 118",title("虚拟麦克风"),send),gap(13),routeLabel,gap(9),
+   T(externalRvcActive?"以原窗所选输出为准":routed?"应用麦克风   "+targetMic:"请选择虚拟输出以接入语音应用",14,"sub"),
+   line(),row("* 119",T("对端未验证",14,"sub"),btn("设备设置",()=>go(1),"accent"))));
+  return row("1.31* 16 *",left,null,stack(presets,gap(),tools,gap(),route));
  }
- string routeText(){return !hasCable?"未检测到":!routed?"未选择":running?(muted||sendMuted||mix.send<=-60?"已静音":aiMode&&phase<3?"预备中":"输出中"):"已识别";}
  F routing(){
-  Func<string,string,F> node=(glyph,name)=>box(label(glyph,name),"tint",22);
-  return stack(deviceBox(true),gap(16),
-   box(stack(title("路由链路"),gap(22),pad(row("* 90 * 90 *",node("\uE720","物理麦克风"),center("→"),node("\uE9D9","实时变声器"),center("→"),node("\uE7F4",routed?"CABLE Input":"本机试听 / 录音")),40,0,40),
-    gap(16),T("第三方接收需将输出设为 CABLE Input，并在目标应用选择 CABLE Output 作为麦克风。",15,"sub"))),
-   gap(16),box(stack(title("状态"),gap(20),row("* * *",stack(label("\uE7F6","耳机监听"),gap(),row("135 *",listenButton(),null)),stack(label("\uE71B","虚拟输出"),gap(),T(routeText(),16,hasCable?"ok":"bad")),stack(label("\uEA18","对端验证"),gap(),T("未验证 · 需实际通话确认",16,"sub"))))),
-   gap(16),box(stack(title("第三方语音验收清单"),gap(20),row("* * * *",new[]{"《三角洲行动》","PUBG","电脑版微信","QQ"}.Select(x=>(F)T(x+"     · 未验证",16,"sub")).ToArray()),gap(14),T("仅显示验收记录，不推定兼容性。",14,"sub"))));
+  routeLabel=T("",15,"primary",true);
+  var route=T(viaMixer?"在官方面板把当前输入送往指定总线，再在通话软件选择最终发布端。":
+    routed?"在聊天或游戏的麦克风设置中选择下方录音端。":"仅在本机试听和录制。要送入其他应用，请选 CABLE Input。",15,"sub");
+  route.TextWrapping=TextWrapping.Wrap;
+  return stack(deviceBox(true),gap(),box(stack(row("* 164",title("送麦路径"),btn("本地读回检查",()=>{tab=1;go(3);},"accent")),
+   gap(),route,gap(),row("* 18 *",stack(T("播放端  ·  本程序写入",14,"sub"),gap(8),routeLabel),null,
+   stack(T("录音端  ·  目标应用接收",14,"sub"),gap(8),T(targetMic,15,"ink",true))),line(),
+   row("* 132 *",label("\uE7F6","耳机监听"),listenButton(),pad(T("对端未验证，需在实际通话中确认",14,"sub"),24)))),
+   gap(),externalPane(),gap(),refResources(),gap(),
+   box(stack(title("第三方通话"),gap(15),row("* * * *",new[]{"三角洲行动","PUBG","电脑版微信","QQ"}.Select(x=>(F)T(x+"  ·  未验证",15,"sub")).ToArray()))));
  }
  TextBlock center(string s){var t=T(s,32,"primary");t.HorizontalAlignment=H.Center;return t;}
  F preview(bool dark){
@@ -123,7 +144,7 @@ partial class MainWindow {
  }
  void export(){
   var d=new Microsoft.Win32.SaveFileDialog{FileName="VoiceChanger-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt",Filter="诊断日志|*.txt"};
-  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoiceChanger 0.5.0 WASAPI 48000 mono\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
+  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoiceChanger 0.6.0 WASAPI 48000 mono\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
  }
  F settings(){
   var path=T(conf.path,14,"sub");path.ToolTip=conf.path;
@@ -132,25 +153,36 @@ partial class MainWindow {
    box(stack(title("录音文件"),gap(18),T("录音目录"),gap(),row("* 9 122",box(path,"field",10),null,chooseDir),gap(),row("* 140",T("WAV · 48 kHz / 16-bit PCM",15,"sub"),btn("打开文件夹",folder)))),gap(16),
    box(stack(title("账号"),gap(18),row("* 140",label("\uE77B",user),btn("退出登录",logout)))));
   diag=T("",16);diag.LineHeight=36;
-  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.5.0 测试版"),line(),T("配置             "+(aiMode?"AI":"DSP")+" · 48 kHz · 单声道"),line(),diag,gap(26),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
+  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.6.0 测试版"),line(),T("配置             "+kind+" · 48 kHz · 单声道"),line(),diag,gap(26),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
  }
- void go(int n){stopPreview();if(raw){raw=false;apply();}page=n;render();}
+ void go(int n){leavePreview();if(raw){raw=false;apply();}page=n;render();}
  void setTheme(bool d){conf.dark=d;save();render();}
+ ScrollViewer currentScroll;
+ int lastSurface=-1;
  void render(){
-  theme();if(!logged){login();return;}
-  var nav=stack(T("实时变声器",24,"ink",true),gap(5),T("本地离线模式",14,"sub"),gap(31));
+  int surface=10*page+(page==3?tab:0);
+  double oldY=lastSurface==surface&&currentScroll!=null?currentScroll.VerticalOffset:0;
+  double oldX=lastSurface==surface&&currentScroll!=null?currentScroll.HorizontalOffset:0;
+  lastSurface=surface;
+  theme();routeLabel=null;if(!logged){login();return;}
+  var nav=stack(T("实时变声器",24,"ink",true),gap(5),T("本地离线模式   ·   0.6.0",14,"sub"),gap(31));
   for(int i=0;i<titles.Length;i++){
    int n=i;var b=btn(label(icons[i],titles[i],i==page?"primary":"ink"),()=>go(n),i==page?"selected":"plain");b.Height=56;b.HorizontalContentAlignment=H.Stretch;nav.Children.Add(b);nav.Children.Add(gap(5));
   }
   var side=new DockPanel();var bottom=stack(pad(label("\uE77B",user),14),gap(20),btn("退出登录",logout,"selected"),gap(9));DockPanel.SetDock(bottom,Dock.Bottom);side.Children.Add(bottom);side.Children.Add(nav);
   state=T("",16,"sub");warning=T(error,15,"bad");
-  var header=row("Auto 24 123 * 126 12 56",T(titles[page],30,"ink",true),null,state,warning,btn(conf.dark?"☼   蓝白":"☼   主题",()=>setTheme(!conf.dark)),null,btn(icon("\uE713"),()=>go(2)));
+  warning.TextWrapping=TextWrapping.Wrap;warning.MaxHeight=65;
+  var header=row("Auto 18 116 * 111 10 52",T(titles[page],30,"ink",true),null,state,warning,btn(conf.dark?"☼   蓝白":"☼   主题",()=>setTheme(!conf.dark)),null,btn(icon("\uE713"),()=>go(2)));
   var body=page==0?desk():page==1?routing():page==3?workbench():settings();
-  var scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+  body.MinWidth=page==3?1050:page==0?825:940;
+  var scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
+  // Star columns must receive a finite width even with horizontal scrolling enabled.
+  body.SetBinding(FrameworkElement.WidthProperty,new System.Windows.Data.Binding("ViewportWidth"){Source=scroll});
+  currentScroll=scroll;
+  if(oldY>0)scroll.ScrollToVerticalOffset(oldY);
+  if(oldX>0)scroll.ScrollToHorizontalOffset(oldX);
   var panel=new DockPanel();DockPanel.SetDock(header,Dock.Top);panel.Children.Add(pad(header,0,17,0,18));panel.Children.Add(scroll);
-  var root=row("250 *",box(side,"side",17,0,false),pad(panel,22,0,22,14));root.Width=1440;root.Height=900;
-  Content=new Viewbox{Child=root,Stretch=Stretch.Uniform};update();
+  var root=row("Auto *",box(side,"side",14,0,false),pad(panel,19,0,19,14));side.Width=175;
+  Content=root;update();
  }
 }
-
-

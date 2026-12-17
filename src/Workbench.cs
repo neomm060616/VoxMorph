@@ -19,7 +19,7 @@ partial class MainWindow {
  [DllImport(dll)] static extern int checkState([Out]float[] data);
  Mix mix {get{return refMode?conf.reference:aiMode?conf.ai:conf.current.mix;}}
  Mix cloneMix(Mix m){return json.Deserialize<Mix>(json.Serialize(m));}
- bool sendMuted,aiAdvanced;
+ bool sendMuted,freezeMeters;
  TextBlock pathStatus,checkInput,checkEngine,checkCable,backend;
  TextBlock[] db=new TextBlock[4];
  Border[] bars=new Border[4];
@@ -37,7 +37,8 @@ partial class MainWindow {
   conf.ai=m;conf.modelDir=m.dir;conf.aiName=name;error="";syncMix();save();render();
  }
  void resetBench(){
-  if(refMode){if(running){error="停止后再恢复默认";return;}var id=mix.id;conf.reference=Mix.NewRef();mix.id=id;save();render();return;}
+  if(running){error="停止后再恢复默认";return;}
+  if(refMode){var id=mix.id;conf.reference=Mix.NewRef();mix.id=id;save();render();return;}
   if(aiMode){voice("默认音色");return;}
   conf.current.mix=new Mix();choose("自然男声");
  }
@@ -55,30 +56,34 @@ partial class MainWindow {
   if(tab!=1)return stack(top,gap(),tab==0?parameterPane():referencePane());
   backend=T("",15,"primary",true);
   var compare=btn(raw?"切回效果":"试听原声",()=>{raw=!raw;apply();render();},raw?"selected":"");compare.IsEnabled=listening;
-  var solo=btn(sendMuted?"恢复发送":"发送静音",()=>{sendMuted=!sendMuted;syncMix();render();},sendMuted?"selected":"");
-  var mixer=box(stack(row("* * 138",title("电平与混音"),backend,btn("返回变声台",()=>go(0),"accent")),line(),
+  var send=btn(sendMuted?"恢复发送":"发送静音",()=>{sendMuted=!sendMuted;syncMix();render();},sendMuted?"selected":"");
+  send.IsEnabled=routed&&!externalRvcActive;
+  var mixer=box(stack(row("* * 138",title("电平与混音"),backend,btn(freezeMeters?"恢复电平":"暂停电平",()=>{freezeMeters=!freezeMeters;render();},"accent")),line(),
    row("* 28 * 28 * 28 *",
     strip(0,"01   麦克风输入",fader("输入增益",m.input,-60,12,"dB",x=>m.input=x)),null,
     strip(1,"02   变声后",knob("后级",-18,12,2,"dB",true)),null,
     strip(2,"03   虚拟麦克风发送",fader("发送音量",m.send,-60,12,"dB",x=>m.send=x)),null,
     strip(3,"04   耳返",fader("耳返音量",m.ear,-60,12,"dB",x=>m.ear=x))),gap(6),
-   row("* 28 * 28 * 28 *",flag("输入静音",0),null,flag("变声后静音",1),null,solo,null,row("* 6 *",listenButton(),null,compare))));
+   row("* 28 * 28 * 28 *",flag("输入静音",0),null,flag("变声后静音",1),null,send,null,row("* 6 *",listenButton(),null,compare))));
   pathStatus=T("",15,"sub");checkInput=T("",16);checkEngine=T("",16);checkCable=T("",16);
   var check=btn("试音并检查送麦",delegate{
    if(!running){error="请先开始变声";return;}
    if(muted){error="请先在变声台解除全局静音";return;}
-   if(!routed||sendMuted||mix.send<=-60){error="请选 CABLE Input 并解除静音，调高发送音量";return;}
+   if(viaMixer){error="混音路线请在官方面板和最终发布端确认";return;}
+   if(!routed||sendMuted||mix.send<=-60||mix.input<=-60||mix.k[0]!=0||mix.k[1]!=0){error="请选 CABLE Input 并解除静音，调高发送音量";return;}
    if(aiMode&&phase<3){error="请等模型加载完毕";return;}
    if(checkState(seen)==1)return;
    error=beginCheck()==0?"无法启动读回，请检查 CABLE Output":"";
   },"accent");
+  check.IsEnabled=!viaMixer;
   var diagnosis=box(stack(row("185 20 * 130",check,null,pathStatus,T("对端未验证",15,"sub")),gap(),row("* * 1.2*",checkInput,checkEngine,checkCable)));
   return stack(top,gap(),mixer,gap(),diagnosis,gap(),routingPane(),gap(),processors());
  }
  string decibel(float x){return x<=0?"−∞":x<.001?"<−60":(20*Math.Log10(x)).ToString("0.0");}
  void updateBench(){
-  if(tab!=1){if(runtimeLabel!=null)runtimeLabel.Text=engineInfo();return;}
-  readMeters(taps);
+  if(runtimeLabel!=null)runtimeLabel.Text=engineInfo();
+  if(tab!=1)return;
+  if(!freezeMeters)readMeters(taps);
   for(int i=0;i<4;i++){
    bool off=!running||(i>0&&muted)||(i==2&&(sendMuted||!routed))||(i==3&&!listening);
    float rms=off?0:taps[2*i],peak=off?0:taps[2*i+1];
@@ -88,11 +93,11 @@ partial class MainWindow {
   }
   backend.Text=engineInfo();
   int k=running?checkState(seen):0;
-  string status=!hasCable?"缺少 VB-CABLE · 可本地监听和录音":!routed?"仅本机 · 请选 CABLE Input":!running?"尚未发送":muted||sendMuted||mix.send<=-60?"发送静音":aiMode&&phase<3?"预备中":"正在写入 CABLE Input";
-  pathStatus.Text=status+(k==1?"   ·   请连续说话约 4 秒":k==2?"   ·   上次波形匹配 "+seen[2].ToString("P0"):"");
+  string status=routeText();
+  pathStatus.Text=status+(k==1?"   ·   请连续说话约 4 秒":k==2?"   ·   60 秒内匹配 "+seen[2].ToString("P0"):"");
   checkInput.Text="麦克风  ·  "+(k==0?"待检查":seen[0]>0?"有输入":k==1?"等待说话":"未检出输入");
   checkEngine.Text="变声引擎  ·  "+(k==0?"待检查":seen[1]>0?"有出声":k==1?"监听中":"未检出声音");
-  checkCable.Text="CABLE Output  ·  "+(k==0?"待检查":k==1?"读回中":k==2?"上次已读回":k<0?"设备不可用":"未匹配到信号");
+  checkCable.Text=viaMixer?"混音路线 · 请核对最终发布端":"CABLE Output  ·  "+(k==0?"待检查":k==1?"读回中":k==2?"上次已读回":k<0?"设备不可用":"未匹配到信号");
   checkCable.Foreground=color(k==2?"ok":k==3||k<0?"bad":"sub");
  }
 }

@@ -12,12 +12,12 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms=System.Windows.Forms;
 class Installer {
- static string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoiceChangerOffline";
- static string standard=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VoiceChanger");
- static string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"实时变声器.lnk");
- static string desk=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"实时变声器.lnk");
+ static string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoiceChangerOffline060";
+ static string standard=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VoiceChanger-0.6");
+ static string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"实时变声器 0.6.lnk");
+ static string desk=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"实时变声器 0.6.lnk");
  static string self=Assembly.GetExecutingAssembly().Location;
- static string[] names={"VoiceChanger.exe","VoiceCore.dll","LICENSE.txt","Setup.exe","onnxruntime.dll","content.onnx","voice.onnx","DirectML.dll"};
+ static string[] names={"VoiceChanger.exe","VoiceCore.dll","LICENSE.txt","Setup.exe","onnxruntime.dll","content.onnx","voice.onnx","DirectML.dll","speaker.onnx","content_80ms.onnx","dit_40ms.onnx","vocoder.onnx"};
  static Window win;
  static bool working,done;
  static string target;
@@ -40,7 +40,7 @@ class Installer {
   var drive=new DriveInfo(p.Substring(0,3));
   if(same(p,Environment.GetFolderPath(Environment.SpecialFolder.Windows))||same(p,Environment.GetFolderPath(Environment.SpecialFolder.System)))throw new Exception("请选择应用程序目录。");
   if(!drive.IsReady||drive.DriveType==DriveType.Network)throw new Exception("请选择可用的本机磁盘。");
-  if(drive.AvailableFreeSpace<805306368)throw new Exception("磁盘剩余空间不足，请预留 768 MB。");
+  if(drive.AvailableFreeSpace<2L*new FileInfo(self).Length+100000000L)throw new Exception("磁盘剩余空间不足，请预留 约 1.9 GB。");
   if(File.Exists(p))throw new Exception("该路径指向文件，请选择文件夹。");
   if(!same(previous(),p)&&names.Any(n=>File.Exists(Path.Combine(p,n))||Directory.Exists(Path.Combine(p,n))))throw new Exception("已有同名文件，请换一个文件夹以免覆盖。");
   if(same(self,Path.Combine(p,"Setup.exe")))throw new Exception("请从下载的安装包运行升级。");
@@ -77,7 +77,7 @@ class Installer {
     if(i==3)File.Copy(self,tmp);
     else using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream(n))
      using(var dest=File.Create(tmp))source.CopyTo(dest);
-    step(8+i*9,"正在解压 "+n);
+    step(8+i*66/names.Length,"正在解压 "+n);
    }
    try{
     foreach(string n in names){
@@ -104,7 +104,12 @@ class Installer {
   shortcut(link,app,oldApp);
   if(desktop)shortcut(desk,app,oldApp);else if(old!=null&&owned(desk,oldApp))File.Delete(desk);
   using(var r=Registry.CurrentUser.CreateSubKey(key)){
-   r.SetValue("DisplayName","实时变声器");r.SetValue("DisplayVersion","0.5.0");r.SetValue("DisplayIcon",app);
+   r.SetValue("DisplayName","实时变声器 0.6");r.SetValue("DisplayVersion","0.6.0");r.SetValue("DisplayIcon",app);
+   string localHint=Path.Combine(Path.GetDirectoryName(self),"RvcWindow.local.txt");
+   if(File.Exists(localHint)&&new FileInfo(localHint).Length<=1024){
+    var dir=File.ReadAllText(localHint).Trim();
+    if(dir.Length>3&&dir[1]==':'&&dir[2]=='\\'&&new DriveInfo(dir.Substring(0,3)).DriveType==DriveType.Fixed&&File.Exists(Path.Combine(dir,"realtime_gui.py")))r.SetValue("RvcWindow",dir);
+   }
    r.SetValue("UninstallString","\""+Path.Combine(p,"Setup.exe")+"\" /remove");r.SetValue("InstallLocation",p);
   }
   if(old!=null&&!same(p,old))removeFiles(old);
@@ -162,8 +167,10 @@ class Installer {
    if(args.Length==2&&args[0]=="/currentUser"){
     install(validate(args[1]),true,(v,s)=>{});return 0;
    }
-   if(args.Length==1&&args[0]=="/check"){
-    extract(Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"..","build","install-test")),(v,s)=>{});return 0;
+   if(args.Length==2&&args[0]=="/check"){
+    string empty=Path.GetFullPath(args[1]);
+    if(Directory.Exists(empty)||File.Exists(empty))return 2;
+    extract(empty,(v,s)=>{});return 0;
    }
 #if TEST
    test();return 0;
@@ -184,6 +191,7 @@ class Installer {
 #if TEST
    Console.WriteLine(e);
 #else
+   if(args.Length>0&&args[0]=="/check")return 3;
    MessageBox.Show(e.Message,"实时变声器");
 #endif
    return 1;
@@ -194,7 +202,7 @@ class Installer {
   string root=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"安装 Test "+Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(root);key+=Guid.NewGuid().ToString("N");link=Path.Combine(root,"Start.lnk");desk=Path.Combine(root,"Desktop.lnk");
   ui();path.Text="D:\\";if(btn("install").IsEnabled)throw new Exception("root");
-  path.Text=@"E:\应用程序\实时变声器";if(!btn("install").IsEnabled)throw new Exception("valid");
+  path.Text=root;if(!btn("install").IsEnabled)throw new Exception("valid");
   var visual=(FrameworkElement)win.Content;visual.Measure(new Size(836,512));visual.Arrange(new Rect(0,0,836,512));visual.UpdateLayout();
   var bmp=new RenderTargetBitmap(836,512,96,96,PixelFormats.Pbgra32);bmp.Render(visual);
   var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));using(var stream=File.Create("build/installer.png"))enc.Save(stream);

@@ -65,7 +65,7 @@ struct Model {
    auto append=(Append)GetProcAddress(runtimeHandle,"OrtSessionOptionsAppendExecutionProvider_DML");
    if(!append)throw std::runtime_error("DML unavailable");
    opts.DisableMemPattern();opts.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
-   Ort::ThrowOnError(append(opts,id));
+   try{Ort::ThrowOnError(append(opts,id));}catch(const Ort::Exception&){throw runtime_error("DML unavailable");}
   }
   Ort::ThrowOnError(Ort::GetApi().AddFreeDimensionOverrideByName(opts,"batch",1));
   Ort::ThrowOnError(Ort::GetApi().AddFreeDimensionOverrideByName(opts,"time",9680));
