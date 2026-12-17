@@ -1,7 +1,8 @@
-param([string]$Mode='dsp',[string]$Voice='',[int]$SoakSeconds=600,[int]$Reserve=-1)
+param([string]$Mode='dsp',[string]$Voice='',[int]$SoakSeconds=600,[int]$Reserve=-1,[string]$Portable='')
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot\..").Path
 $portable=(Resolve-Path "$root\release\免安装版").Path
+if($Portable -ne ''){ $portable=(Resolve-Path -LiteralPath $Portable).Path }
 $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $harness=Join-Path $portable 'LiveSendCheck.exe'
 $capture=Join-Path $root 'build\cable_capture.exe'
