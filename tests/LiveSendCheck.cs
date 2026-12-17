@@ -40,6 +40,7 @@ class LiveSendCheck {
    captureSeconds=args.Length>2?int.Parse(args[2]):16;
    capturePrefix=args.Length>3?Path.GetFullPath(args[3]):Path.Combine(Path.GetTempPath(),"vm-r26-live-"+Guid.NewGuid().ToString("N"));
    mode=args.Length>4?args[4].ToLowerInvariant():"dsp";
+   if(mode=="ai-b2"){dualAI=true;mode="ai-host-kill";}
    if(newAiFault())captureSeconds=Math.Max(captureSeconds,45);
    voiceFile=args.Length>5&&args[5]!=""?Path.GetFullPath(args[5]):"";
    soakSeconds=args.Length>6?int.Parse(args[6]):600;
@@ -93,6 +94,7 @@ class LiveSendCheck {
    }
   }
  }
+ static bool dualAI;
  static bool newAiFault(){
   return mode=="ai-timeout"||mode=="ai-timeout-retry"||mode=="ai-model"||mode=="ai-model-retry"||mode=="ai-shared"||
    mode=="ai-host-kill"||mode=="ai-host-hang"||mode=="ai-host-cmd-hang";
@@ -243,7 +245,7 @@ class LiveSendCheck {
    channels[1][4]=(float)(((int)channels[1][4])|(1<<b));
   }
   cuts[3]=false;gains[3]=0;channels[1][2]=0;channels[1][4]=(float)(((int)channels[1][4])|8);
-  if(mode=="b2"){
+  if(mode=="b2"||dualAI){
    object vmIn=Find(outputs,d=>Name(d).StartsWith("VoiceMeeter Input",StringComparison.OrdinalIgnoreCase));
    object vmOut=Find(publications,d=>Name(d).StartsWith("VoiceMeeter Output",StringComparison.OrdinalIgnoreCase));
    if(vmIn==null||vmOut==null)throw new Exception("Voicemeeter Input/Output devices not found");
@@ -275,7 +277,7 @@ class LiveSendCheck {
   string wav2=capturePrefix+"-b2.wav",meta2=capturePrefix+"-b2.meta";
   Process cap2=null;ulong start2=0;
   Process capExtra=null;
-  if(mode=="b2"){
+  if(mode=="b2"||dualAI){
    cap2=StartCapture(wav2,meta2,"VoiceMeeter Output",8);
    string text2=ReadTick(meta2);
    if(text2=="")throw new Exception("Voicemeeter capture did not start");
@@ -288,7 +290,7 @@ class LiveSendCheck {
   string readerKey=(string)Call(w,"recipientKey",keyArgs);
   if(readerKey==null)notes.Add("reader detection unavailable: "+(string)keyArgs[0]);
   else notes.Add("reader key: "+(string)keyArgs[0]+" ("+readerKey.Length+" hex)");
-  if(mode=="b2"){
+  if(mode=="b2"||dualAI){
    notes.Add("B2 openBus4="+Call(w,"openBus",new object[]{4})+" validatePlan="+(string)Call(w,"validatePlan"));
    notes.Add("B2 target="+board.GetType().GetField("b2",flags).GetValue(board)+" publish2="+board.GetType().GetField("publish2",flags).GetValue(board));
   }
@@ -494,6 +496,21 @@ class LiveSendCheck {
   bool newFault=newAiFault();
   if(aiMode){
    safe=Rms(data,seconds("fault-from"),seconds("fault-to"));
+   if(dualAI){
+    if(!File.Exists(wav2))throw new Exception("Voicemeeter capture output missing");
+    byte[] data2=File.ReadAllBytes(wav2);
+    Func<string,double> seconds2=delegate(string name){
+     foreach(string line in events){
+      var p=line.Split(' ');
+      if(p.Length==2&&p[1]==name)return (ulong.Parse(p[0])-start2)/1000.0;
+     }
+     return 0;
+    };
+    double p20=seconds2("positive-from"),p21=seconds2("positive-to");
+    double on=Rms(data2,p20,p21),off=Rms(data2,seconds2("fault-from"),seconds2("fault-to")),again=Rms(data2,seconds2("recover-from"),seconds2("recover-to"));
+    notes.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,"RMS B2 positive={0:F6} fault={1:F6} recovered={2:F6}",on,off,again));
+    b2Bad=!(on>0.0005&&off<0.0001&&again>0.0005);
+   }
    if(newFault){
     recovered=Rms(data,seconds("recover-from"),seconds("recover-to"));
     notes.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,"RMS positive={0:F6} fault={1:F6} recovered={2:F6}",pos,safe,recovered));
@@ -505,7 +522,7 @@ class LiveSendCheck {
    rel=Rms(data,seconds("release-from"),seconds("release-to"));
    rearm=Rms(data,seconds("rearm-from"),seconds("rearm-to"));
    notes.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,"RMS positive={0:F6} emergency={1:F6} release={2:F6} rearm={3:F6}",pos,safe,rel,rearm));
-   if(mode=="b2"){
+   if(mode=="b2"||dualAI){
     if(!File.Exists(wav2))throw new Exception("Voicemeeter capture output missing");
     byte[] data2=File.ReadAllBytes(wav2);
     Func<string,double> seconds2=delegate(string name){

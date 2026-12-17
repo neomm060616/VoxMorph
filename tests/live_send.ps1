@@ -7,7 +7,7 @@ $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $harness=Join-Path $portableDir 'LiveSendCheck.exe'
 $capture=Join-Path $root 'build\cable_capture.exe'
 Write-Host "portable=$portableDir"
-if($Mode -eq 'b2' -and -not (Get-Process -Name 'voicemeeter*' -ErrorAction SilentlyContinue)){
+if($Mode -in @('b2','ai-b2') -and -not (Get-Process -Name 'voicemeeter*' -ErrorAction SilentlyContinue)){
  throw 'B2 live test needs the installed Voicemeeter panel running with its normal 48 kHz routing.'
 }
 try{
