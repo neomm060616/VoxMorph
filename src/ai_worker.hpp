@@ -14,8 +14,22 @@
 #include "rvc.hpp"
 #include "reference.hpp"
 #include "inference084.hpp"
+static_assert(ControlCount==isolated084::controlSlots,"stream084 control layout");
 
 void silenceSend();
+inline bool modelFilePresent084(const wstring& path){
+ if(path.empty())return false;
+ DWORD attr=GetFileAttributesW(path.c_str());
+ return attr!=INVALID_FILE_ATTRIBUTES&&(attr&FILE_ATTRIBUTE_DIRECTORY)==0;
+}
+inline bool modelFilesPresent084(const wstring& dir){
+ if(dir.empty())return false;
+ if(useReference)
+  return modelFilePresent084(dir+L"\\speaker.onnx")&&modelFilePresent084(dir+L"\\dit_40ms.onnx")&&
+   modelFilePresent084(dir+L"\\content_80ms.onnx")&&modelFilePresent084(dir+L"\\vocoder.onnx");
+ if(!modelFilePresent084(dir+L"\\content.onnx")||!modelFilePresent084(dir+L"\\voice.onnx"))return false;
+ return featuresFile.empty()||modelFilePresent084(featuresFile);
+}
 struct AiWorker {
  Queue<Packet,128> input,output;
  atomic<bool> quit{false};
@@ -40,7 +54,13 @@ struct AiWorker {
     vector<float> in(hop),out(hop);
     state=2;
     int used=0;i64 startAt=0;
+    ULONGLONG nextModelCheck=0;
     while(!quit&&!fault){
+     auto now=GetTickCount64();
+     if(now>=nextModelCheck){
+      nextModelCheck=now+1000;
+      if(!modelFilesPresent084(dir))throw isolated084::Failure{14};
+     }
      Packet a;if(!input.get(a)){if(WaitForSingleObject(model.process.h,1)==WAIT_OBJECT_0)throw isolated084::Failure{7};continue;}
      for(int j=0;j<a.n;j++){
       if(!used)startAt=a.pts+j;
@@ -111,8 +131,6 @@ API int aiStatus(float* ms,int* count){
  if(!ai)return 0;
  *ms=ai->lastMs;*count=ai->runs;return ai->state;
 }
-
-
 
 
 

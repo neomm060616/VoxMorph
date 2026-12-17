@@ -98,7 +98,7 @@ partial class MainWindow {
     aiMode?"RVC v2   /   本地 ONNX 模型，兼容 .pth 可在 RVC 页转换":"原生 DSP   /   适合低延迟通话，支持音高和共振峰调节",14,"sub")));
   var left=stack(modes,gap(),deviceBox(false),gap(),box(row("1.2* 10 114 *",run,null,mute,engine)),gap(),
    box(stack(row("* 140",title("实时电平"),btn("混音与送麦",()=>{tab=1;go(3);},"accent")),gap(14),meter(0),gap(12),meter(1),line(),
-    row("* 130",label("\uE823",aiMode?"单块推理耗时":"内部处理耗时"),latency))));
+   row("* 130",label("metrics.latency",aiMode?"单块推理耗时":"内部处理耗时"),latency))));
   F list;
   if(refMode)list=conf.refs.Count==0?box(T(conf.refName,15,"sub"),"field",10):combo(conf.refs.Keys.Concat(new[]{conf.refName}).Distinct(),conf.refName,x=>{if(conf.refs.ContainsKey(x))selectReference(x);});
   else if(aiMode)list=combo(new[]{"默认音色"}.Concat(conf.voices.Keys).Concat(new[]{conf.aiName}).Distinct(),conf.aiName,x=>{if(x=="默认音色"||conf.voices.ContainsKey(x))voice(x);});
@@ -112,8 +112,8 @@ partial class MainWindow {
   var compare=btn(raw?"结束原声对比":"按住对比原声",delegate{});compare.IsEnabled=listening;
   compare.PreviewMouseLeftButtonDown+=delegate{raw=true;apply();};
   compare.PreviewMouseLeftButtonUp+=delegate{raw=false;apply();};compare.LostMouseCapture+=delegate{raw=false;apply();};
-  var tools=box(stack(title("耳返与录音"),gap(15),row("* 125",label("\uE7F6","耳机监听"),listenButton()),gap(14),
-   row("38 136 *",icon("\uE720"),rb,clock),gap(14),row("* 12 *",btn("打开文件夹",folder),null,compare),gap(14),T("录音源 · "+(board.tap<5?channels[board.tap]:buses[board.tap-5])+"    请戴耳机监听",14,"sub")));
+  var tools=box(stack(title("耳返与录音"),gap(15),row("* 125",label("audio.monitor","耳机监听"),listenButton()),gap(14),
+   row("38 136 *",icon("media.record"),rb,clock),gap(14),row("* 12 *",btn("打开文件夹",folder),null,compare),gap(14),T("录音源 · "+(board.tap<5?channels[board.tap]:buses[board.tap-5])+"    请戴耳机监听",14,"sub")));
   routeLabel=T("",15,"primary",true);
   var send=btn(sendMuted?"开启外发":"关闭外发",sendSwitch,sendMuted?"selected":"");
   send.IsEnabled=running&&hasSend()&&!externalRvcActive;
@@ -130,7 +130,7 @@ partial class MainWindow {
   return stack(deviceBox(true),gap(),box(stack(row("* 164",title("送麦路径"),btn("本地读回检查",()=>{tab=1;go(3);},"accent")),
    gap(),route,gap(),row("* 18 *",stack(T("播放端  ·  本程序写入",14,"sub"),gap(8),routeLabel),null,
    stack(T("录音端  ·  目标应用接收",14,"sub"),gap(8),T(targetMic,15,"ink",true))),line(),
-   row("* 132 *",label("\uE7F6","耳机监听"),listenButton(),pad(T("对端未验证，需在实际通话中确认",14,"sub"),24)))),
+   row("* 132 *",label("audio.monitor","耳机监听"),listenButton(),pad(T("对端未验证，需在实际通话中确认",14,"sub"),24)))),
    gap(),externalPane(),gap(),refResources(),gap(),
    box(stack(title("第三方通话"),gap(15),row("* * * *",new[]{"三角洲行动","PUBG","电脑版微信","QQ"}.Select(x=>(F)T(x+"  ·  未验证",15,"sub")).ToArray()))));
  }
@@ -151,7 +151,7 @@ partial class MainWindow {
   var chooseDir=btn("更改目录",delegate{using(var d=new Forms.FolderBrowserDialog{SelectedPath=conf.path})if(d.ShowDialog()==Forms.DialogResult.OK){conf.path=d.SelectedPath;save();render();}});chooseDir.IsEnabled=!rec;
   var left=stack(preferences084(),gap(16),profilePanel084(),gap(16),performancePanel(),gap(16),box(stack(title("外观"),gap(18),row("* 18 *",preview(false),null,preview(true)),gap(14),row("* 18 *",btn("录音棚黑",()=>setPalette(2),paletteId==2?"accent":""),null,btn("赛博霓虹",()=>setPalette(3),paletteId==3?"accent":"")),gap(),T("点击顶栏主题名可循环切换",15,"sub"))),gap(16),
    box(stack(title("录音文件"),gap(18),T("录音目录"),gap(),row("* 9 122",box(path,"field",10),null,chooseDir),gap(),row("* 140",T("WAV · 48 kHz / 立体声 PCM16",15,"sub"),btn("打开文件夹",folder)))),gap(16),
-   networkPanel(),gap(16),box(stack(title("账号"),gap(18),row("* 140",label("\uE77B",user),btn(accountAction,logout)))));
+   networkPanel(),gap(16),box(stack(title("账号"),gap(18),row("* 140",label("account.user",user),btn(accountAction,logout)))));
   diag=T("",16);diag.LineHeight=36;
   return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.4 Alpha 1"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{maskTab=6;go(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
  }
@@ -173,10 +173,10 @@ partial class MainWindow {
   }
   nav.Children.Add(btn("首页",()=>home084(conf.startPage),"plain"));
   nav.Children.Add(btn("可视化工作区",()=>navigate084("workspace.visual-desk"),"accent"));
-  var side=new DockPanel();var bottom=stack(btn(emergency?"解除外发急停":"外发急停  Ctrl+F12",()=>emergencyAction(emergency),"selected"),gap(8),pad(label("\uE77B",user),14),gap(20),btn(accountAction,logout,"selected"),gap(9));DockPanel.SetDock(bottom,Dock.Bottom);side.Children.Add(bottom);side.Children.Add(new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
+  var side=new DockPanel();var bottom=stack(btn(emergency?"解除外发急停":"外发急停  Ctrl+F12",()=>emergencyAction(emergency),"selected"),gap(8),pad(label("account.user",user),14),gap(20),btn(accountAction,logout,"selected"),gap(9));DockPanel.SetDock(bottom,Dock.Bottom);side.Children.Add(bottom);side.Children.Add(new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
   state=T("",16,"sub");warning=T(error,15,"bad");
   warning.TextWrapping=TextWrapping.Wrap;warning.MaxHeight=65;
-  var header=row("Auto 12 156 * 111 10 52",T(titles[page],27,"ink",true),null,state,warning,btn(new[]{"极昼白","星云紫","录音棚黑","赛博霓虹"}[paletteId],()=>setPalette((paletteId+1)%4)),null,btn(icon("\uE713"),()=>go(2)));
+  var header=row("Auto 12 156 * 111 10 52",T(titles[page],27,"ink",true),null,state,warning,btn(new[]{"极昼白","星云紫","录音棚黑","赛博霓虹"}[paletteId],()=>setPalette((paletteId+1)%4)),null,btn(icon("settings.gear"),()=>go(2)));
   refreshBoard=null;showOfficial=null;remoteTab=false;
   F body=page==8?landing084():page==0?tuningPage():page==7?dubPage():page==1?routing():page==3?workbench():page==4?consolePage():page==5?rvcPage():page==6?maskPage():settings();
   if(page!=4&&page!=8)body=stack(sectionTabs(),gap(14),body);

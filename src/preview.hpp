@@ -1,30 +1,4 @@
-﻿#pragma once
-// File playback never targets CABLE. The window owns the preview lifetime.
-struct Preview {
- ma_device dev{};bool open=false;
- vector<float> clip;size_t pos=0;
- static void play(ma_device* d,void* out,const void*,ma_uint32 n){
-  auto self=static_cast<Preview*>(d->pUserData);
-  size_t count=min(size_t(n),self->clip.size()-self->pos);
-  copy_n(self->clip.data()+self->pos,count,(float*)out);self->pos+=count;
- }
-} preview;
-API void stopPreview(){
- if(preview.open)ma_device_uninit(&preview.dev);
- preview.open=false;preview.clip.clear();
-}
-API int playPreview(int index,const float* samples,int n,float gain){
- stopPreview();
- if(unsigned(index)>=no||n<1||!samples||!isfinite(gain)||index==publishIndex||virtualDevice(outs[index].name))return 0;
- auto cfg=ma_device_config_init(ma_device_type_playback);
- cfg.playback.pDeviceID=&outs[index].id;cfg.playback.format=ma_format_f32;cfg.playback.channels=1;
- cfg.sampleRate=48000;cfg.wasapi.noAutoStreamRouting=MA_TRUE;cfg.pUserData=&preview;cfg.dataCallback=Preview::play;
- preview.clip.assign(samples,samples+n);preview.pos=0;
- for(auto& x:preview.clip)x=clamp(x*gain,-1.f,1.f);
- if(ma_device_init(&ctx,&cfg,&preview.dev)!=MA_SUCCESS)return 0;
- preview.open=true;if(ma_device_start(&preview.dev)!=MA_SUCCESS){stopPreview();return 0;}
- return 1;
-}
+#pragma once
 #ifndef MA_NO_DECODING
 API int fileRate(const wchar_t* name){
  ma_decoder d{};

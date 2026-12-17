@@ -1,7 +1,8 @@
-﻿#pragma once
+#pragma once
 // Only the GUI control thread opens and releases devices. No automatic fallback to default endpoints.
 API int beginCheck(){
  if(!active||!opened[3]||blocked(3)||busIDs[3]<0||!cableDevice(outs[busIDs[3]].name))return 0;
+ if(cap084::startCheckHost()){checkLoop.beginHost();return 1;}
  for(unsigned i=0;i<ni;i++)if(nameHas(ins[i].name,"CABLE Output")){
   checkLoop.begin(&ctx,ins[i].id);return 1;
  }
@@ -9,15 +10,18 @@ API int beginCheck(){
 }
 API void halt(){
  active=false;silenceSend();
+ cap084::stopCaptureHost();
  if(m)ma_device_uninit(&mic);
  audition084(nullptr);scope084.ready=false;
  m=false;
  for(int b=0;b<5;b++)if(opened[b]){
-  ma_device_uninit(&busDev[b]);opened[b]=false;
+  if(!hostBus[b])ma_device_uninit(&busDev[b]);
+  opened[b]=false;
  }
- if(loopOpen)ma_device_uninit(&loopDev);
- loopOpen=false;
- if(auxOpen)ma_device_uninit(&auxDev);auxOpen=false;
+ for(int b=0;b<5;b++)hostBus[b]=false;
+ if(loopOpen&&!hostLoop)ma_device_uninit(&loopDev);
+ loopOpen=false;hostLoop=false;
+ if(auxOpen&&!hostAux)ma_device_uninit(&auxDev);auxOpen=false;hostAux=false;
  checkLoop.stop();finish();
  for(auto& p:players)p.close();
  delete ai;ai=nullptr;delete dsp;dsp=nullptr;
@@ -61,6 +65,8 @@ bool unsafeVoice(Params* p){
 }
 API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runtime,const wchar_t* dir){
  halt();for(auto& sample:histogram)sample=0;
+ bool hostCapture=cap084::captureHostEnabled();
+ bool hostOutput=hostCapture&&hostout084::outputHostEnabled();
  fault=0;pts=0;gap=-1;overloads=drops=0;mute=monitor=compareRaw=0;peakIn=peakOut=cost=0;diskError=0;
  channel=Channel{};inputFollower=0;sendAfter=0;lastTick=0;recFrames=0;
  for(auto& meter:meters)meter.reset();
@@ -83,14 +89,32 @@ API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runti
   else{dsp=new DSP;dsp->v=dsp->target=*par;}
   for(int i=0;i<2;i++)if(!players[i].open(fileSources[i])){halt();return 7+i;}
  }catch(...){halt();return 5;}
- if(!(m=initPort(mic,input,-1))){halt();return 1;}
- if(auxId>=0&&!(auxOpen=initPort(auxDev,auxId,-3))){halt();return 15;}
- if(virtualId>=0&&!(loopOpen=initPort(loopDev,virtualId,-4))){halt();return 6;}
- if(loopId>=0&&!(loopOpen=initPort(loopDev,loopId,-2))){halt();return 6;}
- for(int b=0;b<5;b++)if(busIDs[b]>=0&&!(opened[b]=initPort(busDev[b],busIDs[b],b))){halt();return 10+b;}
+ if(!hostCapture&&!(m=initPort(mic,input,-1))){halt();return 1;}
+ if(!hostCapture){
+  if(auxId>=0&&!(auxOpen=initPort(auxDev,auxId,-3))){halt();return 15;}
+  if(virtualId>=0&&!(loopOpen=initPort(loopDev,virtualId,-4))){halt();return 6;}
+  if(loopId>=0&&!(loopOpen=initPort(loopDev,loopId,-2))){halt();return 6;}
+ }
+ for(int b=0;b<5;b++)if(busIDs[b]>=0&&!hostOutput&&!(opened[b]=initPort(busDev[b],busIDs[b],b))){halt();return 10+b;}
  openedAt=GetTickCount64();active=true;
- for(int b=0;b<5;b++)if(opened[b]&&ma_device_start(&busDev[b])){halt();return 10+b;}
- if((auxOpen&&ma_device_start(&auxDev))||(loopOpen&&ma_device_start(&loopDev))||ma_device_start(&mic)){halt();return 4;}
+ for(int b=0;b<5;b++)if(opened[b]&&!hostOutput&&ma_device_start(&busDev[b])){halt();return 10+b;}
+ if(auxOpen&&ma_device_start(&auxDev)){halt();return 4;}
+ if(loopOpen&&ma_device_start(&loopDev)){halt();return 4;}
+ if(hostCapture){
+  int loopKind=0;const wchar_t* loopText=L"";
+  if(virtualId>=0){loopKind=1;loopText=ins[virtualId].id.wasapi;}
+  else if(loopId>=0){loopKind=2;loopText=outs[loopId].id.wasapi;}
+  const wchar_t* auxText=auxId>=0?ins[auxId].id.wasapi:L"";
+  hostout084::OutputHostConfig outCfg{};
+  if(hostOutput)for(int b=0;b<5;b++)if(busIDs[b]>=0){
+   auto& c=outCfg.cfg[b];c.present=1;lstrcpynW(c.id,outs[busIDs[b]].id.wasapi,512);
+   c.exclusive=(b>=3&&exclusiveCable&&cableDevice(outs[busIDs[b]].name))?1:0;
+  }
+  if(!cap084::startCaptureHost(ins[input].id.wasapi,micExclusive,auxText,loopKind,loopText,outCfg)){halt();return 1;}
+  auxOpen=auxId>=0;loopOpen=virtualId>=0||loopId>=0;
+  hostAux=auxOpen;hostLoop=loopOpen;
+  if(hostOutput)for(int b=0;b<5;b++)if(busIDs[b]>=0){opened[b]=true;hostBus[b]=true;}
+ }else if(ma_device_start(&mic)){halt();return 4;}
  return 0;
 }
 API int start(int i,int h,int v,Params* par){return startEngine(i,h,v,par,nullptr,nullptr);}
@@ -114,29 +138,39 @@ API int routeState(double* data){
   data[i]=frames;data[i+3]=tick?max<i64>(0,now-tick):-1;
   if(frames>0)mask|=1<<i;
  };
+ auto* map=hostout084::activeMap;
+ bool h3=opened[3]&&hostBus[3]&&map;
+ bool h0=opened[0]&&hostBus[0]&&map;
  measure(0,active?pts.load():0,active?lastTick.load():0);
- measure(1,opened[3]?sinks[3].frames.load():0,opened[3]?sinks[3].lastWrite.load():0);
- measure(2,opened[0]?sinks[0].frames.load():0,opened[0]?sinks[0].lastWrite.load():0);
- if(opened[3]){mask|=16;if(busDev[3].playback.shareMode==ma_share_mode_exclusive)mask|=8;}
+ measure(1,opened[3]?(h3?map->bus[3].frames.load():sinks[3].frames.load()):0,
+  opened[3]?(h3?map->bus[3].lastWrite.load():sinks[3].lastWrite.load()):0);
+ measure(2,opened[0]?(h0?map->bus[0].frames.load():sinks[0].frames.load()):0,
+  opened[0]?(h0?map->bus[0].lastWrite.load():sinks[0].lastWrite.load()):0);
+ if(opened[3]){mask|=16;if(!h3&&busDev[3].playback.shareMode==ma_share_mode_exclusive)mask|=8;}
  if(opened[0])mask|=32;
  return mask;
 }
 API void stats(double* a){
+ auto* map=hostout084::activeMap;
+ bool h3=opened[3]&&hostBus[3]&&map;
  if(active&&!fault){
   const i64 now=GetTickCount64();
   auto stale=[&](i64 tick){return now-(tick?tick:openedAt)>1800;};
   if(stale(lastTick))fault=pts?1:9;
-  for(int b=0;b<5;b++)if(opened[b]&&stale(sinks[b].tick)){
+  if(map)for(int b=0;b<5;b++)if(opened[b]&&hostBus[b]&&stale((i64)map->bus[b].tick.load())){busError=b;fault=b>=3?10:11;break;}
+  for(int b=0;b<5;b++)if(opened[b]&&!(hostBus[b]&&map)&&stale(sinks[b].tick)){
    busError=b;fault=b>=3?10:11;break;
   }
  }
  unsigned sum=0;for(auto& sample:histogram)sum+=sample.load();
  unsigned cum=0;a[22]=a[23]=0;
  for(int i=0;i<=200&&sum;i++){cum+=histogram[i];if(cum*2<sum)a[22]=(i+1)*.01;if(cum*100<sum*95)a[23]=(i+1)*.01;}
- a[0]=peakIn;a[1]=peakOut;a[2]=cost;a[3]=pts;a[4]=fault;a[5]=drops;a[6]=gap;a[7]=recFrames;a[8]=diskError;a[9]=overloads;
+ unsigned hostDrops=0;if(map)for(int b=0;b<5;b++)if(hostBus[b])hostDrops+=map->bus[b].drops.load();
+ a[0]=peakIn;a[1]=peakOut;a[2]=cost;a[3]=pts;a[4]=fault;a[5]=drops+hostDrops;a[6]=gap;a[7]=recFrames;a[8]=diskError;a[9]=overloads;
  int j=10;for(int b:{0,3}){
   auto& o=sinks[b];
-  if(opened[b]){a[j]=o.under;a[j+1]=o.fifo.size();a[j+2]=o.high;a[j+3]=o.ppm;a[j+4]=o.minimum;a[j+5]=o.cursor;}
+  if(hostBus[b]&&map){auto& hb=map->bus[b];a[j]=hb.under.load();a[j+1]=hb.ring.size();a[j+2]=0;a[j+3]=hb.ppm.load();a[j+4]=0;a[j+5]=(double)hb.frames.load();}
+  else if(opened[b]){a[j]=o.under;a[j+1]=o.fifo.size();a[j+2]=o.high;a[j+3]=o.ppm;a[j+4]=o.minimum;a[j+5]=o.cursor;}
   j+=6;
  }
 }

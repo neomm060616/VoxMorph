@@ -42,11 +42,13 @@ try{
     & .\build.ps1 -Stage Native
     & .\tests\send_gate.ps1
  }
- Invoke-CheckedStage 'App' ($common+@('src/*.cs','src/VoxMorph.ico','src/skin.xaml','src/VoxMorph.manifest')) "$portable\VoxMorph.exe" {
+ Invoke-CheckedStage 'App' ($common+@('src/*.cs','src/*.ico','src/skin.xaml','src/VoxMorph.manifest','assets/brand/*.svg')) "$portable\VoxMorph.exe" {
     & .\build.ps1 -Stage App -CredentialRoot "$pwd\build\guest-empty"
  }
  Write-StageEvent 'Smoke' 'started' ''
  try{
+    & .\tests\icon084.ps1
+    if($LASTEXITCODE){throw 'Icon mapping check failed'}
     & .\tests\shell.ps1
     $complete=$false
     if(Test-Path 'build\baseline\免安装版\VoiceCore.dll'){

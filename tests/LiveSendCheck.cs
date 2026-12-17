@@ -17,6 +17,11 @@ class LiveSendCheck {
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls,string title);
  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
  [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
+ [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
+ [DllImport("kernel32.dll")] static extern IntPtr OpenThread(uint access,bool inherit,int tid);
+ [DllImport("kernel32.dll")] static extern uint SuspendThread(IntPtr h);
+ [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+ [DllImport("ntdll.dll")] static extern int NtSuspendProcess(IntPtr processHandle);
  static int exitCode;
  static Type type;
  static string captureExe,capturePrefix,eventLog;
@@ -35,6 +40,7 @@ class LiveSendCheck {
    captureSeconds=args.Length>2?int.Parse(args[2]):16;
    capturePrefix=args.Length>3?Path.GetFullPath(args[3]):Path.Combine(Path.GetTempPath(),"vm-r26-live-"+Guid.NewGuid().ToString("N"));
    mode=args.Length>4?args[4].ToLowerInvariant():"dsp";
+   if(newAiFault())captureSeconds=Math.Max(captureSeconds,45);
    voiceFile=args.Length>5&&args[5]!=""?Path.GetFullPath(args[5]):"";
    soakSeconds=args.Length>6?int.Parse(args[6]):600;
    reserveOverride=args.Length>7?int.Parse(args[7]):-1;
@@ -87,9 +93,52 @@ class LiveSendCheck {
    }
   }
  }
- static Process StartCapture(string wav,string meta,string device,int channels=1){
-  var psi=new ProcessStartInfo(captureExe,"\""+captureSeconds+"\" \""+wav+"\" \""+meta+"\" \""+device+"\" \""+channels+"\""){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(captureExe)};
+ static bool newAiFault(){
+  return mode=="ai-timeout"||mode=="ai-timeout-retry"||mode=="ai-model"||mode=="ai-model-retry"||mode=="ai-shared"||
+   mode=="ai-host-kill"||mode=="ai-host-hang"||mode=="ai-host-cmd-hang";
+ }
+ static Process StartCapture(string wav,string meta,string device,int channels=1,int seconds=-1){
+  int n=seconds>0?seconds:captureSeconds;
+  var psi=new ProcessStartInfo(captureExe,"\""+n+"\" \""+wav+"\" \""+meta+"\" \""+device+"\" \""+channels+"\""){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(captureExe)};
   return Process.Start(psi);
+ }
+ static async Task WaitUntil(Window w,Func<bool> ready,int milliseconds,string message){
+  for(int i=0;i<milliseconds/100;i++){
+   if(ready())return;
+   await Task.Delay(100);
+  }
+  throw new Exception(message+": "+(string)Get(w,"error"));
+ }
+ static void SuspendChild(int pid){
+  IntPtr h=OpenProcess(0x0800,false,pid);
+  if(h==IntPtr.Zero)throw new Exception("OpenProcess(PROCESS_SUSPEND_RESUME) failed for pid "+pid);
+  try{
+   int status=NtSuspendProcess(h);
+   if(status!=0)throw new Exception("NtSuspendProcess status="+status+" pid="+pid);
+  }finally{CloseHandle(h);}
+ }
+ static void SuspendThreadId(int tid){
+  IntPtr h=OpenThread(0x0002,false,tid);
+  if(h==IntPtr.Zero)throw new Exception("OpenThread(PROCESS_SUSPEND_RESUME) failed for tid "+tid);
+  try{if(SuspendThread(h)==0xFFFFFFFF)throw new Exception("SuspendThread failed for tid "+tid);}
+  finally{CloseHandle(h);}
+ }
+ static async Task RecoverAiSend(Window w){
+ if(!(bool)Get(w,"running")){
+   if((bool)Get(w,"needScan"))Call(w,"refresh");
+   Call(w,"toggle");
+   for(int i=0;i<300&&(int)Get(w,"phase")<3&&(bool)Get(w,"running");i++)await Task.Delay(100);
+  }else{
+   for(int i=0;i<300&&(int)Get(w,"phase")<3&&(bool)Get(w,"running");i++)await Task.Delay(100);
+  }
+  if(!(bool)Get(w,"running")||(int)Get(w,"phase")<3)throw new Exception("AI did not return to ready before manual rearm: "+(string)Get(w,"error"));
+  ClickWhenShown("确认发送目标");
+  Call(w,"sendSwitch");
+  if((bool)Get(w,"sendMuted"))throw new Exception("manual rearm left send locked: "+(string)Get(w,"error"));
+  await Task.Delay(650);
+  Mark("recover-from");
+  await Task.Delay(850);
+  Mark("recover-to");
  }
  static string ReadTick(string meta){
   for(int i=0;i<100;i++){
@@ -129,6 +178,35 @@ class LiveSendCheck {
   if(mic==null)mic=Find(inputs,d=>true);
   object dest=Find(outputs,d=>Name(d).IndexOf("CABLE Input",StringComparison.OrdinalIgnoreCase)>=0);
   if(mic==null||dest==null)throw new Exception("required physical/mic CABLE devices not found");
+  if(mode=="take-check"){
+   int micIndex=(int)mic.GetType().GetField("index",flags).GetValue(mic);
+   var takeStart=type.GetMethod("takeStart",flags);
+   var takeEnd=type.GetMethod("takeEnd",flags);
+   if(takeStart==null||takeEnd==null)throw new Exception("take entry points missing");
+   if((int)takeStart.Invoke(null,new object[]{micIndex})==0)throw new Exception("takeStart rejected");
+   await Task.Delay(1200);
+   var buf=new float[48000*3];
+   int n=(int)takeEnd.Invoke(null,new object[]{buf,buf.Length});
+   if(n<=0)throw new Exception("takeEnd returned no samples");
+   for(int i=0;i<n;i++)if(float.IsNaN(buf[i])||float.IsInfinity(buf[i]))throw new Exception("takeEnd non-finite sample");
+   Console.WriteLine("PASS live take host n="+n);
+   return;
+  }
+  if(mode=="preview-check"){
+   object outDev=Find(outputs,d=>Name(d).IndexOf("USB Audio",StringComparison.OrdinalIgnoreCase)>=0);
+   if(outDev==null)throw new Exception("preview-check requires an USB Audio output");
+   int outIndex=(int)outDev.GetType().GetField("index",flags).GetValue(outDev);
+   var playMethod=type.GetMethod("playPreview",flags);
+   var stopMethod=type.GetMethod("stopPreviewDevice",flags);
+   if(playMethod==null||stopMethod==null)throw new Exception("preview entry points missing");
+   var buf=new float[4800];
+   for(int i=0;i<buf.Length;i++)buf[i]=(float)Math.Sin(2*Math.PI*440*i/48000.0)*0.1f;
+   if((int)playMethod.Invoke(null,new object[]{outIndex,buf,buf.Length,0.1f})==0)throw new Exception("playPreview rejected");
+   await Task.Delay(250);
+   stopMethod.Invoke(null,null);
+   Console.WriteLine("PASS live preview host");
+   return;
+  }
   var conf=Get(w,"conf");
   var cur=conf.GetType().GetField("current",flags).GetValue(conf);
   cur.GetType().GetField("mic",flags).SetValue(cur,Id(mic));
@@ -138,6 +216,32 @@ class LiveSendCheck {
   var cuts=(bool[])board.GetType().GetField("cuts",flags).GetValue(board);
   var gains=(float[])board.GetType().GetField("gains",flags).GetValue(board);
   var channels=(float[][])board.GetType().GetField("channels",flags).GetValue(board);
+  if(mode=="ai-aux"||mode=="ai-loop"||mode=="ai-auxloop"){
+   if(mode.Contains("aux")){
+    object aux=Find(inputs,d=>Name(d).IndexOf("USB Audio",StringComparison.OrdinalIgnoreCase)>=0);
+    if(aux==null)throw new Exception("ai-aux requires an USB Audio physical input");
+    board.GetType().GetField("aux",flags).SetValue(board,Id(aux));
+   }
+   if(mode.Contains("loop")){
+    object loopHead=Find(outputs,d=>Name(d).IndexOf("USB Audio",StringComparison.OrdinalIgnoreCase)>=0);
+    if(loopHead==null)throw new Exception("ai-loop requires an USB Audio physical output");
+    board.GetType().GetField("loop",flags).SetValue(board,Id(loopHead));
+   }
+  }
+  if(mode=="ai-head"){
+   object head=Find(outputs,d=>Name(d).IndexOf("USB Audio",StringComparison.OrdinalIgnoreCase)>=0);
+   if(head==null)throw new Exception("ai-head requires an USB Audio physical output");
+   cur.GetType().GetField("head",flags).SetValue(cur,Id(head));
+   cuts[0]=false;gains[0]=0;
+  }
+  if(mode=="ai-a2"||mode=="ai-a3"){
+   object head=Find(outputs,d=>Name(d).IndexOf("USB Audio",StringComparison.OrdinalIgnoreCase)>=0);
+   if(head==null)throw new Exception(mode+" requires an USB Audio physical output");
+   int b=mode=="ai-a2"?1:2;
+   board.GetType().GetField(b==1?"a2":"a3",flags).SetValue(board,Id(head));
+   cuts[b]=false;gains[b]=0;
+   channels[1][4]=(float)(((int)channels[1][4])|(1<<b));
+  }
   cuts[3]=false;gains[3]=0;channels[1][2]=0;channels[1][4]=(float)(((int)channels[1][4])|8);
   if(mode=="b2"){
    object vmIn=Find(outputs,d=>Name(d).StartsWith("VoiceMeeter Input",StringComparison.OrdinalIgnoreCase));
@@ -149,7 +253,14 @@ class LiveSendCheck {
   }
   Call(w,"refresh");
   if(Get(w,"mic")==null||Get(w,"dest")==null)throw new Exception("refresh did not select devices: "+(string)Get(w,"error"));
-  bool aiMode=mode=="ai"||mode=="ai-retry";
+  bool aiMode=mode=="ai"||mode.StartsWith("ai-");
+  bool timeoutMode=mode=="ai-timeout"||mode=="ai-timeout-retry";
+  bool modelMode=mode=="ai-model"||mode=="ai-model-retry";
+  bool sharedMode=mode=="ai-shared";
+  bool retryWanted=mode=="ai-retry"||mode=="ai-timeout-retry"||mode=="ai-model-retry"||mode=="ai-shared"||mode=="ai-host-kill-retry";
+  if(!retryWanted)conf.GetType().GetField("retry084",flags).SetValue(conf,false);
+  if(modelMode&&dir.IndexOf("r26-model-test",StringComparison.OrdinalIgnoreCase)<0)
+   throw new Exception("model-loss test requires an isolated r26-model-test portable copy, got dir="+dir);
   if(aiMode)Call(w,"selectEngine",new object[]{true,false});
   Call(w,"toggle");
   if(aiMode){
@@ -163,6 +274,7 @@ class LiveSendCheck {
   ulong start=ulong.Parse(startText);
   string wav2=capturePrefix+"-b2.wav",meta2=capturePrefix+"-b2.meta";
   Process cap2=null;ulong start2=0;
+  Process capExtra=null;
   if(mode=="b2"){
    cap2=StartCapture(wav2,meta2,"VoiceMeeter Output",8);
    string text2=ReadTick(meta2);
@@ -180,7 +292,7 @@ class LiveSendCheck {
    notes.Add("B2 openBus4="+Call(w,"openBus",new object[]{4})+" validatePlan="+(string)Call(w,"validatePlan"));
    notes.Add("B2 target="+board.GetType().GetField("b2",flags).GetValue(board)+" publish2="+board.GetType().GetField("publish2",flags).GetValue(board));
   }
-  if(mode=="ai-retry"){
+  if(retryWanted){
    if(readerKey==null)throw new Exception("real multi-app reader was not detected: "+(string)keyArgs[0]);
    var recipients=(IDictionary)conf.GetType().GetField("recipient084",flags).GetValue(conf);
    if(recipients==null)throw new Exception("recipient consent dictionary missing");
@@ -193,17 +305,156 @@ class LiveSendCheck {
   if(aiMode){
    await Task.Delay(700);
    Mark("positive-from");await Task.Delay(900);Mark("positive-to");
+   if(mode=="ai-host-replay"){
+    uint a0=(uint)type.GetMethod("audioHostApplied084",flags).Invoke(null,null);
+    int rep=(int)type.GetMethod("audioHostReplay084",flags).Invoke(null,null);
+    await Task.Delay(200);
+    uint a1=(uint)type.GetMethod("audioHostApplied084",flags).Invoke(null,null);
+    if(rep==0||a1!=a0)throw new Exception("host replay was not deduped applied="+a0+"->"+a1+" reply="+rep);
+    if(!(bool)Get(w,"running")||(bool)Get(w,"sendMuted"))throw new Exception("host replay disturbed playback");
+    notes.Add("host replay applied="+a0+"->"+a1+" reply="+rep);
+    await Task.Delay(500);
+   }else if(mode=="ai-check"){
+    var beginCheck=type.GetMethod("beginCheck",flags);
+    var checkState=type.GetMethod("checkState",flags);
+    if(beginCheck==null||checkState==null)throw new Exception("check entry points missing");
+    var seen=new float[3];
+    if((int)beginCheck.Invoke(null,null)==0)throw new Exception("beginCheck rejected host check start");
+    int st=0;
+    for(int i=0;i<80;i++){
+     await Task.Delay(100);
+     st=(int)checkState.Invoke(null,new object[]{seen});
+     if(st>=2)break;
+    }
+    if(st!=2||seen[2]<.75f)throw new Exception("host check failed state="+st+" similarity="+seen[2]);
+    notes.Add("host check state="+st+" similarity="+seen[2].ToString("P0"));
+   }
    uint pid=(uint)type.GetMethod("inferencePid084",flags).Invoke(null,null);
    if(pid==0)throw new Exception("inference child pid is zero");
-   Mark("fault");Process.GetProcessById((int)pid).Kill();
-   await Task.Delay(500);Mark("fault-from");await Task.Delay(800);Mark("fault-to");
-   if(mode=="ai-retry"){
+   if(timeoutMode){
+    Mark("fault");
+    SuspendChild((int)pid);
+    if(mode=="ai-timeout-retry"){
+     await WaitUntil(w,delegate{return (bool)Get(w,"retried084");},20000,"AI timeout did not perform the consented retry");
+     if(!(bool)Get(w,"running")||!(bool)Get(w,"sendMuted"))throw new Exception("AI timeout retry did not keep send locked");
+     await WaitUntil(w,delegate{return (int)Get(w,"phase")>=3;},20000,"AI timeout retry did not return to ready");
+     await Task.Delay(100);
+     Mark("fault-from");await Task.Delay(800);Mark("fault-to");
+     notes.Add("timeout retry error="+(string)Get(w,"error"));
+     if(!((string)Get(w,"error")).Contains("缺帧"))throw new Exception("timeout fault was not reported");
+     await RecoverAiSend(w);
+    }else{
+     await WaitUntil(w,delegate{return !(bool)Get(w,"running");},20000,"AI timeout did not stop the engine");
+     if((bool)Get(w,"retried084")||!(bool)Get(w,"sendMuted"))throw new Exception("AI timeout altered send/retry state");
+     await Task.Delay(100);
+     Mark("fault-from");await Task.Delay(800);Mark("fault-to");
+     notes.Add("timeout fault error="+(string)Get(w,"error"));
+     if(!((string)Get(w,"error")).Contains("缺帧"))throw new Exception("timeout fault was not reported");
+     await RecoverAiSend(w);
+    }
+   }else if(modelMode){
+    if((int)Get(w,"blocks")<=0)throw new Exception("model loss test did not reach real inference before deleting files");
+    string cp=Path.Combine(dir,"content.onnx"),vp=Path.Combine(dir,"voice.onnx");
+    string cb=cp+".r26missing",vb=vp+".r26missing";
+    if(!File.Exists(cp)||!File.Exists(vp))throw new Exception("RVC model files absent before model-loss test");
+    if(File.Exists(cb)||File.Exists(vb))throw new Exception("stale model-loss backup present");
+    File.Move(cp,cb);File.Move(vp,vb);
+    try{
+     Mark("fault");
+     await WaitUntil(w,delegate{return !(bool)Get(w,"running");},20000,"model-file loss did not stop the engine");
+     if(!((string)Get(w,"error")).Contains("模型"))throw new Exception("model-file loss fault was not reported: "+(string)Get(w,"error"));
+     if((bool)Get(w,"retried084")||!(bool)Get(w,"sendMuted"))throw new Exception("model-file loss allowed retry or reopen");
+     await Task.Delay(100);
+     Mark("fault-from");await Task.Delay(800);Mark("fault-to");
+     notes.Add("model fault error="+(string)Get(w,"error"));
+     File.Move(cb,cp);File.Move(vb,vp);
+     await RecoverAiSend(w);
+    }finally{
+     if(File.Exists(cb))File.Move(cb,cp);
+     if(File.Exists(vb))File.Move(vb,vp);
+    }
+   }else if(sharedMode){
+    string xwav=capturePrefix+"-shared.wav",xmeta=capturePrefix+"-shared.meta";
+    capExtra=StartCapture(xwav,xmeta,"CABLE Output");
+    if(ReadTick(xmeta)=="")throw new Exception("second reader capture did not start");
+    var sharedArgs=new object[]{null};
+    string sharedKey=null,sharedLabel="";
+    for(int i=0;i<50;i++){
+     sharedKey=(string)Call(w,"recipientKey",sharedArgs);
+     sharedLabel=(string)sharedArgs[0];
+     if(sharedKey==null&&sharedLabel.IndexOf("多个应用",StringComparison.Ordinal)>=0)break;
+     await Task.Delay(100);
+    }
+    if(sharedKey!=null||sharedLabel.IndexOf("多个应用",StringComparison.Ordinal)<0)
+     throw new Exception("shared reader was not refused: key="+sharedKey+" label="+sharedLabel);
+    notes.Add("shared reader rejection: "+sharedLabel);
+    Call(w,"setConsent084");
+    notes.Add("shared consent refusal: "+(string)Get(w,"error"));
+    Mark("fault");Process.GetProcessById((int)pid).Kill();
+    await WaitUntil(w,delegate{return !(bool)Get(w,"running");},20000,"shared-reader fault did not stop the engine");
+    if((bool)Get(w,"retried084")||!(bool)Get(w,"sendMuted"))throw new Exception("shared reader allowed retry or reopened send");
+    await Task.Delay(100);
+    Mark("fault-from");await Task.Delay(800);Mark("fault-to");
+    notes.Add("shared fault error="+(string)Get(w,"error"));
+    if(capExtra!=null){try{capExtra.Kill();capExtra.WaitForExit(5000);}catch{}capExtra=null;}
+    await WaitUntil(w,delegate{
+     var a=new object[]{null};return (string)Call(w,"recipientKey",a)!=null;
+    },8000,"single reader did not return after shared capture stopped");
+    await RecoverAiSend(w);
+   }else if(mode=="ai-retry"){
+    Mark("fault");Process.GetProcessById((int)pid).Kill();
+    await Task.Delay(500);Mark("fault-from");await Task.Delay(800);Mark("fault-to");
     for(int i=0;i<100&&!(bool)Get(w,"retried084");i++)await Task.Delay(100);
     if(!(bool)Get(w,"retried084")||!(bool)Get(w,"running")||!(bool)Get(w,"sendMuted"))
      throw new Exception("AI retry did not respect consent/send lock");
     await Task.Delay(800);
     if(!(bool)Get(w,"sendMuted"))throw new Exception("AI retry reopened send");
+   }else if(mode=="ai-host-kill"){
+    uint hp=(uint)type.GetMethod("audioHostPid084",flags).Invoke(null,null);
+    if(hp==0)throw new Exception("audio host pid is zero");
+    Mark("fault");Process.GetProcessById((int)hp).Kill();
+    await WaitUntil(w,delegate{return !(bool)Get(w,"running");},30000,"audio-host kill did not stop the engine");
+    if(!(bool)Get(w,"sendMuted"))throw new Exception("audio-host kill left send open");
+    await Task.Delay(100);
+    Mark("fault-from");await Task.Delay(800);Mark("fault-to");
+    notes.Add("host-kill pid="+hp+" error="+(string)Get(w,"error"));
+    await RecoverAiSend(w);
+   }else if(mode=="ai-host-kill-retry"){
+    uint hp=(uint)type.GetMethod("audioHostPid084",flags).Invoke(null,null);
+    if(hp==0)throw new Exception("audio host pid is zero");
+    Mark("fault");Process.GetProcessById((int)hp).Kill();
+    for(int i=0;i<300&&!(bool)Get(w,"retried084");i++)await Task.Delay(100);
+    if(!(bool)Get(w,"retried084")||!(bool)Get(w,"running")||!(bool)Get(w,"sendMuted"))
+     throw new Exception("host auto-retry did not restart safely");
+    notes.Add("host-kill-retry pid="+hp+" error="+(string)Get(w,"error"));
+    await Task.Delay(800);
+    if(!(bool)Get(w,"running")||!(bool)Get(w,"sendMuted"))throw new Exception("host auto-retry reopened send");
+   }else if(mode=="ai-host-hang"){
+    uint hp=(uint)type.GetMethod("audioHostPid084",flags).Invoke(null,null);
+    if(hp==0)throw new Exception("audio host pid is zero");
+    Mark("fault");SuspendChild((int)hp);
+    await WaitUntil(w,delegate{return !(bool)Get(w,"running");},30000,"audio-host suspension did not stop the engine");
+    if(!(bool)Get(w,"sendMuted"))throw new Exception("audio-host suspension left send open");
+    await Task.Delay(100);
+    Mark("fault-from");await Task.Delay(800);Mark("fault-to");
+   notes.Add("host-hang pid="+hp+" error="+(string)Get(w,"error"));
+   await RecoverAiSend(w);
+   }else if(mode=="ai-host-cmd-hang"){
+    uint tid=(uint)type.GetMethod("audioHostThreadId084",flags).Invoke(null,null);
+    if(tid==0)throw new Exception("audio host command thread id is zero");
+    Mark("fault");SuspendThreadId((int)tid);
+    var begin=type.GetMethod("beginCheck",flags);
+    if(begin==null)throw new Exception("beginCheck missing");
+    int br=(int)begin.Invoke(null,null);
+    await WaitUntil(w,delegate{return !(bool)Get(w,"running");},30000,"host command timeout did not stop the engine");
+    if(!(bool)Get(w,"sendMuted"))throw new Exception("host command timeout left send open");
+    await Task.Delay(100);
+    Mark("fault-from");await Task.Delay(800);Mark("fault-to");
+    notes.Add("host-cmd-hang tid="+tid+" begin="+br+" error="+(string)Get(w,"error"));
+    await RecoverAiSend(w);
    }else{
+    Mark("fault");Process.GetProcessById((int)pid).Kill();
+    await Task.Delay(500);Mark("fault-from");await Task.Delay(800);Mark("fault-to");
     for(int i=0;i<50&&(bool)Get(w,"running");i++)await Task.Delay(100);
     if((bool)Get(w,"running")||!(bool)Get(w,"sendMuted"))throw new Exception("AI fault did not stop and lock send");
    }
@@ -226,7 +477,8 @@ class LiveSendCheck {
   player.Stop();
   Call(w,"stop");
   Mark("stopped");
-  cap.WaitForExit(30000);
+  if(capExtra!=null){try{capExtra.Kill();capExtra.WaitForExit(5000);}catch{}capExtra=null;}
+  cap.WaitForExit(120000);
   if(cap2!=null)cap2.WaitForExit(30000);
   if(!File.Exists(wav))throw new Exception("capture output missing");
   byte[] data=File.ReadAllBytes(wav);
@@ -238,10 +490,16 @@ class LiveSendCheck {
    return 0;
   };
   double p0=seconds("positive-from"),p1=seconds("positive-to");
-  double pos=Rms(data,p0,p1),safe=0,rel=0,rearm=0;bool b2Bad=false;
+  double pos=Rms(data,p0,p1),safe=0,rel=0,rearm=0,recovered=0;bool b2Bad=false;
+  bool newFault=newAiFault();
   if(aiMode){
    safe=Rms(data,seconds("fault-from"),seconds("fault-to"));
-   notes.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,"RMS positive={0:F6} fault={1:F6}",pos,safe));
+   if(newFault){
+    recovered=Rms(data,seconds("recover-from"),seconds("recover-to"));
+    notes.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,"RMS positive={0:F6} fault={1:F6} recovered={2:F6}",pos,safe,recovered));
+   }else{
+    notes.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,"RMS positive={0:F6} fault={1:F6}",pos,safe));
+   }
   }else{
    safe=Rms(data,seconds("safe-from"),seconds("safe-to"));
    rel=Rms(data,seconds("release-from"),seconds("release-to"));
@@ -270,10 +528,16 @@ class LiveSendCheck {
   File.WriteAllLines(eventLog,notes);
   if(b2Bad)throw new Exception("live B2 audio threshold failed");
   if(aiMode){
-   if(pos<=0.0005||safe>=0.0001)throw new Exception("live AI fault send protection threshold failed");
-   Console.WriteLine(mode=="ai"
-    ?"PASS live app AI fault: positive send then child-kill silence and send lock"
-    :"PASS live app AI retry: real reader detected, one restart, send stays locked");
+   if(newFault){
+    if(pos<=0.0005||safe>=0.0001||recovered<=0.0005)
+     throw new Exception("live AI fault/recovery threshold failed: "+mode);
+    Console.WriteLine("PASS live app "+mode+": fault isolated, send locked, manual recovery positive");
+   }else{
+    if(pos<=0.0005||safe>=0.0001)throw new Exception("live AI fault send protection threshold failed");
+    Console.WriteLine(mode=="ai-retry"||mode=="ai-timeout-retry"||mode=="ai-model-retry"||mode=="ai-shared"
+     ?"PASS live app AI retry: real reader detected, one restart, send stays locked"
+     :"PASS live app "+mode+": positive send then child-kill silence and send lock");
+   }
   }else{
    if(pos<=0.0005||safe>=0.0001||rel>=0.0001||rearm<=0.0005)
     throw new Exception("live audio send protection threshold failed");

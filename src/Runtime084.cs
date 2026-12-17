@@ -74,8 +74,9 @@ partial class MainWindow {
     T("未知或共享接收端禁止自动重试 · 需同时启用上方开关",12,"sub"));
  }
  bool mayRetry(int code){
+  bool hostFault=code==1;
   return conf.retry084&&aiMode&&!emergency&&!retried084&&!muted&&!rec&&!clipBusy&&
-   !externalRvcActive&&!needScan&&(code==7||code==8);
+   !externalRvcActive&&(hostFault||!needScan)&&(code==7||code==8||hostFault);
  }
  void handleFailure084(int code){
   string label;var before=mayRetry(code)?recipientKey(out label):null;
@@ -84,7 +85,7 @@ partial class MainWindow {
   stop();
   if(recover&&retryConsent084()&&before==recipientKey(out label)){
    retrying084=retried084=true;
-   try{toggle();}finally{retrying084=false;}
+   try{if(code==1)refresh();toggle();}finally{retrying084=false;}
    error=why+" · "+(running?"已重试一次，发送保持关闭":"重试失败，发送已锁定");
   }
   render();
@@ -132,6 +133,10 @@ partial class MainWindow {
  volatile string gpu084="GPU —";
  bool probing084;
  [DllImport(dll)] static extern uint inferencePid084();
+ [DllImport(dll)] static extern uint audioHostPid084();
+ [DllImport(dll)] static extern uint audioHostThreadId084();
+ [DllImport(dll)] static extern int audioHostReplay084();
+ [DllImport(dll)] static extern uint audioHostApplied084();
  [DllImport(dll)] static extern int inferenceHop084();
  void pollGpu084(){
   if(probing084)return;
@@ -198,6 +203,36 @@ partial class MainWindow {
    " · WPF Tier "+(System.Windows.Media.RenderCapability.Tier>>16);
   }
   Forms.NotifyIcon tray084;
+  bool trayPref084;
+  static bool systemUsesLightTheme(){
+   try{
+    using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")){
+     var value=key==null?null:key.GetValue("SystemUsesLightTheme");
+     return value is int&&(int)value!=0;
+    }
+   }catch{return false;}
+  }
+  System.Drawing.Icon trayIcon084(){
+   string resource=Forms.SystemInformation.HighContrast?"traycontrast":systemUsesLightTheme()?"traylight":"traydark";
+   try{
+    using(var stream=System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)){
+     if(stream!=null)return new System.Drawing.Icon(stream);
+    }
+   }catch{}
+   return System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location);
+  }
+  void trayPreferenceChanged(object sender,Microsoft.Win32.UserPreferenceChangedEventArgs e){
+   if(e.Category!=Microsoft.Win32.UserPreferenceCategory.General&&e.Category!=Microsoft.Win32.UserPreferenceCategory.Color&&e.Category!=Microsoft.Win32.UserPreferenceCategory.Accessibility)return;
+   try{Dispatcher.BeginInvoke(new Action(refreshTrayIcon));}catch{}
+  }
+  void refreshTrayIcon(){
+   if(tray084==null)return;
+   try{
+    var next=trayIcon084();var old=tray084.Icon;
+    tray084.Icon=next;
+    if(old!=null&&!ReferenceEquals(old,next))old.Dispose();
+   }catch{}
+  }
   [System.Runtime.InteropServices.DllImport("user32.dll",SetLastError=true)] static extern bool RegisterHotKey(IntPtr hWnd,int id,uint mods,uint vk);
   [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd,int id);
   const int hotkeyId084=0x0841;
@@ -216,14 +251,16 @@ partial class MainWindow {
     menu.Items.Add("一键离线",null,(o,e)=>setNetwork(-1,false));
     menu.Items.Add("内置外发急停",null,(o,e)=>{if(logged&&!emergency)emergencyAction(false);});
     menu.Items.Add("退出",null,(o,e)=>Close());
-    tray084=new Forms.NotifyIcon{Icon=System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location),Text="VoxMorph 0.8.4",ContextMenuStrip=menu,Visible=true};
+    tray084=new Forms.NotifyIcon{Icon=trayIcon084(),Text="VoxMorph 0.8.4",ContextMenuStrip=menu,Visible=true};
     tray084.DoubleClick+=delegate{show();};
+    try{Microsoft.Win32.SystemEvents.UserPreferenceChanged+=trayPreferenceChanged;trayPref084=true;}catch{trayPref084=false;}
     var handle=new System.Windows.Interop.WindowInteropHelper(this).Handle;
     var source=handle==IntPtr.Zero?null:System.Windows.Interop.HwndSource.FromHwnd(handle);
     if(source!=null&&RegisterHotKey(handle,hotkeyId084,0x4003,0x79)){source.AddHook(hotkeyHook084);hotkeySource084=source;hotkey084=handle;}
    }catch{disposeTray();error="托盘不可用，主窗口仍可操作";}
   }
   void disposeTray(){
+   if(trayPref084){try{Microsoft.Win32.SystemEvents.UserPreferenceChanged-=trayPreferenceChanged;}catch{}trayPref084=false;}
    if(hotkey084!=IntPtr.Zero){
     UnregisterHotKey(hotkey084,hotkeyId084);
     if(hotkeySource084!=null)try{hotkeySource084.RemoveHook(hotkeyHook084);}catch{}

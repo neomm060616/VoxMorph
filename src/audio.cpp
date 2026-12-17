@@ -1,4 +1,4 @@
-﻿#define NOMINMAX
+#define NOMINMAX
 #include "../vendor/miniaudio.h"
 #include <windows.h>
 #include <atomic>
@@ -69,6 +69,7 @@ atomic<bool> active{false};
 #include "mixer.hpp"
 bool micStripOff=false;
 #include "ai_worker.hpp"
+#include "output_host084.hpp"
 #include "buses.hpp"
 DSP *dsp=nullptr;
 ma_context ctx;ma_device mic;bool init=false,m=false;
@@ -173,7 +174,9 @@ API int record(const wchar_t* name){
  });}catch(...){recording=0;fclose(f);return 0;}
  return 1;
 }
+#include "capture_host084.hpp"
+#include "preview_host084.hpp"
 #include "endpoints.hpp"
 #include "preview.hpp"
+#include "preview_play_host084.hpp"
 #include "verification.hpp"
-

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Reflection;
 using System.Windows;
@@ -19,7 +19,7 @@ partial class MainWindow {
   logged=true;loadPreferences();loadLocale();loadProject();loadWindowHint();refresh();openMemory();shownHome=conf.startPage>=0&&conf.startPage<=2?conf.startPage:0;page=shownHome==0?0:8;
  }
  MainWindow(){
-  Title="VoxMorph 0.8.4 · Alpha 1";FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=16;
+  Title="VoxMorph 0.8.4 · Alpha 1";Icon=Brand084.Mark();FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=16;
   Width=Math.Min(1456,SystemParameters.WorkArea.Width*.94);Height=Math.Min(939,SystemParameters.WorkArea.Height*.94);
   MinWidth=Math.Min(1000,Width);MinHeight=Math.Min(650,Height);WindowStartupLocation=WindowStartupLocation.CenterScreen;
   var asm=Assembly.GetExecutingAssembly();
@@ -40,6 +40,11 @@ partial class MainWindow {
  }
  [System.Runtime.InteropServices.DllImport(dll,CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
  static extern int inferenceChild084(IntPtr map,IntPtr request,IntPtr response,IntPtr owner,string runtime);
+ [System.Runtime.InteropServices.DllImport(dll,CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
+ static extern int audioHost084(string pipe,IntPtr ring,string primary,int exclusive,string aux,int loopKind,string loopId,
+  IntPtr outRing);
+ [System.Runtime.InteropServices.DllImport(dll,CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
+ static extern int previewPlay084(string output,IntPtr clip);
  [STAThread] static void Main(){
   var cmd=Environment.GetCommandLineArgs();
   if(cmd.Length>1&&cmd[1]=="--stream-084"){
@@ -49,6 +54,21 @@ partial class MainWindow {
    for(int j=0;j<4;j++){long n;if(!long.TryParse(cmd[j+2],out n)||n<=0)return;handles[j]=new IntPtr(n);}
    Environment.ExitCode=inferenceChild084(handles[0],handles[1],handles[2],handles[3],
     Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"onnxruntime.dll"));return;
+  }
+  if(cmd.Length>1&&cmd[1]=="--audio-host"){
+   Environment.ExitCode=6;
+   if(cmd.Length!=10)return;
+   long h;if(!long.TryParse(cmd[3],out h)||h<=0)return;
+   int ex;if(!int.TryParse(cmd[5],out ex))return;
+   int kind;if(!int.TryParse(cmd[7],out kind))return;
+   long oh;if(!long.TryParse(cmd[9],out oh))return;
+   Environment.ExitCode=audioHost084(cmd[2],new IntPtr(h),cmd[4],ex,cmd[6],kind,cmd[8],new IntPtr(oh));return;
+  }
+  if(cmd.Length>1&&cmd[1]=="--preview-play"){
+   Environment.ExitCode=6;
+   if(cmd.Length!=4)return;
+   long h;if(!long.TryParse(cmd[3],out h)||h<=0)return;
+   Environment.ExitCode=previewPlay084(cmd[2],new IntPtr(h));return;
   }
   if(Environment.GetCommandLineArgs().Length==2&&Environment.GetCommandLineArgs()[1]=="--offline-084"){
    Environment.ExitCode=worker084();return;
@@ -65,10 +85,45 @@ partial class MainWindow {
    var app=new Application();
    app.DispatcherUnhandledException+=delegate(object s,System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e){halt();MessageBox.Show(e.Exception.Message,"操作失败，音频已停止");};
    try{
-    var w=new MainWindow();
-    w.Loaded+=delegate{w.installTray();};
-    w.Closed+=delegate{w.disposeTray();};
-    app.Run(w);
+    var argv=Environment.GetCommandLineArgs();
+    bool startup=SystemParameters.ClientAreaAnimation&&Array.IndexOf(argv,"--no-startup-animation")<0&&argv.Length==1;
+    if(!startup){
+     var w=new MainWindow();
+     w.Loaded+=delegate{w.installTray();};
+     w.Closed+=delegate{w.disposeTray();};
+     app.Run(w);
+    }else{
+     StartupBrand brand=null;
+     bool opened=false;
+     Action open=null;
+     open=delegate{
+      if(opened)return;
+      opened=true;
+      try{
+       var w=new MainWindow();
+       w.Loaded+=delegate{w.installTray();};
+       w.Closed+=delegate{w.disposeTray();};
+       app.MainWindow=w;
+       w.Show();
+      }finally{if(brand!=null){brand.Hide();brand.Close();}}
+     };
+     brand=new StartupBrand{Skip=open};
+     brand.Closing+=delegate(object s,System.ComponentModel.CancelEventArgs e){
+      if(!opened){e.Cancel=true;app.Dispatcher.BeginInvoke(new Action(open));}
+     };
+     int hold=400,testHold;
+     if(int.TryParse(Environment.GetEnvironmentVariable("VOX_TEST_STARTUP_HOLD_MS"),out testHold)&&testHold>=100&&testHold<=15000)hold=testHold;
+     var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(hold)};
+     timer.Tick+=delegate{timer.Stop();open();};
+     brand.Loaded+=delegate{
+      brand.Activate();brand.Focus();
+      string mark=Environment.GetEnvironmentVariable("VOX_TEST_STARTUP_MARK");
+      if(!string.IsNullOrEmpty(mark))try{File.WriteAllText(mark,"loaded");}catch{}
+      timer.Start();
+     };
+     brand.Closed+=delegate{timer.Stop();};
+     app.Run(brand);
+    }
    }finally{singleton.ReleaseMutex();}
   }
  }

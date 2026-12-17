@@ -1,32 +1,15 @@
-﻿#pragma once
+#pragma once
 // Standalone push-to-preview. The UI cannot start the graph while holding.
 struct Take {
  ma_device device{};
  float samples[48000*15]{};
  atomic<int> used{0};
- bool open=false;
+ bool open=false,hostTake=false;
  static void capture(ma_device*,void*,const void* in,ma_uint32 n);
 } takeClip;
 void Take::capture(ma_device*,void*,const void* in,ma_uint32 n){
  int at=takeClip.used.load(),count=min<int>(n,48000*15-at);
  if(in&&count>0){copy_n((const float*)in,count,takeClip.samples+at);takeClip.used=at+count;}
-}
-API int takeEnd(float* dest,int size){
- if(!takeClip.open)return 0;
- ma_device_uninit(&takeClip.device);takeClip.open=false;
- int n=max(0,min(size,takeClip.used.load()));
- if(dest&&n)copy_n(takeClip.samples,n,dest);
- SecureZeroMemory(takeClip.samples,sizeof(takeClip.samples));takeClip.used=0;return n;
-}
-API int takeStart(int index){
- if(active||takeClip.open||unsigned(index)>=ni||virtualDevice(ins[index].name))return 0;
- auto c=ma_device_config_init(ma_device_type_capture);
- c.capture.pDeviceID=&ins[index].id;c.capture.format=ma_format_f32;c.capture.channels=1;
- c.sampleRate=48000;c.dataCallback=Take::capture;c.wasapi.noAutoStreamRouting=MA_TRUE;
- if(ma_device_init(&ctx,&c,&takeClip.device)!=MA_SUCCESS)return 0;
- takeClip.open=true;
- if(ma_device_start(&takeClip.device)!=MA_SUCCESS){takeEnd(nullptr,0);return 0;}
- return 1;
 }
 // In live mode tap the processed stream, never a second capture device.
 atomic<bool> tapping{false};

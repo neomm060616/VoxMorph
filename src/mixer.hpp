@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <vector>
 #include <cstring>
 #include <cstdint>
@@ -56,6 +56,12 @@ struct LoopCheck {
   if(collecting)append(sent,ns,x,n);
   producing--;
  }
+ void addReceived(const float* x,int n){
+  if(!collecting)return;
+  producing++;
+  if(collecting)append(received,nr,x,n);
+  producing--;
+ }
  static void capture(ma_device* d,void*,const void* x,ma_uint32 count){
   auto t=static_cast<LoopCheck*>(d->pUserData);
   if(t->collecting&&x)append(t->received,t->nr,(const float*)x,count);
@@ -79,6 +85,9 @@ struct LoopCheck {
   collecting=false;ma_device_uninit(&dev);
   while(producing)Sleep(1);
   if(cancel)return;
+  analyze();
+ }
+ void analyze(){
   constexpr int width=2400;
   int best=0;double power=0;
   for(int k=0;k+width<ns-24000;k+=width){
@@ -97,10 +106,25 @@ struct LoopCheck {
   similarity=float(min(1.,score));completedAt=GetTickCount64();
   status=score>.75&&(fileMode||(inputSeen&&engineSeen))?2:3;
  }
+ void runHost(){
+  if(!cancel)collecting=true;
+  for(int k=0;k<350&&!cancel;k++)Sleep(10);
+  collecting=false;
+  while(producing)Sleep(1);
+  if(cancel)return;
+  analyze();
+ }
  void begin(ma_context* context,ma_device_id id){
   stop();ns=nr=0;similarity=0;cancel=inputSeen=engineSeen=false;status=1;
   try{job=thread([this,context,id]{
    run(context,id);
+   SecureZeroMemory(sent,sizeof sent);SecureZeroMemory(received,sizeof received);
+  });}catch(...){status=-1;}
+ }
+ void beginHost(){
+  stop();ns=nr=0;similarity=0;cancel=inputSeen=engineSeen=false;status=1;
+  try{job=thread([this]{
+   runHost();
    SecureZeroMemory(sent,sizeof sent);SecureZeroMemory(received,sizeof received);
   });}catch(...){status=-1;}
  }

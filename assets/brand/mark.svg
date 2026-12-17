@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="VoxMorph mark">
+  <title>VoxMorph mark</title>
+  <desc>Seven rounded waveform bars on a rounded square. The SVG is the vector master; src/VoxMorph.ico and the tray icons are generated from it.</desc>
+  <rect id="bg" x="0.625" y="0.625" width="38.75" height="38.75" rx="7.8125" fill="#102543"/>
+  <g id="bars">
+    <rect class="bar-a" x="4.53125" y="13.828125" width="3.28125" height="12.1875" rx="1.640625" fill="#54E8CD"/>
+    <rect class="bar-a" x="8.984375" y="10.3125" width="3.4375" height="19.21875" rx="1.71875" fill="#54E8CD"/>
+    <rect class="bar-a" x="13.671875" y="6.796875" width="3.28125" height="26.25" rx="1.640625" fill="#54E8CD"/>
+    <rect class="bar-a" x="18.203125" y="10.546875" width="3.4375" height="18.75" rx="1.71875" fill="#54E8CD"/>
+    <rect class="bar-b" x="22.890625" y="14.296875" width="3.28125" height="11.25" rx="1.640625" fill="#82A6FF"/>
+    <rect class="bar-b" x="27.421875" y="10.390625" width="3.4375" height="19.0625" rx="1.71875" fill="#82A6FF"/>
+    <rect class="bar-b" x="32.109375" y="6.484375" width="3.28125" height="26.875" rx="1.640625" fill="#82A6FF"/>
+  </g>
+</svg>

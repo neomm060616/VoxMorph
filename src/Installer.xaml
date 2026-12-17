@@ -14,9 +14,9 @@
 <Canvas Name="waves" Width="308" Height="270" ClipToBounds="True" VerticalAlignment="Center" Margin="0,36,0,0"/>
 <StackPanel Margin="30,34,0,0" VerticalAlignment="Top">
 <StackPanel Orientation="Horizontal">
-<Border Background="#29FFFFFF" CornerRadius="10" Width="40" Height="40"><Path Stroke="White" StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M0,9 V14 M5.5,5 V19 M11,0 V24 M16.5,6 V18 M22,9 V14"/></Border>
+<Border Background="#29FFFFFF" CornerRadius="10" Width="40" Height="40"><Path Stroke="White" StrokeThickness="3.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M6.17188,15.47813 V24.36563 M10.70312,11.9625 V27.88125 M15.3125,8.44688 V31.39688 M19.92188,12.19688 V27.64688 M24.53125,15.94688 V23.89688 M29.14062,12.04063 V27.80313 M33.75,8.13438 V31.70938"/></Border>
 <TextBlock Text="VoxMorph" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" Margin="12,0,0,0"/></StackPanel>
-<TextBlock Text="VOICE  CHANGER" FontSize="12" FontWeight="SemiBold" Foreground="#CCDCFF" Margin="2,14,0,0"/>
+<TextBlock Text="VOICE  /  STUDIO" FontSize="12" FontWeight="SemiBold" Foreground="#CCDCFF" Margin="2,14,0,0"/>
 </StackPanel>
 <StackPanel Margin="30,0,0,34" VerticalAlignment="Bottom">
 <TextBlock Text="实时处理，声音留在本机" FontSize="18" FontWeight="SemiBold"/>

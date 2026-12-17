@@ -1,6 +1,7 @@
-﻿#pragma once
+#pragma once
 #include "rack.hpp"
 #include "sources.hpp"
+#include "output_host084.hpp"
 // All matrices are published from the one UI thread as a complete snapshot.
 struct Matrix {
  float strips[5][stripSize]{};
@@ -17,7 +18,7 @@ inline unsigned epochFor(int id){return id<3?listenEpoch.load():routingEpoch.loa
 atomic<bool> locked{true},dryRisk{false};
 atomic<int> busError{-1};
 bool dspTransition=false;
-bool exclusiveCable=false,auxOpen=false,micExclusive=false;
+bool exclusiveCable=false,auxOpen=false,micExclusive=false,hostAux=false,hostLoop=false;
 int auxId=-1,virtualId=-1;
 ma_device auxDev;
 API void inputPlan(int second,int virtualIn,int exclusiveMic){
@@ -54,7 +55,7 @@ StereoBlock mixed[5];
 float masterSmooth[5]{};
 Queue<StereoBlock,256> stereoFiles;
 ma_device busDev[5],loopDev;
-bool opened[5]{},loopOpen=false;
+bool opened[5]{},hostBus[5]{},loopOpen=false;
 struct Sink {
  int id=0;
  Queue<StereoBlock,32> fifo;
@@ -98,6 +99,7 @@ struct Sink {
 atomic<bool> cutBus[5]{};
 void silenceSend(){
  locked=true;forceWet=false;invalidateCheck();routingEpoch++;
+ if(auto* m=hostout084::activeMap)for(int b=0;b<5;b++)m->bus[b].gate.store(0,memory_order_release);
 }
 // Independent of the lifetime of any device. Unlocking never republishes.
 atomic<bool> emergencyLatched{false};
@@ -188,6 +190,32 @@ void prepareVoice(float* data,int n){
  meterBank[0].write(micData,n);
 }
 #include "visual.hpp"
+static void hostOutPut(int b,const StereoBlock& out,uint32_t generation){
+ auto* map=hostout084::activeMap;if(!map)return;auto& bridge=map->bus[b];
+ for(int at=0;at<out.n;){
+  int n=min(240,out.n-at);
+  host084::Block block{};
+  block.header.version=host084::protocolVersion;block.header.streamId=b+1;block.header.generation=generation;
+  block.header.seq=bridge.seq.fetch_add(1);block.header.qpc=GetTickCount64();
+  block.header.rate=48000;block.header.frames=n;block.header.channels=2;block.header.format=1;
+  block.header.sourceFrame=out.pts+at;
+  for(int i=0;i<n;i++){block.samples[2*i]=out.data[at+i].l;block.samples[2*i+1]=out.data[at+i].r;}
+  if(!bridge.ring.push(block))bridge.drops++;
+  at+=n;
+ }
+}
+static void hostOutMeter(int b,const StereoBlock& out){
+ for(int at=0;at<out.n;){
+  int len=min(480,out.n-at);Pair block[480];float mid[480];
+  for(int i=0;i<len;i++){
+   block[i]=out.data[at+i];mid[i]=.5f*(block[i].l+block[i].r);
+  }
+  meterBank[5+b].write(block,len);
+  if(b==0||b==3)meters[b==0?3:2].push(mid,len);
+  if(b==3)checkLoop.add(mid,len);
+  at+=len;
+ }
+}
 void distribute(const Packet& converted,bool silent,bool preview=false){
  int n=converted.n;
  i64 now=converted.pts;
@@ -243,8 +271,19 @@ void distribute(const Packet& converted,bool silent,bool preview=false){
    auto v=scale(out.data[i],target?masterSmooth[b]:0);
    out.data[i]={bound(v.l),bound(v.r)};
   }
-  if(!opened[b]||blocked(b)||(!local&&(origin<sendAfter||(!ai&&dspTransition))))continue;
-  if(!sinks[b].fifo.put(out)){
+  bool hostB=hostBus[b]&&hostout084::activeMap;
+  bool allowed=!( !opened[b]||blocked(b)||(!local&&(origin<sendAfter||(!ai&&dspTransition))) );
+  if(hostB){
+   hostout084::activeMap->bus[b].gate.store(allowed?1:0,memory_order_release);
+   hostout084::activeMap->bus[b].generation.store(generation,memory_order_release);
+  }
+  if(!allowed){
+   if(hostB){meterBank[5+b].reset();if(b==0||b==3)meters[b==0?3:2].reset();}
+   continue;
+  }
+  if(hostB)hostOutMeter(b,out);
+  if(hostB)hostOutPut(b,out,generation);
+  else if(!sinks[b].fifo.put(out)){
    gap=now;busError=b;fault=3;silenceSend();
   }
  }
@@ -262,9 +301,11 @@ API void matrixRead(double* view){
   view[2*i]=meterBank[i].rms;view[2*i+1]=meterBank[i].peak.exchange(0);
  }
  for(int i=0;i<5;i++){
-  auto& s=sinks[i];view[20+i]=!opened[i]?0:blocked(i)?1:s.lastWrite&&GetTickCount64()-s.lastWrite<500?3:2;
-  view[25+i]=s.under;
-  view[30+i]=s.frames;
+  auto& s=sinks[i];auto* hb=(hostBus[i]&&hostout084::activeMap)?&hostout084::activeMap->bus[i]:nullptr;
+  auto lw=hb?hb->lastWrite.load():s.lastWrite.load();
+  view[20+i]=!opened[i]?0:blocked(i)?1:lw&&GetTickCount64()-lw<500?3:2;
+  view[25+i]=hb?hb->under.load():s.under.load();
+  view[30+i]=hb?hb->frames.load():s.frames.load();
  }
  view[35]=players[0].state;view[36]=players[1].state;
  view[37]=locked;view[38]=busError;view[39]=loopFeed.over;view[40]=loopFeed.under;

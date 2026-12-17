@@ -78,7 +78,8 @@ partial class MainWindow:Window {
  Dictionary<string,float[]> defaults=new Dictionary<string,float[]>{
  {"自然男声",new float[]{-3,-2,90,1,1,0,1}},{"清晰通话",new float[]{2,1,75,1,1,2,1}},{"低沉旁白",new float[]{-5,-3,95,0,1,1,1}}};
  string[] titles={"变声工作台","设置中心","设置中心","变声工作台","专业调音台","变声工作台","音色与素材库","配音工作台","首页"};
- string[] icons={"\uE9D9","\uE7F4","\uE713","\uE9E9","\uE9F3","\uE9D9","\uE720","\uE8D2"};
+ string[] icons={"nav.workspace","nav.settings","settings.gear","nav.workbench","nav.mixer","nav.voice","nav.library","nav.dubbing"};
+ static readonly bool iconFontReady=Fonts.SystemFontFamilies.Any(f=>string.Equals(f.Source,Icon084.FontName,StringComparison.OrdinalIgnoreCase));
  class Device {
  public int index;public string name,id;public bool cable,vm;
  public override string ToString(){return name;}
@@ -135,7 +136,12 @@ partial class MainWindow:Window {
  }
  TextBlock T(string text,double fs=16,string col="ink",bool bold=false){
   return new TextBlock{Text=local084(text),FontSize=fs,Foreground=color(col),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,VerticalAlignment=V.Center,TextTrimming=TextTrimming.CharacterEllipsis};}
- F icon(string s,string col="ink"){if(s=="\uE9D9"){var waveform=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=V.Center};foreach(int height in new[]{6,15,25,14,7})waveform.Children.Add(new Border{Width=3,Height=height,CornerRadius=new CornerRadius(2),Margin=new Thickness(1,0,1,0),Background=color(col)});return waveform;}var t=T(s,21,col);t.FontFamily=new FontFamily("Segoe MDL2 Assets");return t;}
+ F icon(string id,string col="ink"){
+  if(Icon084.IsWaveform(id)){var waveform=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=V.Center};foreach(int height in new[]{6,15,25,14,7})waveform.Children.Add(new Border{Width=3,Height=height,CornerRadius=new CornerRadius(2),Margin=new Thickness(1,0,1,0),Background=color(col)});return waveform;}
+  string glyph=Icon084.Glyph(id);
+  if(glyph==null||!iconFontReady)return new Border{Width=8,Height=8,CornerRadius=new CornerRadius(2),Background=color(col),Opacity=.7,VerticalAlignment=V.Center,HorizontalAlignment=HorizontalAlignment.Center};
+  var t=T(glyph,21,col);t.FontFamily=new FontFamily(Icon084.FontName);return t;
+ }
  StackPanel stack(params F[] items){var s=new StackPanel();foreach(var a in items)if(a!=null)s.Children.Add(a);return s;}
  Grid row(string widths,params F[] items){
   var g=new Grid();int i=0;
@@ -154,7 +160,7 @@ partial class MainWindow:Window {
   if(action==null)b.IsEnabled=false;else b.Click+=delegate{action();};return b;}
  TextBlock title(string name){return T(name,18,"ink",true);}
  F line(){return new Border{Height=1,Background=color("line"),Margin=new Thickness(0,9,0,9)};}
- F label(string glyph,string text,string col="ink"){return row("38 *",icon(glyph,col),T(text,16,col));}
+ F label(string id,string text,string col="ink"){return row("38 *",icon(id,col),T(text,16,col));}
  F combo<TItem>(IEnumerable<TItem> items,TItem current,Action<TItem> handler){
   var b=new ComboBox{ItemsSource=items,SelectedItem=current,FontSize=16};
   b.SelectionChanged+=delegate{if(b.SelectedItem!=null)handler((TItem)b.SelectedItem);};return b;}
@@ -162,7 +168,7 @@ partial class MainWindow:Window {
   var name=new TextBox{FontSize=18,Background=Brushes.Transparent,Foreground=color("ink"),BorderThickness=new Thickness(0),CaretBrush=color("ink"),VerticalContentAlignment=V.Center,Height=34};
   var pw=new PasswordBox{FontSize=18,Background=Brushes.Transparent,Foreground=color("ink"),BorderThickness=new Thickness(0),CaretBrush=color("ink"),VerticalContentAlignment=V.Center,Height=34};
   var show=new TextBox{FontSize=18,Background=Brushes.Transparent,Foreground=color("ink"),BorderThickness=new Thickness(0),CaretBrush=color("ink"),VerticalContentAlignment=V.Center,Height=34,Visibility=Visibility.Collapsed};
-  var eye=btn(icon("\uE7B3","sub"),delegate{if(show.Visibility==Visibility.Visible){pw.Password=show.Text;show.Clear();pw.Visibility=Visibility.Visible;show.Visibility=Visibility.Collapsed;pw.Focus();}else{show.Text=pw.Password;pw.Visibility=Visibility.Collapsed;show.Visibility=Visibility.Visible;show.Focus();}});
+   var eye=btn(icon("account.reveal","sub"),delegate{if(show.Visibility==Visibility.Visible){pw.Password=show.Text;show.Clear();pw.Visibility=Visibility.Visible;show.Visibility=Visibility.Collapsed;pw.Focus();}else{show.Text=pw.Password;pw.Visibility=Visibility.Collapsed;show.Visibility=Visibility.Visible;show.Focus();}});
   eye.Padding=new Thickness(0);eye.BorderThickness=new Thickness(0);eye.Background=Brushes.Transparent;
   var text=T("",15,"bad");text.Height=53;
   var go=btn("登 录",delegate{},"main");go.Height=56;go.IsDefault=true;
@@ -176,7 +182,7 @@ partial class MainWindow:Window {
   };
   var h=T("VoxMorph",39,"ink",true);h.HorizontalAlignment=H.Center;
   var sub=T("本地离线模式",17,"sub");sub.HorizontalAlignment=H.Center;
-  var card=box(stack(h,gap(9),sub,gap(32),title("账号"),gap(9),box(row("38 *",icon("\uE77B","sub"),name),"field",11),gap(28),title("密码"),gap(9),box(row("38 * 38",icon("\uE72E","sub"),new Grid{Children={pw,show}},eye),"field",11),text,go),"card",36);
+  var card=box(stack(h,gap(9),sub,gap(32),title("账号"),gap(9),box(row("38 *",icon("account.user","sub"),name),"field",11),gap(28),title("密码"),gap(9),box(row("38 * 38",icon("account.lock","sub"),new Grid{Children={pw,show}},eye),"field",11),text,go),"card",36);
   card.Width=544;card.VerticalAlignment=V.Center;card.HorizontalAlignment=H.Center;Content=card;
  }
  string accountAction{get{return guest?(accountAvailable?"本地账号":"游客说明"):"退出登录";}}

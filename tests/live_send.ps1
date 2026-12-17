@@ -1,11 +1,12 @@
 param([string]$Mode='dsp',[string]$Voice='',[int]$SoakSeconds=600,[int]$Reserve=-1,[string]$Portable='')
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot\..").Path
-$portable=(Resolve-Path "$root\release\免安装版").Path
-if($Portable -ne ''){ $portable=(Resolve-Path -LiteralPath $Portable).Path }
+$portableDir=(Resolve-Path "$root\release\免安装版").Path
+if($Portable -ne ''){ $portableDir=(Resolve-Path -LiteralPath $Portable).Path }
 $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
-$harness=Join-Path $portable 'LiveSendCheck.exe'
+$harness=Join-Path $portableDir 'LiveSendCheck.exe'
 $capture=Join-Path $root 'build\cable_capture.exe'
+Write-Host "portable=$portableDir"
 if($Mode -eq 'b2' -and -not (Get-Process -Name 'voicemeeter*' -ErrorAction SilentlyContinue)){
  throw 'B2 live test needs the installed Voicemeeter panel running with its normal 48 kHz routing.'
 }
@@ -16,7 +17,7 @@ try{
  & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /platform:x64 "/lib:$fx\WPF" /r:System.dll,System.Core.dll,WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll "/out:$harness" (Join-Path $root 'tests\LiveSendCheck.cs')
  if($LASTEXITCODE){throw 'live send harness build'}
  $prefix=Join-Path $root ('build\r26-live-'+ (Get-Date -Format 'yyyyMMdd-HHmmss'))
- & $harness $portable $capture 16 $prefix $Mode $Voice $SoakSeconds $Reserve
+ & $harness $portableDir $capture 16 $prefix $Mode $Voice $SoakSeconds $Reserve
  if($LASTEXITCODE){throw 'live send check'}
 }finally{
  if(Test-Path -LiteralPath $harness){Remove-Item -LiteralPath $harness -Force -ErrorAction SilentlyContinue}

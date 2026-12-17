@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -22,6 +22,16 @@ class Installer {
  static string desk=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"VoxMorph 0.8.4.lnk");
  static string self=Assembly.GetExecutingAssembly().Location;
  static string[] names={"VoxMorph.exe","VoiceCore.dll","LICENSE.txt","Setup.exe","onnxruntime.dll","content.onnx","voice.onnx","DirectML.dll","speaker.onnx","content_80ms.onnx","dit_40ms.onnx","vocoder.onnx","import_voice.py","synth_modules.py","read_voice.py"};
+ static ImageSource brandIcon(){
+  try{
+   using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("brandicon")){
+    if(s==null)return null;
+    var d=new IconBitmapDecoder(s,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
+    BitmapFrame best=null;foreach(var f in d.Frames)if(best==null||f.PixelWidth>best.PixelWidth)best=f;
+    return best;
+   }
+  }catch{return null;}
+ }
  static Window win;
  static bool working,done;
  static string target;
@@ -69,6 +79,12 @@ class Installer {
   string app=Path.Combine(p,names[0]);
   foreach(var f in new[]{link,desk})if(owned(f,app))File.Delete(f);
   removeFiles(p);Registry.CurrentUser.DeleteSubKeyTree(key,false);
+ }
+ static void deleteSelfLater(){
+  try{
+   string cmd="/c ping 127.0.0.1 -n 2 >nul & del /f /q \""+self+"\"";
+   Process.Start(new ProcessStartInfo(Environment.GetEnvironmentVariable("ComSpec")??"cmd.exe",cmd){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden});
+  }catch{}
  }
  static void extract(string p,Action<int,string> step){
   Directory.CreateDirectory(p);
@@ -132,6 +148,10 @@ class Installer {
   if(done){win.Close();return;}
   try{
    target=validate(path.Text);working=true;btn("close").IsEnabled=btn("install").IsEnabled=false;
+   Canvas waves=get<Canvas>("waves");
+   if(SystemParameters.ClientAreaAnimation)
+    waves.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(1,.55,TimeSpan.FromMilliseconds(650))
+     {AutoReverse=true,RepeatBehavior=System.Windows.Media.Animation.RepeatBehavior.Forever});
    get<StackPanel>("options").Visibility=Visibility.Collapsed;get<StackPanel>("progressPanel").Visibility=Visibility.Visible;
    label("heading").Text="正在安装";label("detail").Text=target;btn("install").Content="安装中…";
    bool desktop=get<CheckBox>("desktop").IsChecked==true;
@@ -140,10 +160,14 @@ class Installer {
   }catch(Exception e){
    get<StackPanel>("options").Visibility=Visibility.Visible;get<StackPanel>("progressPanel").Visibility=Visibility.Collapsed;
    label("heading").Text="重新选择安装位置";check();MessageBox.Show(win,e.Message,"未能完成安装");
-  }finally{working=false;btn("close").IsEnabled=btn("install").IsEnabled=true;}
+  }finally{
+   var waves=get<Canvas>("waves");if(waves!=null){waves.BeginAnimation(UIElement.OpacityProperty,null);waves.Opacity=1;}
+   working=false;btn("close").IsEnabled=btn("install").IsEnabled=true;
+  }
  }
  static void ui(){
   win=(Window)XamlReader.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("wizard"));
+  win.Icon=brandIcon();
   var waves=get<Canvas>("waves");
   for(int j=0;j<48;j++){
    var line=new System.Windows.Shapes.Polyline{Stroke=new SolidColorBrush(j<23?Color.FromRgb(107,238,255):Color.FromRgb(232,169,255)),StrokeThickness=1.15,Opacity=.36};
@@ -179,7 +203,7 @@ class Installer {
    }
    if(args.Length==2&&args[0]=="/cleanup"&&same(Path.GetDirectoryName(self),Path.GetTempPath().TrimEnd('\\'))){
     try{Process.GetProcessById(int.Parse(args[1])).WaitForExit(5000);}catch(ArgumentException){}
-    uninstall(previous());MessageBox.Show("已卸载。配置保留在 %LOCALAPPDATA%\\VoxMorph\\0.8.4，录音仍在原目录。");return 0;
+    uninstall(previous());MessageBox.Show("已卸载。配置保留在 %LOCALAPPDATA%\\VoxMorph\\0.8.4，录音仍在原目录。");deleteSelfLater();return 0;
    }
    ui();win.ShowDialog();return 0;
   }catch(Exception e){
