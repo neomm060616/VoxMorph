@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -71,8 +71,8 @@ partial class MainWindow:Window {
  JavaScriptSerializer json=new JavaScriptSerializer();
  Dictionary<string,float[]> defaults=new Dictionary<string,float[]>{
  {"自然男声",new float[]{-3,-2,90,1,1,0,1}},{"清晰通话",new float[]{2,1,75,1,1,2,1}},{"低沉旁白",new float[]{-5,-3,95,0,1,1,1}}};
- string[] titles={"变声台","设备与路由","设置与诊断","调音工作台"};
- string[] icons={"\uE9D9","\uE7F4","\uE713","\uE9E9"};
+ string[] titles={"变声台","设备与路由","设置与诊断","调音工作台","混音台"};
+ string[] icons={"\uE9D9","\uE7F4","\uE713","\uE9E9","\uE9F3"};
  class Device {
  public int index;public string name,id;public bool cable,vm;
  public override string ToString(){return name;}
@@ -164,7 +164,7 @@ partial class MainWindow:Window {
   var card=box(stack(h,gap(9),sub,gap(32),title("账号"),gap(9),box(row("38 *",icon("\uE77B","sub"),name),"field",11),gap(28),title("密码"),gap(9),box(row("38 * 38",icon("\uE72E","sub"),new Grid{Children={pw,show}},eye),"field",11),text,go),"card",36);
   card.Width=544;card.VerticalAlignment=V.Center;card.HorizontalAlignment=H.Center;Content=card;
  }
- void logout(){closeExternal();stop();aiMode=refMode=false;forgetClips();File.Delete(session);logged=false;page=0;render();}
+ void logout(){stop();closeExternal();aiMode=refMode=false;forgetClips();File.Delete(session);logged=false;page=0;render();}
  List<Device> devices(int input){
   var result=new List<Device>();var sb=new StringBuilder(512);
   for(int i=0;endpoint(input,i,sb,0)!=0;i++){
@@ -187,27 +187,31 @@ partial class MainWindow:Window {
   readback=i.FirstOrDefault(x=>x.cable);
   hasCable=readback!=null&&outputs.Any(x=>x.cable);
   if(!hasCable)outputs.RemoveAll(x=>x.cable);
-  mic=pick(inputs,conf.current.mic??inputs.Where(x=>x.name.Contains("Realtek")).Select(x=>x.id).FirstOrDefault());
-  dest=pick(outputs,conf.current.output??outputs.Where(x=>x.cable||!x.vm).Select(x=>x.id).FirstOrDefault());
+  mic=conf.current.mic==""?null:pick(inputs,conf.current.mic??inputs.Where(x=>x.name.Contains("Realtek")).Select(x=>x.id).FirstOrDefault());
+  dest=conf.current.output==""?null:pick(outputs,conf.current.output??outputs.Where(x=>x.cable||!x.vm).Select(x=>x.id).FirstOrDefault());
   if(string.IsNullOrEmpty(conf.current.output)&&dest!=null&&dest.vm)dest=null;
-  head=routed?pick(heads,conf.current.head):dest;
+  head=routed?(conf.current.head==""?null:pick(heads,conf.current.head)):dest;
   publication=publications.FirstOrDefault(x=>x.id==conf.publishId);
   if(scanned&&mic!=null&&dest!=null)sync();
   if(!scanned){needScan=true;error="无法枚举音频设备，请检查 Windows 音频服务";}
   else if(mic==null)error="未找到原麦克风，请检查连接或重新选择输入";
   else if(dest==null&&outputs.Count>0)error="原输出不可用，请重新选择设备";
-  else if(routed&&head==null&&heads.Count>0)error="耳返暂停，请另选物理耳机";
+  else if(routed&&head==null&&!string.IsNullOrEmpty(conf.current.head)&&heads.Count>0)error="耳返暂停，请另选物理耳机";
  }
- void sync(){conf.current.mic=mic==null?null:mic.id;conf.current.output=dest==null?null:dest.id;conf.current.head=head==null?null:head.id;}
+ void sync(){
+  if(mic!=null)conf.current.mic=mic.id;
+  if(dest!=null)conf.current.output=dest.id;
+  if(head!=null)conf.current.head=head.id;
+ }
  bool viaMixer{get{return dest!=null&&dest.vm;}}
  bool routed{get{return dest!=null&&(dest.cable||dest.vm);}}
  void apply(){syncMix();if(running)change(args,muted?1:0,listening?1:0,raw?1:0);}
  void stop(){
   if(running){
-   if(state!=null)state.Text="●  退出中";
+   if(state!=null)state.Text="●  退出中";publish(0);
    note("stop "+report());halt();
   }
-  routeMask=0;Array.Clear(endpoints,0,endpoints.Length);phase=blocks=0;workerMs=0;running=rec=listening=muted=raw=solo=false;
+  sendMuted=true;Array.Clear(boardMeters,0,boardMeters.Length);routeMask=0;Array.Clear(endpoints,0,endpoints.Length);phase=blocks=0;workerMs=0;running=rec=listening=muted=raw=solo=false;
   Array.Clear(metrics,0,metrics.Length);if(logged)save();
  }
  void toggle(){
@@ -218,14 +222,14 @@ partial class MainWindow:Window {
   else if(externalRvcActive)error="RVC 原窗管理设备，请先在原窗停止并关闭";
   else if(refMode&&!validId(mix)){error="请导入本人或已获授权的录音并提取音色";tab=2;page=3;}
   else if(mic==null)error="请连接并选择物理麦克风";
-  else if(dest==null&&outputs.Count>0)error="请选择输出设备，未发送";
+  else if(dest==null&&outputs.Count>0&&(!string.IsNullOrEmpty(conf.current.output)||string.IsNullOrEmpty(board.b2)))error="请选择主输出或重新选择设备";
   else if(viaMixer&&publication==null){error="请在设备页指定混音面板的最终发布麦克风";page=1;}
-  else if((error=missingEngine()).Length==0){
-   leavePreview();sync();syncMix();state.Text="●  启动中";
+  else if((error=missingEngine()).Length==0&&(error=validatePlan()).Length==0){
+   leavePreview();sendMuted=true;sync();syncMix();plan();state.Text="●  启动中";
    int h=head==null?-1:head.index,v=routed?dest.index:-1;
    int result=aiMode?startEngine(mic.index,h,v,args,Path.Combine(rootDir,"onnxruntime.dll"),refMode?refDir:modelDir):start(mic.index,h,v,args);
-   if(result!=0){error=new[]{"","无法打开 "+mic+"，请检查权限或占用","监听设备不可用 · "+head,"输出设备被占用或不可用 · "+dest,"音频流未启动，请检查设备占用","AI 线程创建失败"}[result];needScan=result<5;note("start error="+result);}
-   else{running=true;note("start "+kind+" 48000 mono "+mic+" / "+head+" / "+dest+" / "+targetMic+" "+json.Serialize(args));}
+   if(result!=0){error=openError(result);needScan=result==1||result==4||result>=10;note("start error="+result);}
+   else{running=true;note("start "+kind+" 48000 mono-stereo "+mic+" / "+head+" / "+dest+" / "+targetMic+" "+json.Serialize(args));}
   }
   render();
  }
@@ -242,7 +246,7 @@ partial class MainWindow:Window {
   if(running){
    stats(metrics);routeMask=routeState(endpoints);
    if(aiMode)phase=aiStatus(out workerMs,out blocks);
-   if(metrics[4]>0){int code=(int)metrics[4];error="已静音 · "+faultText(code);needScan=code<6||(code>=9&&code<=11);stop();render();return;}
+   if(metrics[4]>0){matrixRead(boardMeters);int code=(int)metrics[4];error="已静音 · "+faultText(code);needScan=code<6||(code>=9&&code<=11);stop();render();return;}
    if(rec&&metrics[8]>0){finish();rec=false;error="录音已停止，磁盘写入错误";render();}
    if(++ticks%10==0)note(report());
   }
@@ -256,6 +260,7 @@ partial class MainWindow:Window {
    latency.Text=running&&(!aiMode||blocks>0)?(aiMode?workerMs:metrics[2]).ToString("F2")+" ms":"未测量";
   }
   if(page==3)updateBench();
+  tickMatrix();
   if(page==2)diag.Text="设备占用     "+(externalRvcActive?"RVC 原窗":running?kind:"无内置会话")+"\n"+(running&&routed?"虚拟输出     "+outputMode()+"\n":"")+"欠载次数     "+(metrics[10]+metrics[16])+"\n录音丢块     "+metrics[5]+"\n队列深度     "+metrics[11]+" / "+metrics[17]+"\n时钟修正     "+metrics[13]+" / "+metrics[19]+" ppm\n内部 P50 / P95   "+metrics[22].ToString("F2")+" / "+metrics[23].ToString("F2")+" ms\n本机虚拟麦克风 P95    未测量";
  }
 

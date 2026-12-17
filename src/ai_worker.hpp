@@ -77,7 +77,7 @@ struct AiWorker {
   fill_n(b.out,b.n,0.f);
   if(state==1)return true;
   Packet a;a.pts=b.pts;a.n=b.n;
-  if(sourceMuted()||!preGain){fill_n(a.data,b.n,0.f);discardUntil=b.pts+b.n;}
+  if(sourceMuted()||!preGain||micStripOff){fill_n(a.data,b.n,0.f);discardUntil=b.pts+b.n;}
   else copy_n(b.in,b.n,a.data);
   if(!input.put(a)){fault=8;return false;}
   consumed+=b.n;

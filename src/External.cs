@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Text;
 using System.Linq;
@@ -29,7 +29,7 @@ partial class MainWindow {
    string link=Path.Combine(rootDir,"RvcWindow.local.txt");
    if(File.Exists(link)&&new FileInfo(link).Length<=1024)adjacent=File.ReadAllText(link,Encoding.UTF8).Trim();
    if(!localFolder(adjacent)){
-    using(var r=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoiceChangerOffline060"))
+    using(var r=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoiceChangerOffline070"))
      if(r!=null)adjacent=r.GetValue("RvcWindow") as string;
    }
    if(localFolder(adjacent)&&checkGui(adjacent)=="")conf.rvcGuiRoot=adjacent;
@@ -253,35 +253,6 @@ partial class MainWindow {
   if(address==IntPtr.Zero)throw new EntryPointNotFoundException();
   return (TFunc)(object)Marshal.GetDelegateForFunctionPointer(address,typeof(TFunc));
  }
- void disconnectVm(){
-  if(vmDll==IntPtr.Zero)return;
-  try{if(vmLogin)vmFunction<VmCall>("VBVMR_Logout")();}catch{}
-  vmLogin=false;FreeLibrary(vmDll);vmDll=IntPtr.Zero;
- }
- string vmReadVersion(){
-  uint model,ver;
-  if(vmFunction<VmRead>("VBVMR_GetVoicemeeterType")(out model)!=0||
-     vmFunction<VmRead>("VBVMR_GetVoicemeeterVersion")(out ver)!=0||model<1||model>3)throw new InvalidDataException();
-  return "只读连接 · "+new[]{"","Standard","Banana","Potato"}[model]+" "+new Version((int)(ver>>24),(int)(ver>>16&255),(int)(ver>>8&255),(int)(ver&255));
- }
- void connectVm(){
-  if(vmLogin){disconnectVm();vmInfo="";render();return;}
-  try{
-   var dir=vmFolder();
-   if(dir=="")throw new FileNotFoundException();
-   var file=Path.Combine(dir,"VoicemeeterRemote64.dll");
-   if(!File.Exists(file))throw new FileNotFoundException();
-   vmDll=LoadLibraryEx(file,IntPtr.Zero,0x900); // Only DLL directory and System32.
-   if(vmDll==IntPtr.Zero)throw new DllNotFoundException();
-   vmFunction<VmCall>("VBVMR_Logout");
-   int result=vmFunction<VmCall>("VBVMR_Login")();
-   vmLogin=result==0||result==1;
-   if(result!=0)throw new InvalidOperationException();
-   vmInfo=vmReadVersion();note("Voicemeeter "+vmInfo);
-  }catch(FileNotFoundException){disconnectVm();vmInfo="缺少官方 Remote64，仍可使用原窗";}
-  catch{disconnectVm();vmInfo="连接失败 · 请先打开官方面板再重试";}
-  render();
- }
  void pollExternal(){
   if(ownedRvc!=null&&!alive(ownedRvc)){
    int code=-1;try{code=ownedRvc.ExitCode;}catch{}
@@ -302,12 +273,12 @@ partial class MainWindow {
   bool activeNow=externalRvcActive;
   if(hadRvc&&!activeNow&&lastRvc=="")lastRvc="外部原窗已退出";
   if(activeNow&&!hadRvc)lastRvc="";
-  if(page==1||vmLogin)vmRunning=vmInstance(false);
+  if(page==1||page==4||vmLogin)vmRunning=vmInstance(false);
   if(vmInfo=="已请求打开官方面板"){
    if(vmRunning!="")vmInfo="";
    else if((DateTime.UtcNow-vmRequest).TotalSeconds>10)vmInfo="未检测到面板，请检查安装";
   }
-  if(vmLogin)try{vmInfo=vmReadVersion();}catch{disconnectVm();vmInfo="已断开 · 请重试连接";}
+  if(running&&!sendMuted&&usesVm()&&vmInstance(false)=="")lockSend("混音器已退出，请检查发布端");
   string summary=externalRvcStatus+"|"+vmRunning+"|"+vmInfo;
   bool changed=activeNow!=hadRvc||lastSummary!=""&&lastSummary!=summary||page==1&&lastSummary==""&&vmRunning!="";
   hadRvc=activeNow;lastSummary=summary;
@@ -330,11 +301,11 @@ partial class MainWindow {
    !string.IsNullOrEmpty(conf.vmPanel)?"原路径已失效，请重新选择":hasCable?"可选，未安装 · 可直连 VB-CABLE":"可选，未检测到安装",15,"sub");
   vmState.ToolTip=panel;
   var show=btn("打开官方面板",showVm,"accent");show.IsEnabled=installed;
-  var connect=btn(vmLogin?"断开连接":"只读连接",connectVm);connect.IsEnabled=installed||vmLogin;
+  var connect=btn(remote!=null?"断开连接":"连接控制",connectVm);connect.IsEnabled=installed||remote!=null;
   return box(stack(row("166 * 115 8 160 8 114",title("RVC 原窗"),status,choose,null,rvcLaunchButton(),null,end),
    gap(7),saved,gap(5),T(local?"RVC 2.3.260718 本机适配版 · PM 可直接使用，索引可选。设备和发送由原窗管理。":"原窗管理输入与输出。选可信的 .pth 和 .index，路径仅用英文、数字。直连请选择 CABLE Input。",14,"sub"),
    line(),row("166 * 115 8 160 8 114",title("Voicemeeter"),vmState,btn("选择面板",pickVm),null,show,null,connect),
-   gap(7),T("混音路线请在官方面板将指定虚拟输入送到目标总线，通话应用选择该总线的录音端。只读连接仅查询版本。",14,"sub")));
+   gap(7),T("混音路线请在官方面板将指定虚拟输入送到目标总线，通话应用选择该总线的录音端。双向同步请到混音台的官方通道页。",14,"sub")));
  }
 }
 

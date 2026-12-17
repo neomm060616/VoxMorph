@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -19,13 +19,14 @@ partial class MainWindow {
  [DllImport(dll)] static extern int checkState([Out]float[] data);
  Mix mix {get{return refMode?conf.reference:aiMode?conf.ai:conf.current.mix;}}
  Mix cloneMix(Mix m){return json.Deserialize<Mix>(json.Serialize(m));}
- bool sendMuted,freezeMeters;
+ bool sendMuted=true,freezeMeters;
  TextBlock pathStatus,checkInput,checkEngine,checkCable,backend;
  TextBlock[] db=new TextBlock[4];
  Border[] bars=new Border[4];
  float[] taps=new float[8],seen=new float[3];
  void syncMix(){
   var m=mix;
+  syncConsole();
   configure(m.k,refMode?m.id:null,aiMode&&!refMode?m.index:null);
   mixSettings(new[]{m.input,m.send,m.ear,m.pitch,m.gate,m.chunk,m.blend},sendMuted?1:0);
  }
@@ -56,21 +57,22 @@ partial class MainWindow {
   if(tab!=1)return stack(top,gap(),tab==0?parameterPane():referencePane());
   backend=T("",15,"primary",true);
   var compare=btn(raw?"切回效果":"试听原声",()=>{raw=!raw;apply();render();},raw?"selected":"");compare.IsEnabled=listening;
-  var send=btn(sendMuted?"恢复发送":"发送静音",()=>{sendMuted=!sendMuted;syncMix();render();},sendMuted?"selected":"");
-  send.IsEnabled=routed&&!externalRvcActive;
+  var send=btn(sendMuted?"开启外发":"关闭外发",sendSwitch,sendMuted?"selected":"");
+  send.IsEnabled=running&&hasSend()&&!externalRvcActive;
   var mixer=box(stack(row("* * 138",title("电平与混音"),backend,btn(freezeMeters?"恢复电平":"暂停电平",()=>{freezeMeters=!freezeMeters;render();},"accent")),line(),
    row("* 28 * 28 * 28 *",
     strip(0,"01   麦克风输入",fader("输入增益",m.input,-60,12,"dB",x=>m.input=x)),null,
     strip(1,"02   变声后",knob("后级",-18,12,2,"dB",true)),null,
-    strip(2,"03   虚拟麦克风发送",fader("发送音量",m.send,-60,12,"dB",x=>m.send=x)),null,
-    strip(3,"04   耳返",fader("耳返音量",m.ear,-60,12,"dB",x=>m.ear=x))),gap(6),
+    strip(2,"03   B1 电平 · 外发总增益",fader("发送音量",m.send,-60,12,"dB",x=>m.send=x)),null,
+    strip(3,"04   A1 电平 · 监听总增益",fader("耳返音量",m.ear,-60,12,"dB",x=>m.ear=x))),gap(6),
    row("* 28 * 28 * 28 *",flag("输入静音",0),null,flag("变声后静音",1),null,send,null,row("* 6 *",listenButton(),null,compare))));
   pathStatus=T("",15,"sub");checkInput=T("",16);checkEngine=T("",16);checkCable=T("",16);
   var check=btn("试音并检查送麦",delegate{
    if(!running){error="请先开始变声";return;}
    if(muted){error="请先在变声台解除全局静音";return;}
    if(viaMixer){error="混音路线请在官方面板和最终发布端确认";return;}
-   if(!routed||sendMuted||mix.send<=-60||mix.input<=-60||mix.k[0]!=0||mix.k[1]!=0){error="请选 CABLE Input 并解除静音，调高发送音量";return;}
+   if(!routed||!openBus(3)||sendMuted||mix.send<=-60||mix.input<=-60||mix.k[0]!=0||mix.k[1]!=0){error="请选 CABLE Input 并解除静音，调高发送音量";return;}
+   if(((int)board.channels[1][4]&8)==0||board.channels[1][2]!=0){error="请先将变声通道送入 B1";return;}
    if(aiMode&&phase<3){error="请等模型加载完毕";return;}
    if(checkState(seen)==1)return;
    error=beginCheck()==0?"无法启动读回，请检查 CABLE Output":"";

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -14,10 +14,11 @@ partial class MainWindow {
  string outputMode(){return (routeMask&16)==0?"未打开":(routeMask&8)!=0?"独占":"共享";}
  string routeText(){
   if(externalRvcActive)return "设备由 RVC 原窗管理";
+  if(!routed&&running&&!string.IsNullOrEmpty(board.b2))return "B2 · "+busInfo(4);
   if(!routed)return dest==null?"仅本地录音":"仅本机监听和录音";
   string name=viaMixer?"Voicemeeter":"CABLE Input";
   if(!running)return name+" · 未启动";
-  if(muted||sendMuted||mix.send<=-60||mix.k[0]>0||mix.k[1]>0||mix.input<=-60)return name+" · 已静音";
+  if(muted||sendMuted||mix.send<=-60||board.cuts[3]||board.gains[3]<=-60)return name+" · 已静音";
   if(aiMode&&phase<3)return name+" · 预热静音";
   if((routeMask&2)==0||endpoints[4]>500||metrics[3]==0)return name+" · 等待音频";
   return name+" · 写入中 / "+outputMode();
@@ -68,16 +69,23 @@ partial class MainWindow {
  }
  void loadPreferences(){
   var legacy=Path.Combine(home,"preferences.json");
-  var source=File.Exists(cfg)?cfg:legacy;
+  var prev=Path.Combine(home,"preferences-v060.json");
+  var source=File.Exists(cfg)?cfg:File.Exists(prev)?prev:legacy;
   if(!File.Exists(source))return;
   try{
+   if(source!=cfg)File.Copy(source,source+".before-070-"+Guid.NewGuid().ToString("N")+".bak",false);
    var data=json.Deserialize<Config>(File.ReadAllText(source));
    if(data==null||data.current==null||data.presets==null||data.refs==null||data.voices==null)throw new InvalidDataException();
    validatePreset(data.current);
    foreach(var x in data.presets.Values)validatePreset(x);
    foreach(var x in data.refs.Values.Concat(data.voices.Values).Concat(new[]{data.ai,data.reference}))validateMix(x);
    if(data.current.engine!="DSP"||data.presets.Values.Any(x=>x.engine!="DSP"))throw new InvalidDataException();
+   validateBoard(data.board);
+   if(data.scenes==null)throw new InvalidDataException();
+   foreach(var pair in data.scenes){validateName(pair.Key);validateScene(pair.Value);}
+   if(!factory.Contains(data.scene)&&!data.scenes.ContainsKey(data.scene??""))data.scene="自定义";
    conf=data;
+   if(source!=cfg)save();
   }catch{canSave=false;}
  }
  bool prepareExternal(){
@@ -106,6 +114,7 @@ partial class MainWindow {
   return aiMode?"推理中":"采集中";
  }
  string faultText(int code){
+  if((code==3||code==10||code==11)&&boardMeters[38]>=0&&boardMeters[38]<5)return buses[(int)boardMeters[38]]+" 中断或缓冲异常，已关闭所有输出";
   switch(code){
    case 1:return "设备中断或未收到采样，请检查 "+mic+" 与 "+dest+" 后重新检测";
    case 2:return "处理结果异常，已关闭发送和耳返";

@@ -1,0 +1,262 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Controls;
+using System.Windows.Input;
+using F=System.Windows.FrameworkElement;
+using V=System.Windows.VerticalAlignment;
+
+partial class MainWindow {
+ Action refreshBoard;
+ int boardView,fxChannel;
+ double stripOffset,channelY,masterY;
+ DateTime cpuTime=DateTime.UtcNow;
+ TimeSpan cpuUsed=TimeSpan.Zero;
+ double cpuPercent=-1;
+ readonly string[] monitorModes={"按路由监听","只听原声","只听变声"};
+ Button miniButton(string caption,Action click,bool active=false){
+  var b=btn(caption,click,active?"selected":"");
+  b.FontSize=14;b.MinHeight=30;b.Padding=new Thickness(6,4,6,4);
+  return b;
+ }
+ F meterBar(int id,List<Action> refresh,bool compact=false){
+  var g=new Grid{Height=8,Background=color("line"),ClipToBounds=true};
+  var gradient=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,0)};
+  foreach(var entry in new[]{new{p=0d,c="#19B888"},new{p=.76,c="#19B888"},new{p=.761,c="#F0AE3D"},new{p=.937,c="#F0AE3D"},new{p=.938,c="#E2525D"},new{p=1d,c="#E2525D"}})
+   gradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(entry.c),entry.p));
+  g.Children.Add(new Border{Background=gradient});
+  var cover=new Border{Background=color("line"),HorizontalAlignment=HorizontalAlignment.Right};
+  var hold=new Border{Width=2,HorizontalAlignment=HorizontalAlignment.Left,Background=color("ink")};
+  g.Children.Add(cover);g.Children.Add(hold);
+  var text=T("",12,"sub");float peak=0;DateTime until=DateTime.MinValue,clipped=until;
+  refresh.Add(()=>{
+   var now=DateTime.UtcNow;
+   float rms=running?(float)boardMeters[2*id]:0,v=running?(float)boardMeters[2*id+1]:0;
+   if(!running){peak=0;until=clipped=DateTime.MinValue;}
+   if(v>=peak||now>until){peak=v;until=now.AddMilliseconds(950);}
+   if(v>=.99999f)clipped=now.AddSeconds(2);
+   Func<float,double> width=x=>g.ActualWidth*Math.Min(1,Math.Max(0,1+Math.Log10(Math.Max(.001f,x))/3));
+   cover.Width=Math.Max(0,g.ActualWidth-width(rms));hold.Margin=new Thickness(Math.Max(0,width(peak)-2),0,0,0);
+   hold.Visibility=peak>0?Visibility.Visible:Visibility.Hidden;
+   text.Text=now<clipped?"削波 · 请降低增益":compact?"峰值 "+decibel(peak)+" dBFS":decibel(rms)+"   峰 "+decibel(peak)+" dBFS";
+   text.Foreground=color(now<clipped?"bad":"sub");
+  });
+  return stack(g,gap(3),text);
+ }
+ // Stock vertical Slider template retains keyboard input and a real dB scale.
+ F stripFader(float valDb,Action<float> assign,bool bus=false){
+  var s=new Slider{Minimum=-60,Maximum=12,Value=valDb,SmallChange=.1,LargeChange=1,IsMoveToPointEnabled=true,TickFrequency=.1,IsSnapToTickEnabled=true,Style=null};
+  var n=editBox(valDb.ToString("0.0"),7);n.FontSize=14;n.Height=28;n.HorizontalContentAlignment=HorizontalAlignment.Center;
+  Action commit=()=>{
+   float v;
+   if(float.TryParse(n.Text,out v)&&v>=-60&&v<=12)s.Value=Math.Round(v,1);
+   n.Text=s.Value.ToString("0.0");
+  };
+  n.LostKeyboardFocus+=delegate{commit();};
+  n.KeyDown+=(o,e)=>{if(e.Key==Key.Enter){commit();e.Handled=true;}};
+  s.ValueChanged+=delegate{n.Text=s.Value.ToString("0.0");assign((float)s.Value);};
+  s.MouseDoubleClick+=delegate{s.Value=0;};
+  s.ToolTip="−60 到 +12 dB，双击归零";
+  if(bus)return row("* 6 58 4 22",s,null,n,null,T("dB",12,"sub"));
+  s.Orientation=Orientation.Vertical;s.Height=162;s.Width=35;
+  var scale=new Canvas{Height=162,Width=40};
+  foreach(int tick in new[]{12,0,-12,-24,-36,-48,-60}){
+   var mark=T(tick>0?"+"+tick:tick.ToString(),12,tick==0?"primary":"sub");
+   Canvas.SetTop(mark,(12-tick)*146/72.0);Canvas.SetLeft(mark,1);scale.Children.Add(mark);
+  }
+  var zero=miniButton("0 dB",()=>s.Value=0);zero.ToolTip="恢复 0 dB";
+  return stack(row("* 38 42 *",null,s,scale,null),gap(5),row("* 4 22 6 54",n,null,T("dB",12,"sub"),null,zero));
+ }
+ F devicePicker(IEnumerable<Device> list,string current,Action<string> select,bool empty=true){
+  var items=list.ToList();
+  if(empty)items.Insert(0,new Device{name="不使用",id="",index=-1});
+  var picked=items.FirstOrDefault(d=>d.id==(current??""));
+  if(picked==null){picked=new Device{name="设备缺失 · 请重选",index=-1,id=current};items.Add(picked);}
+  var c=combo(items,picked,x=>{leavePreview();select(x.id);sync();error="";editRoute();});
+  c.IsEnabled=!running&&!externalRvcActive;c.Height=33;c.ToolTip=running?"停止后可更换":picked.name;
+  return c;
+ }
+ void pickTrack(int index){
+  var choose=new Microsoft.Win32.OpenFileDialog{Title="选择本地音频",Filter="WAV / MP3 / FLAC|*.wav;*.mp3;*.flac"};
+  if(choose.ShowDialog(this)!=true)return;
+  if(!localFolder(Path.GetDirectoryName(choose.FileName))){error="请选择本机文件";return;}
+  if(index==0)board.music=choose.FileName;else board.effect=choose.FileName;
+  editRoute();
+ }
+ F sourceBox(int i,List<Action> actions){
+  if(i==0)return devicePicker(inputs,mic==null?conf.current.mic:mic.id,id=>mic=byId(inputs,id),false);
+  if(i==1){
+   var engines=new[]{"低延迟 DSP","内置 RVC","参考音色"};
+   var picker=combo(engines,engines[refMode?2:aiMode?1:0],x=>selectEngine(x!=engines[0],x==engines[2]));
+   picker.Height=33;picker.IsEnabled=!running&&!externalRvcActive;return picker;
+  }
+  if(i==2)return devicePicker(heads,board.loop,id=>board.loop=id);
+  int index=i-3;string file=index==0?board.music:board.effect;
+  var load=miniButton(string.IsNullOrEmpty(file)?"选文件":Path.GetFileName(file),()=>pickTrack(index));
+  load.ToolTip=string.IsNullOrEmpty(file)?"播放本地 WAV、MP3 或 FLAC":file;
+  load.Content=T((string)load.Content,14);
+  var clear=miniButton("×",()=>{if(index==0)board.music="";else board.effect="";editRoute();});
+  clear.ToolTip="移除文件";clear.IsEnabled=!string.IsNullOrEmpty(file);
+  var source=row("* 4 30",load,null,clear);source.IsEnabled=!running&&!externalRvcActive;source.Height=33;
+  return source;
+ }
+ F trackKeys(int i,List<Action> refresh){
+  if(i<3)return T(i==0?"仅可直听 · 禁止直发":i==1?"来自麦克风 · "+kind:"独立播放端环回",13,"sub");
+  int id=i-3;
+  var startKey=miniButton("播放",()=>transport(id,boardMeters[35+id]>=2?2:1,board.repeat&&id==0?1:0));
+  var pause=miniButton("暂停",()=>transport(id,0,0));
+  var extra=id==0?miniButton("循环",()=>{board.repeat=!board.repeat;if(running)transport(0,3,board.repeat?1:0);render();},board.repeat):miniButton("重播",()=>transport(id,2,0));
+  refresh.Add(()=>{
+   int v=(int)boardMeters[35+id];
+   startKey.Content=v==4?"重试":v==2||v==5?(id==1?"播放中":"重播"):v==3?"再播":"播放";
+   startKey.IsEnabled=running&&v>0&&!(id==1&&(v==2||v==5));pause.IsEnabled=running&&(v==2||v==5);
+   if(id==1)extra.IsEnabled=running&&v>0;
+  });
+  return row("* 3 * 3 *",startKey,null,pause,null,extra);
+ }
+ F stripCard(int i,List<Action> actions){
+  float[] v=board.channels[i];
+  var labelBox=editBox(board.names[i],24);labelBox.ToolTip="编辑通道名称，回车保存";
+  Action rename=()=>{string name=labelBox.Text.Trim();if(name!="")board.names[i]=name;labelBox.Text=board.names[i];save();};
+  labelBox.LostKeyboardFocus+=delegate{rename();};
+  labelBox.KeyDown+=(o,e)=>{if(e.Key==Key.Enter)rename();};
+  Action<int> flip=k=>{v[k]=v[k]==0?1:0;if(k==2&&!sendMuted)lockSend("通道静音已变更，请重新确认发送");syncConsole();render();};
+  var fx=miniButton(v[5]>0?"效果开":"旁路",()=>flip(5),v[5]>0);
+  var open=miniButton("调节",()=>{fxChannel=i;boardView=1;render();});
+  var pan=new Slider{Minimum=-100,Maximum=100,Value=v[1],IsSnapToTickEnabled=true,TickFrequency=1,IsMoveToPointEnabled=true,Height=26};
+  var panText=T("",13,"sub");
+  Action changePan=()=>{v[1]=(float)pan.Value;panText.Text=v[1]==0?"居中":(v[1]<0?"左 ":"右 ")+Math.Abs(v[1]);};
+  changePan();pan.ValueChanged+=delegate{changePan();syncConsole();};pan.MouseDoubleClick+=delegate{pan.Value=0;};
+  var routes=new StackPanel{Orientation=Orientation.Horizontal};
+  for(int j=0;j<5;j++){
+   int b=j,bit=1<<j;
+   var key=miniButton(buses[j],()=>{v[4]=(int)v[4]^bit;if(b<3){syncConsole();save();render();}else editRoute();},((int)v[4]&bit)!=0);
+   key.Width=30;key.Padding=new Thickness(1);key.Margin=new Thickness(0,0,3,0);
+   if(i==0&&b>=3){key.IsEnabled=false;key.ToolTip="原声禁止直发";ToolTipService.SetShowOnDisabled(key,true);}
+   else key.ToolTip="分配到 "+buses[j]+"，需对应总线已选设备";
+   routes.Children.Add(key);
+  }
+  var playback=trackKeys(i,actions);playback.Height=33;
+  var body=stack(row("30 *",T("0"+(i+1),14,"primary",true),labelBox),gap(6),sourceBox(i,actions),gap(4),playback,gap(6),
+   row("* 5 64",fx,null,open),gap(10),meterBar(i,actions),gap(4),
+   stripFader(v[0],x=>{v[0]=x;syncConsole();}),gap(9),row("35 * 43",T("声像",13,"sub"),pan,panText),gap(5),
+   row("* 5 *",miniButton("静音",()=>flip(2),v[2]>0),null,miniButton("独听",()=>flip(3),v[3]>0)),gap(9),routes);
+  var card=box(body,"card",11);card.Width=189;card.Margin=new Thickness(0,0,9,0);
+  return card;
+ }
+ F masterCard(int i,List<Action> actions){
+  string id=i==0?head==null?conf.current.head??"":head.id:i==1?board.a2:i==2?board.a3:i==3?routed?dest.id:dest==null?conf.current.output??"":"":board.b2;
+  var picker=devicePicker(i<3?heads:sends,id,x=>{
+   if(i==0){head=byId(heads,x);if(!routed)dest=head;conf.current.head=x;if(!routed)conf.current.output=x;}
+   else if(i==1)board.a2=x;
+   else if(i==2)board.a3=x;
+   else if(i==3){dest=byId(sends,x)??head;conf.current.output=dest==null?"":dest.id;publication=null;conf.publishId="";}
+   else{board.b2=x;board.publish2="";}
+  },i!=0||routed);
+  var target=targets()[i];F final=null;
+  if(i>=3&&target!=null){
+   if(target.vm)final=stack(gap(4),T("最终发布端 · 未确认",13,"sub"),
+    devicePicker(publications,i==3?conf.publishId:board.publish2,x=>{if(i==3){conf.publishId=x;publication=byId(publications,x);}else board.publish2=x;}));
+   else final=T("目标应用选 CABLE Output",13,"sub");
+  }
+  var stateText=T("",13,"sub");
+  actions.Add(()=>{stateText.Text=busInfo(i);stateText.Foreground=color(stateText.Text=="写入中"?"ok":"sub");});
+  var cut=miniButton(board.cuts[i]?"已静音":"静音",()=>{board.cuts[i]=!board.cuts[i];if(i<3){syncConsole();save();render();}else editRoute();},board.cuts[i]);
+  string tag=new[]{"耳机","扬声器","备用","通话","直播"}[i];
+  float original=board.gains[i];
+  return pad(box(stack(row("* 70 65",T(buses[i]+"  "+tag,15,"ink",true),stateText,cut),gap(5),picker,final,gap(5),
+   stripFader(original,x=>{board.gains[i]=x;syncConsole();},true),gap(4),meterBar(5+i,actions,true)),"card",11),0,0,0,8);
+ }
+ F mixSurface(List<Action> refresh){
+  var strips=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=V.Top};
+  var masters=stack();
+  for(int i=0;i<5;i++){strips.Children.Add(stripCard(i,refresh));masters.Children.Add(masterCard(i,refresh));}
+  var channelScroll=new ScrollViewer{Content=strips,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+  var masterScroll=new ScrollViewer{Content=masters,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+  channelScroll.ScrollToHorizontalOffset(stripOffset);channelScroll.ScrollToVerticalOffset(channelY);
+  masterScroll.ScrollToVerticalOffset(masterY);
+  channelScroll.ScrollChanged+=(s,e)=>{stripOffset=e.HorizontalOffset;channelY=e.VerticalOffset;};
+  masterScroll.ScrollChanged+=(s,e)=>masterY=e.VerticalOffset;
+  return row("* 10 278",channelScroll,null,masterScroll);
+ }
+ F rackPane(){
+  int i=fxChannel;var v=board.channels[i];var fresh=Board.strip((int)v[4]);
+  Func<int,string,string,F> knobFx=(k,name,u)=>dial(name,v[k],k==9?.2:lower[k],upper[k],fresh[k],u,x=>{v[k]=k==9?Math.Max(.2f,x):x;syncConsole();},false,k==6||k==7||k==8||k==14);
+  var select=combo(channels,channels[i],s=>{fxChannel=Array.IndexOf(channels,s);render();});
+  var on=btn(v[5]==0?"启用效果":"旁路效果",()=>{v[5]=v[5]==0?1:0;syncConsole();render();},"accent");
+  var reset=btn("复位效果",()=>{Array.Copy(fresh,5,v,5,13);syncConsole();render();});
+  var agc=btn(v[11]==0?"自动增益 · 关":"自动增益 · 开",()=>{v[11]=v[11]==0?1:0;syncConsole();render();},v[11]>0?"selected":"");
+  var a=stack(title("滤波与参数均衡"),gap(),knobFx(6,"高通","Hz"),knobFx(7,"低通","Hz"),knobFx(8,"中心频率","Hz"),knobFx(9,"带宽 Q",""),knobFx(10,"均衡增益","dB"),knobFx(12,"去齿音","%"));
+  var b=stack(title("动态与空间"),gap(),agc,knobFx(16,"噪声门","dB"),knobFx(17,"压缩比","×"),knobFx(13,"混响","%"),knobFx(14,"延迟时间","ms"),knobFx(15,"延迟混合","%"));
+  var note=T("麦克风效果在变声前生效，声像只用于直听和麦克风录音。变声通道的效果接在工作台处理之后。0 Hz 高通、20 kHz 低通及 −80 dB 门限代表旁路。",14,"sub");
+  note.TextWrapping=TextWrapping.Wrap;
+  var rack=box(stack(row("* 10 130 10 130 10 169",select,null,on,null,reset,null,btn("引擎与多段 EQ",()=>{tab=0;go(3);})),line(),row("* 24 *",a,null,b),gap(),note));
+  rack.MinWidth=850;return rack;
+ }
+ F preferencesPane(List<Action> actions){
+  var modes=combo(monitorModes,monitorModes[board.listen],s=>{board.listen=Array.IndexOf(monitorModes,s);raw=solo=false;apply();save();render();});
+  var taps=channels.Concat(buses.Select(s=>s+" 混音")).ToArray();
+  var tap=combo(taps,taps[board.tap],s=>{board.tap=Array.IndexOf(taps,s);syncConsole();save();});
+  tap.IsEnabled=!rec;
+  var ex=btn(board.exclusive?"优先独占":"共享模式",()=>{board.exclusive=!board.exclusive;save();render();});
+  ex.IsEnabled=!running;
+  var info=T("录音在总线推子和静音之后、外发与耳返总开关之前取样。选麦克风会单独录制变声前的声音。独听只影响 A 总线。系统声请选择独立播放端，避免采入本机监听或通话声音。",15,"sub");info.TextWrapping=TextWrapping.Wrap;
+  var msg=T("",14,"sub");
+  var record=btn(rec?"停止录音":"开始录音",recordToggle);record.IsEnabled=running;
+  var buttons=stack(title("监听与录音"),line(),row("148 * 12 134",T("监听内容"),modes,null,listenButton()),gap(),
+   row("148 * 12 134",T("录音来源"),tap,null,record),gap(),row("148 * 12 134",T("VB-CABLE"),T("独占不可用时使用共享模式",14,"sub"),null,ex),line(),info,gap(),msg,
+   gap(),btn("设备与路由",()=>go(1)));
+  actions.Add(()=>msg.Text=running?"系统环回 "+(boardMeters[42]>0?"已打开":"未打开")+"    丢块 "+boardMeters[39]+"    欠载 "+boardMeters[40]+"    总线欠载 "+boardMeters.Skip(25).Take(5).Sum():"停止后再选设备，路由更改后需重新确认外发");
+  return box(buttons);
+ }
+ F consolePage(){
+  var actions=new List<Action>();showOfficial=null;
+  var statusLine=T("",14,"sub");var selection=scenePicker();
+  var startButton=miniButton(running?"停止变声":needScan?"重新检测":"开始变声",toggle);
+  startButton.IsEnabled=!externalRvcActive;
+  var kill=btn(sendMuted?"开启外发":"关闭全部外发",sendSwitch,sendMuted?"accent":"main");
+  kill.IsEnabled=running&&hasSend()&&!externalRvcActive;
+  var all=miniButton(muted?"解除静音":"全局静音",()=>{muted=!muted;if(muted)lockSend("");apply();render();},muted);
+  all.IsEnabled=running;
+  var controls=row("111 6 94 6 141",startButton,null,all,null,kill);
+  var control=ActualWidth>0&&ActualWidth<1000?(F)stack(selection,gap(4),controls):row("* 8 358",selection,null,controls);
+  var top=stack(control,gap(6),statusLine,gap(8));
+  var tabs=new[]{"通道","效果器","监听与录音","场景管理","官方通道"};
+  var list=new WrapPanel();
+  for(int j=0;j<tabs.Length;j++){
+   int idx=j;
+   list.Children.Add(pad(miniButton(tabs[j],()=>{boardView=idx;render();},idx==boardView),0,0,7,0));
+  }
+  list.Children.Add(pad(miniButton(listening?"关监听":"开监听",()=>{listening=!listening;raw=solo=false;apply();render();},listening),0,0,8,0));
+  ((Button)list.Children[list.Children.Count-1]).IsEnabled=running&&hasMonitor();
+  top.Children.Add(list);top.Children.Add(gap(9));
+  var root=new DockPanel();DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
+  remoteTab=boardView==4;
+  if(boardView==0)root.Children.Add(mixSurface(actions));
+  else{
+   var content=boardView==1?rackPane():boardView==2?preferencesPane(actions):boardView==3?scenePane():officialPane();
+   content.MinWidth=Math.Max(content.MinWidth,750);content.VerticalAlignment=V.Top;
+   var detailScroll=new ScrollViewer{Content=content,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+   content.SetBinding(FrameworkElement.WidthProperty,new System.Windows.Data.Binding("ViewportWidth"){Source=detailScroll});
+   root.Children.Add(detailScroll);
+  }
+  refreshBoard=()=>{
+   var now=DateTime.UtcNow;
+   if((now-cpuTime).TotalSeconds>=1){
+    using(var process=Process.GetCurrentProcess()){
+     var used=process.TotalProcessorTime;
+     if(cpuUsed!=TimeSpan.Zero)cpuPercent=(used-cpuUsed).TotalSeconds/(now-cpuTime).TotalSeconds/Environment.ProcessorCount*100;
+     cpuUsed=used;cpuTime=now;
+    }
+   }
+   statusLine.Text=engineInfo()+"   /   48 kHz    CPU "+(cpuPercent<0?"—":cpuPercent.ToString("0.0")+"%")+"    端到端延迟未知    外发"+(sendMuted?"关闭":"已启用")+"    "+(vmLogin?vmInfo:"Remote 未连接");
+   statusLine.ToolTip=statusLine.Text;
+   foreach(var refresh in actions)refresh();
+  };
+  return root;
+ }
+}

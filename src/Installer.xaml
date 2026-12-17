@@ -1,4 +1,4 @@
-﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="实时变声器 · 离线安装" Width="836" Height="512" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent" FontFamily="Microsoft YaHei UI" Foreground="#152343" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="实时变声器 · 离线安装" Width="836" Height="512" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent" FontFamily="Microsoft YaHei UI" Foreground="#152343" UseLayoutRounding="True">
 <Window.Resources>
 <Style TargetType="Button">
 <Setter Property="Background" Value="#F0F4FF"/><Setter Property="Foreground" Value="#305AE0"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/>
@@ -27,7 +27,7 @@
 <Grid Margin="39,54,39,34">
 <StackPanel>
 <TextBlock Name="heading" Text="安装实时变声器" FontSize="27" FontWeight="Bold"/>
-<TextBlock Name="intro" Text="仅为当前 Windows 用户安装  ·  版本 0.6.0" FontSize="14" Foreground="#697791" Margin="0,10,0,0"/>
+<TextBlock Name="intro" Text="仅为当前 Windows 用户安装  ·  版本 0.7.0（未测试）" FontSize="14" Foreground="#697791" Margin="0,10,0,0"/>
 <StackPanel Name="options" Margin="0,34,0,0">
 <Grid><TextBlock Text="安装位置" FontSize="15" FontWeight="SemiBold"/><Button Name="reset" HorizontalAlignment="Right" Background="White" Content="恢复默认" FontSize="13"/></Grid>
 <Grid Margin="0,10,0,0" Height="46">

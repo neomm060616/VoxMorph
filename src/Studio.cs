@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.IO;
 using System.Windows;
@@ -21,7 +21,7 @@ partial class MainWindow {
   if(aiMode&&phase<3)return kind+" · 预热中，静音";
   return kind+(aiMode?gpuActive()!=0?" · GPU ":" · CPU ":" · ")+(aiMode?workerMs:metrics[2]).ToString("0.00")+" ms 内部";
  }
- F dial(string caption,float value,int min,int max,float reset,string unit,Action<float> write,bool small=false,bool whole=false){
+ F dial(string caption,float value,double min,double max,float reset,string unit,Action<float> write,bool small=false,bool whole=false){
   var s=new Slider{Minimum=min,Maximum=max,Value=value,TickFrequency=whole?1:.1,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true};
   var t=new TextBox{Text=value.ToString("0.##"),Height=29,FontSize=14,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Background=color("field"),Foreground=color("ink"),BorderBrush=color("line"),CaretBrush=color("primary")};
   Action commit=()=>{double x;if(double.TryParse(t.Text,out x)&&x>=min&&x<=max)s.Value=whole?Math.Round(x):Math.Round(x,1);t.Text=s.Value.ToString("0.##");};
@@ -29,6 +29,7 @@ partial class MainWindow {
   t.TextChanged+=delegate{t.Foreground=color(t.Text==s.Value.ToString("0.##")?"ink":"bad");};
   t.KeyDown+=(o,e)=>{if(e.Key==Key.Enter){commit();e.Handled=true;}};
   s.ValueChanged+=delegate{t.Text=s.Value.ToString("0.##");write((float)s.Value);};
+  s.MouseDoubleClick+=delegate{s.Value=reset;};
   var resetBtn=btn("↺",()=>{s.Value=reset;});resetBtn.MinHeight=28;resetBtn.Height=28;resetBtn.Padding=new Thickness(0);
   resetBtn.ToolTip="恢复 "+reset+" "+unit;t.ToolTip=min+" ～ "+max+" "+unit;
   return row(small?"68 * 5 48 4 26":"114 * 10 62 54 31",T(caption,small?14:15),s,null,t,small?null:pad(T(unit,13,"sub"),5),resetBtn);
