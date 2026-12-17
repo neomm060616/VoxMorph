@@ -1,4 +1,4 @@
-// CLI: acoustic.exe DSP|AI prefix test.wav [seconds]. Explicit physical loop test.
+// CLI: acoustic.exe DSP|AI|REF prefix test.wav [seconds]. Explicit physical loop test.
 #define NOMINMAX
 #include <windows.h>
 #define main old_probe
@@ -57,7 +57,13 @@ int main(int argc,char**argv){
  cfg.playback.pDeviceID=&outs[sp].id;cfg.playback.format=ma_format_f32;cfg.playback.channels=1;
  cfg.sampleRate=48000;cfg.periodSizeInFrames=240;cfg.dataCallback=Speaker::cb;cfg.pUserData=&s;
  if(ma_device_init(&ctx,&cfg,&play))return 11;
- bool ai=string(argv[1])=="AI";float settings[]={-3,-2,.9f,1,1,0,1};
+ bool ref=string(argv[1])=="REF",ai=ref||string(argv[1])=="AI";
+ if(ref){
+  fn(configure,int,float*,float*,const wchar_t*);
+  float v[26]{},id[256];FILE* file=fopen("build/zero/id.bin","rb");
+  if(!file||fread(id,4,256,file)!=256)return 20;
+  fclose(file);v[19]=1;v[24]=2;configure(v,id,nullptr);
+ }float settings[]={-3,-2,.9f,1,1,0,1};
  stamps.reserve((seconds+40)*500);reference.reserve((seconds+40)*48000);baseTime=Clock::now();attachTrace(tracePacket);
  int result=startEngine(mic,-1,vc,settings,(root+L"\\onnxruntime.dll").c_str(),ai?root.c_str():nullptr);
  if(result)return 12;

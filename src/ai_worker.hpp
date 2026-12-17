@@ -12,6 +12,7 @@
 #undef _Outptr_result_buffer_maybenull_
 #endif
 #include "rvc.hpp"
+#include "reference.hpp"
 
 struct AiWorker {
  Queue<Packet,128> input,output;
@@ -29,11 +30,11 @@ struct AiWorker {
   worker=thread([this,runtime,dir]{
    try{
     vc::loadRuntime(runtime);
-    vc::Model model(dir);
-    gpu=model.gpu;hop=model.hop;preload=gpu?hop/48+70:400;
+    auto stream=[&](auto& model){
+    gpu=model.gpu;hop=model.hop;preload=(useReference?140:gpu?hop/48+70:400)+int(knobs[Reserve]);
     vector<float> in(hop),out(hop);
     for(int k=0;k<(gpu?4:1)&&!quit;k++)model.convert(in.data(),out.data());
-    fill_n(model.tail,800,0.f);
+    if constexpr(is_same_v<decay_t<decltype(model)>,vc::Model>)fill_n(model.tail,800,0.f);
     state=2;
     int used=0;i64 startAt=0;
     while(!quit&&!fault){
@@ -55,6 +56,11 @@ struct AiWorker {
       }
      }
     }
+    };
+    if(useReference){
+     auto model=make_unique<refvc::Stream>(dir,identityVector,opt(Threads,1),opt(Flow,2));
+     stream(*model);
+    }else{vc::Model model(dir);stream(model);}
    }catch(const std::exception& e){fprintf(stderr,"%s\n",e.what());fault=state==1?6:7;}catch(...){fault=state==1?6:7;}
   });
  }

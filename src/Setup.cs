@@ -104,7 +104,7 @@ class Installer {
   shortcut(link,app,oldApp);
   if(desktop)shortcut(desk,app,oldApp);else if(old!=null&&owned(desk,oldApp))File.Delete(desk);
   using(var r=Registry.CurrentUser.CreateSubKey(key)){
-   r.SetValue("DisplayName","实时变声器");r.SetValue("DisplayVersion","0.4.0");r.SetValue("DisplayIcon",app);
+   r.SetValue("DisplayName","实时变声器");r.SetValue("DisplayVersion","0.5.0");r.SetValue("DisplayIcon",app);
    r.SetValue("UninstallString","\""+Path.Combine(p,"Setup.exe")+"\" /remove");r.SetValue("InstallLocation",p);
   }
   if(old!=null&&!same(p,old))removeFiles(old);

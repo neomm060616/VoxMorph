@@ -27,6 +27,9 @@ class Preset {
 }
 class Config {
  public bool dark;
+ public Mix reference=Mix.NewRef();
+ public string refName="未创建";
+ public Dictionary<string,Mix> refs=new Dictionary<string,Mix>();
  public Mix ai=new Mix();
  public string aiName="默认音色";
  public Dictionary<string,Mix> voices=new Dictionary<string,Mix>();
@@ -44,12 +47,12 @@ partial class MainWindow:Window {
  [DllImport(dll)] static extern int gpuActive();
  [DllImport(dll)] static extern int aiStatus(out float ms,out int blocks);
  string modelDir{get{return string.IsNullOrEmpty(conf.modelDir)?AppDomain.CurrentDomain.BaseDirectory:conf.modelDir;}}
- void selectEngine(bool useAI){
-  if(useAI==aiMode)return;
+ void selectEngine(bool useAI,bool reference=false){
+  if(useAI==aiMode&&refMode==reference)return;
   if(rec){error="请先停止录音再切换引擎";return;}
   bool resume=running&&!muted;
   if(running)stop();
-  aiMode=useAI;error="";phase=0;workerMs=0;blocks=0;
+  refMode=reference;aiMode=useAI;error="";phase=0;workerMs=0;blocks=0;
   if(resume)toggle();else render();
  }
  [DllImport(dll)] static extern int start(int mic,int phone,int cable,float[] args);
@@ -155,7 +158,7 @@ partial class MainWindow:Window {
   var card=box(stack(h,gap(9),sub,gap(32),title("账号"),gap(9),box(row("38 *",icon("\uE77B","sub"),name),"field",11),gap(28),title("密码"),gap(9),box(row("38 * 38",icon("\uE72E","sub"),new Grid{Children={pw,show}},eye),"field",11),text,go),"card",36);
   card.Width=544;card.VerticalAlignment=V.Center;card.HorizontalAlignment=H.Center;Content=card;
  }
- void logout(){stop();aiMode=false;File.Delete(session);logged=false;page=0;render();}
+ void logout(){stop();aiMode=refMode=false;stopPreview();File.Delete(session);logged=false;page=0;render();}
  List<Device> devices(int input){
   var result=new List<Device>();var sb=new StringBuilder(512);
   for(int i=0;endpoint(input,i,sb,0)!=0;i++){
@@ -167,7 +170,7 @@ partial class MainWindow:Window {
  }
  Device pick(List<Device> list,string id){return list.FirstOrDefault(x=>x.id==id)??list.FirstOrDefault();}
  void refresh(){
-  error="";needScan=false;
+  stopPreview();error="";needScan=false;
   if(scan()!=0)error="无法枚举音频设备，请检查 Windows 音频服务";
   var i=devices(1);outputs=devices(0);inputs=i.Where(x=>!x.cable).ToList();heads=outputs.Where(x=>!x.cable).ToList();
   hasCable=i.Any(x=>x.cable)&&outputs.Any(x=>x.cable);
@@ -189,12 +192,13 @@ partial class MainWindow:Window {
   error="";
   if(running)stop();
   else if(needScan){refresh();}
+  else if(refMode&&!validId(mix)){error="参考音色未就绪，请先创建或导入预设 · 未发送";tab=2;}
   else if(mic==null)error="未找到麦克风，请连接设备后重新检测";
   else{
    syncMix();
-   int result=aiMode?startEngine(mic.index,head==null?-1:head.index,routed?dest.index:-1,args,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"onnxruntime.dll"),modelDir):start(mic.index,head==null?-1:head.index,routed?dest.index:-1,args);
+   int result=aiMode?startEngine(mic.index,head==null?-1:head.index,routed?dest.index:-1,args,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"onnxruntime.dll"),refMode?rootDir:modelDir):start(mic.index,head==null?-1:head.index,routed?dest.index:-1,args);
    if(result!=0){error=new[]{"","麦克风不可用，请检查系统权限","监听设备不可用","虚拟输出不可用","音频流启动失败","AI 线程创建失败"}[result];needScan=true;}
-   else{running=true;note("start "+(aiMode?"RVC":"DSP")+" "+mic+" / "+head+" / "+dest+" "+json.Serialize(args));}
+   else{running=true;note("start "+(refMode?"MeanVC2":aiMode?"RVC":"DSP")+" "+mic+" / "+head+" / "+dest+" "+json.Serialize(args));}
   }render();
  }
  void recordToggle(){
@@ -203,7 +207,7 @@ partial class MainWindow:Window {
   catch(Exception e){error=e.Message;}render();
  }
  void folder(){try{Directory.CreateDirectory(conf.path);Process.Start("explorer.exe","\""+conf.path+"\"");}catch(Exception e){MessageBox.Show(e.Message);}}
- TimeSpan priorCpu=TimeSpan.Zero;DateTime priorSample=DateTime.UtcNow;string report(){using(var process=Process.GetCurrentProcess()){var now=DateTime.UtcNow;var cpu=process.TotalProcessorTime;var load=priorCpu==TimeSpan.Zero?0:(cpu-priorCpu).TotalSeconds/Math.Max(.001,(now-priorSample).TotalSeconds)/Environment.ProcessorCount*100;priorCpu=cpu;priorSample=now;return "engine="+(aiMode?"RVC":"DSP")+" blocks="+blocks+" worker_ms="+workerMs+" PTS="+metrics[3]+" callback_ms="+metrics[2].ToString("F3")+" callback_p50_p95_ms="+metrics[22]+","+metrics[23]+" fault="+metrics[4]+" wavDrops="+metrics[5]+" gapPTS="+metrics[6]+" overload="+metrics[9]+" monitor,cable[under,depth,max,ppm,min,pts]="+string.Join(",",metrics.Skip(10))+" rss="+process.WorkingSet64+" cpu_pct="+load.ToString("F2");}}
+ TimeSpan priorCpu=TimeSpan.Zero;DateTime priorSample=DateTime.UtcNow;string report(){using(var process=Process.GetCurrentProcess()){var now=DateTime.UtcNow;var cpu=process.TotalProcessorTime;var load=priorCpu==TimeSpan.Zero?0:(cpu-priorCpu).TotalSeconds/Math.Max(.001,(now-priorSample).TotalSeconds)/Environment.ProcessorCount*100;priorCpu=cpu;priorSample=now;return "engine="+(refMode?"MeanVC2":aiMode?"RVC":"DSP")+" blocks="+blocks+" worker_ms="+workerMs+" PTS="+metrics[3]+" callback_ms="+metrics[2].ToString("F3")+" callback_p50_p95_ms="+metrics[22]+","+metrics[23]+" fault="+metrics[4]+" wavDrops="+metrics[5]+" gapPTS="+metrics[6]+" overload="+metrics[9]+" monitor,cable[under,depth,max,ppm,min,pts]="+string.Join(",",metrics.Skip(10))+" rss="+process.WorkingSet64+" cpu_pct="+load.ToString("F2");}}
  void update(){
   if(!logged)return;
   if(running){
@@ -214,7 +218,7 @@ partial class MainWindow:Window {
    if(++ticks%10==0)note(report());
   }
   state.Text=running?(muted?"●  已静音":aiMode&&phase<3?"●  预备中":"●  运行中"):error.StartsWith("已静音")?"●  已静音":"●  未启动";
-  if(page==0&&aiMode)engine.Text="AI · "+(!running?"未启动":muted?"已静音":phase==1?"加载中 · 静音":phase==2?"缓冲中 · 静音":gpuActive()!=0?"GPU 推理":"CPU 推理");
+  if(page==0&&aiMode)engine.Text=(refMode?"参考 · ":"AI · ")+(!running?"未启动":muted?"已静音":phase==1?"加载中 · 静音":phase==2?"缓冲中 · 静音":gpuActive()!=0?"GPU 推理":"CPU 推理");
   warning.Text=error;warning.ToolTip=error;
   if(page==0){
    for(int i=0;i<2;i++){int n=Math.Min(100,(int)(metrics[i]*100));levels[i].Width=Math.Max(0,((Border)levels[i].Parent).ActualWidth*n/100);perc[i].Text=n+"%";}

@@ -63,6 +63,8 @@ atomic<unsigned> histogram[201]{};
 atomic<int> drops{0},overloads{0};
 atomic<float> peakIn{0},peakOut{0},cost{0};
 Queue<Packet,256> files;
+atomic<bool> active{false};
+#include "channel.hpp"
 #include "mixer.hpp"
 #include "ai_worker.hpp"
 struct Output {
@@ -74,8 +76,8 @@ struct Output {
  }
  void render(float* out,int n){
   int level=fifo.size();high=max(level,high.load());minimum=min(level,minimum.load());
-  if(!ready){if(level<4)return;ready=take(x)&&take(y);phase=0;}
-  int adjust=clamp((level-3)*160,-800,800);ppm=adjust;
+  if(!ready){if(level<opt(Water,4))return;ready=take(x)&&take(y);phase=0;}
+  int adjust=clamp((level-opt(Water,4)+1)*160,-800,800);ppm=adjust;
   for(int i=0;i<n;i++){
    while(phase>=1){x=y;if(!take(y)){ready=false;under++;return;}phase-=1;}
    out[i]=x+(y-x)*phase;phase+=1+adjust*.000001f;
@@ -86,7 +88,7 @@ Output *phones=nullptr,*cable=nullptr;
 DSP *dsp=nullptr;
 ma_context ctx;ma_device mic,devP,devC;bool init=false,m=false,p=false,c=false;
 ma_device_info *ins,*outs;ma_uint32 ni,no;
-atomic<bool> active{false};
+
 void notifyDevice(const ma_device_notification* e){
  if(active&&(e->type==ma_device_notification_type_stopped||e->type==ma_device_notification_type_rerouted||e->type==ma_device_notification_type_interruption_began))fault=1;
 }
@@ -105,6 +107,7 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
   auto data=(float*)out;
   for(unsigned i=0;i<count;i++){
    o->volume+=(target-o->volume)*.004f;
+   if(abs(data[i]*o->volume)>=1.f)meters[o==phones?3:2].peak=1.f;
    data[i]=clamp(data[i]*o->volume,-1.f,1.f);
   }
   if(fault||mute||(o==cable&&sendOff)||(o==phones&&!monitor))memset(out,0,count*sizeof(float));
@@ -120,12 +123,15 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
   float adjusted[480];float target=preGain;
   for(int i=0;i<n;i++){
    preNow+=(target-preNow)*.004f;
-   adjusted[i]=clamp(src[i]*preNow,-1.f,1.f);
+   adjusted[i]=knobs[InputOff]?0.f:clamp(src[i]*preNow,-1.f,1.f);
+   inputFollower=max(abs(adjusted[i]),inputFollower*.9998f);
   }
   meters[0].push(adjusted,n);
+  channel.clean(adjusted,n);
   Block block{packet.pts,n,adjusted,packet.data};
   if(ai){if(!ai->process(block))return;}
   else if(!dsp->process(block)){fault=2;return;}
+  channel.run(packet.data,n,inputFollower);
 #ifdef VOX_TRACE
   if(trace)trace(packet.pts,ai?ai->current.pts+ai->position-n:packet.pts,packet.data,n);
 #endif
@@ -217,6 +223,7 @@ bool openDevice(ma_device& dev,int id,Output* o){
 }
 API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runtime,const wchar_t* dir){
  halt();for(auto& sample:histogram)sample=0;fault=0;pts=0;gap=-1;overloads=drops=0;mute=monitor=compareRaw=0;peakIn=peakOut=cost=0;diskError=0;
+ channel=Channel{};inputFollower=0;
  for(auto& meter:meters)meter.reset();preNow=preGain;
  if(head>=0&&head<int(no)&&(head==virt||strstr(outs[head].name,"VB-Audio Virtual Cable")))head=-1;
  if(unsigned(input)>=ni||head>=int(no)||virt>=int(no))return 1;
@@ -247,3 +254,5 @@ API void stats(double* a){
 
 
 
+
+#include "preview.hpp"
