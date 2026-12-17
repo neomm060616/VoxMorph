@@ -25,6 +25,12 @@ def sync(root, write=False):
             raise ValueError(rid + " missing decision or evidence")
         if r["统一进度"] != "完整验收" and not r["待完成"].strip():
             raise ValueError(rid + " missing gap")
+    pending = read(ROOT / "docs/A1待验084.csv")
+    covered = {rid for row in pending for rid in row["关联需求"].split()}
+    if covered != {k for k,v in decisions.items() if v["阶段"] == "A1"}:
+        raise ValueError("A1 follow-up mapping")
+    if len({row["事项"] for row in pending}) != len(pending) or any(not all(r.values()) for r in pending):
+        raise ValueError("missing condition or duplicate A1 item")
     design = root / "设计资料"
     files = [next(root.glob("02-*.csv")), design / "需求追踪表.csv",
              design / "验收矩阵.csv", next(root.glob("42a-*.csv"))]
