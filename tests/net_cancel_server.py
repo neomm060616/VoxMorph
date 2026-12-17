@@ -26,6 +26,13 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def do_GET(self):
         (work / "connected.txt").write_text(self.path, encoding="utf-8")
+        if self.path.startswith("/ok"):
+            body = b'{"models":[{"id":"fake","files":[{"url":"f","name":"f"}]}]}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         time.sleep(30)
         try:
             self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"ok")

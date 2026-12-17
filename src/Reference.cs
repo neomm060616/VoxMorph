@@ -172,18 +172,25 @@ partial class MainWindow {
  }
  // Snapshot controls before dispatch. Prevent edits, starts and additional
  // conversions until the isolated one-shot native operation returns.
- async void clipAction(string message,Action background,Action complete,bool network=false){
+ async void clipAction(string message,Action background,Action complete,int purpose=-1,Action cleanup=null){
   if(clipBusy||running||externalRvcActive){error="请先停止实时变声";return;}
-  stopPreview();netCanceled=false;netTaskActive=network;clipBusy=true;IsEnabled=false;error=message;
+  stopPreview();clipBusy=true;error=message;
+  lock(netSync){netPurpose=purpose;netCanceled=false;}
   try{
+   if(purpose>=0)showNetworkTask();else IsEnabled=false;
    await Task.Run(background);
+   // All catalog UI commands run on this dispatcher, including tray actions.
    if(netCanceled)throw new InvalidDataException("已取消联网任务");
-   netTaskActive=false;
-   error="";clipBusy=false;complete();
+   netPurpose=-1;error="";clipBusy=false;complete();
   }catch(InvalidDataException e){error=e.Message;}
    catch(EntryPointNotFoundException){error="音频组件版本不符，请检查 VoiceCore.dll";}
    catch(Exception){error="本地处理失败，请检查文件权限和模型版本";}
-  finally{netTaskActive=false;clipBusy=false;IsEnabled=true;render();}
+  finally{
+   if(netCanceled)error="已取消联网任务";
+   netPurpose=-1;
+   if(cleanup!=null)try{cleanup();}catch(Exception){error="下载暂存清理失败，请检查本地目录";}
+   clipBusy=false;IsEnabled=true;render();
+  }
  }
  void importClip(bool reference){
   if(running||clipBusy)return;

@@ -43,24 +43,57 @@ partial class MainWindow {
  HttpWebRequest inFlight;
  int inFlightPurpose=-1;
  volatile bool netCanceled;
- volatile bool netTaskActive;
+ int netPurpose=-1;
+ long netRevision;
+ // The catalog is serialized by clipBusy. Keep the task alive between HTTP
+ // requests and until the UI accepts its result, including hashing/decoding.
  void setNetwork(int purpose,bool allow){
   HttpWebRequest abort=null;
   lock(netSync){
-   for(int i=0;i<3;i++)if(i==purpose||purpose<0)netAllowed[i]=allow;
-   if(!allow&&(purpose<0||inFlightPurpose==purpose)){abort=inFlight;if(abort!=null)netCanceled=true;}
+   for(int i=0;i<netAllowed.Length;i++)if(i==purpose||purpose<0)netAllowed[i]=allow;
+   if(!allow){
+    if(purpose<0||purpose==2)netRevision++;
+    if(purpose<0||netPurpose==purpose||inFlightPurpose==purpose)
+     abort=markNetworkCanceled();
+   }
   }
-  if(abort!=null)abort.Abort();
+  stopRequest(abort);
+ }
+ HttpWebRequest markNetworkCanceled(){
+  if(netCanceled||(netPurpose<0&&inFlight==null))return null;
+  netCanceled=true;
+  if(netEvents.Count>=32)netEvents.Dequeue();
+  netEvents.Enqueue(DateTime.Now.ToString("HH:mm:ss")+" · 取消 · 联网任务");
+  return inFlight;
  }
  void cancelNetworkTask(){
-  HttpWebRequest abort=null;
-  lock(netSync){
-   if(!netTaskActive&&inFlight==null)return;
-   netCanceled=true;abort=inFlight;
-   if(netEvents.Count>=32)netEvents.Dequeue();
-   netEvents.Enqueue(DateTime.Now.ToString("HH:mm:ss")+" · 取消 · 联网任务");
-  }
-  if(abort!=null)abort.Abort();
+  HttpWebRequest abort;
+  lock(netSync)abort=markNetworkCanceled();
+  stopRequest(abort);
+ }
+ void stopRequest(HttpWebRequest abort){
+  // Abort may close a blocked stream. Never wait for that on the dispatcher.
+  if(abort!=null)System.Threading.ThreadPool.QueueUserWorkItem(delegate{
+   try{abort.Abort();}catch(WebException){}catch(ObjectDisposedException){}
+  });
+  if(netPurpose>=0&&netCanceled&&Dispatcher.CheckAccess())showNetworkTask();
+ }
+ void showNetworkTask(){
+  int purpose=netPurpose;
+  var stop=btn("取消此任务",cancelNetworkTask,"accent");
+  var revoke=btn("撤销本用途",()=>setNetwork(purpose,false));
+  var offline=btn("一键离线",()=>setNetwork(-1,false),"main");
+  stop.Name="CancelCatalog";revoke.Name="RevokeCatalog";offline.Name="OfflineCatalog";
+  stop.IsEnabled=!netCanceled;revoke.IsEnabled=netAllowed[purpose];
+  offline.IsEnabled=netAllowed.Any(x=>x);
+  var buttons=row("* 10 * 10 *",stop,null,revoke,null,offline);
+  var status=netCanceled?"取消中，正在清理本次任务…":error;
+  var panel=box(stack(title("模型仓库  /  "+netNames[purpose]),gap(),wrapNote(status),gap(),
+   wrapNote(offline.IsEnabled?"取消任务保留授权。撤销仅关闭本用途。一键离线关闭三项仓库授权。":"仓库联网已禁用，不控制其他应用。"),
+   gap(18),buttons,gap(),btn(emergency?"内置外发已急停":"外发急停  Ctrl+F12",emergency?null:(Action)(()=>emergencyAction(false)),"selected")));
+  panel.MaxWidth=630;panel.VerticalAlignment=VerticalAlignment.Center;
+  Content=pad(panel,18,18,18,18);
+  if(stop.IsEnabled)stop.Focus();else if(revoke.IsEnabled)revoke.Focus();else if(offline.IsEnabled)offline.Focus();
  }
  void networkHistory(){
   string text;
@@ -86,6 +119,7 @@ partial class MainWindow {
   if(u.Scheme!="https"||u.UserInfo!="")throw new InvalidDataException("仅接受 HTTPS 下载");
   HttpWebRequest req;
   lock(netSync){
+   if(netCanceled)throw new InvalidDataException("已取消联网任务");
    bool ok=netAllowed[purpose];
    if(netEvents.Count>=32)netEvents.Dequeue();
    netEvents.Enqueue(DateTime.Now.ToString("HH:mm:ss")+" · "+netNames[purpose]+(ok?" · 请求 ":" · 拦截 ")+u.IdnHost);
@@ -143,7 +177,7 @@ partial class MainWindow {
    catch(WebException){throw new InvalidDataException("清单下载失败，请检查 HTTPS 地址和网络");}
   },delegate{
    catalogKey=name;conf.catalogs[name]=url;entries=list;searchTerm="";filter="全部";save();error="已获取 "+list.Length+" 个音色";
-  },true);
+  },0);
  }
  void sampleAsset(AssetInfo clip){
   if(head==null||head.cable||!heads.Contains(head)){error="请先选择监听耳机";return;}
@@ -161,7 +195,7 @@ partial class MainWindow {
     }
     output=decode(path);
    }finally{if(File.Exists(path))File.Delete(path);}
-  },()=>audition(output,"仓库试听"),true);
+  },()=>audition(output,"仓库试听"),1);
  }
  void downloadAsset(VoiceInfo voice,AssetInfo file){
   var manifest=new Uri(conf.catalogs[catalogKey]);
@@ -172,27 +206,40 @@ partial class MainWindow {
   if(!Regex.IsMatch(file.sha256??"","^[a-fA-F0-9]{64}$")){error="清单缺少 SHA-256，请从可信来源手动获取";return;}
   if(MessageBox.Show(this,voice.name+"\n"+uri.Host+"  ·  "+file.name+"\n许可  "+(voice.license??"未标明")+
    "\n请确认你有权使用。仅保存到本机，校验成功后再选择是否导入。","下载音色",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+  fetchModel(voice,file,manifest,ext);
+ }
+ void fetchModel(VoiceInfo voice,AssetInfo file,Uri manifest,string ext){
   var dir=Path.Combine(home,"Downloads",Guid.NewGuid().ToString("N"));
   string result=Path.Combine(dir,"model"+ext);
+  string stage=dir+".part";
+  string data=Path.Combine(stage,"model"+ext),source=Path.Combine(stage,"source.txt");
   clipAction("正在下载并校验音色…",delegate{
-   Directory.CreateDirectory(dir);
-   try{
-    using(var stream=new FileStream(result+".part",FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None)){
-     foreach(string path in file.parts!=null&&file.parts.Length>0?file.parts:new[]{file.url})
-      fetchAsset(2,new Uri(manifest,path),stream,1024L*1024*1024);
-     if(file.size>0&&stream.Length!=file.size)throw new InvalidDataException("文件长度不符");
-     stream.Position=0;using(var sha=SHA256.Create()){
-      if(!BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").Equals(file.sha256,StringComparison.OrdinalIgnoreCase))
-       throw new InvalidDataException("SHA-256 不匹配，已拒绝导入");
-     }
+   Directory.CreateDirectory(stage);
+   using(var stream=new FileStream(data,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None)){
+    foreach(string path in file.parts!=null&&file.parts.Length>0?file.parts:new[]{file.url})
+     fetchAsset(2,new Uri(manifest,path),stream,1024L*1024*1024);
+    if(file.size>0&&stream.Length!=file.size)throw new InvalidDataException("文件长度不符");
+    stream.Position=0;using(var sha=SHA256.Create()){
+     if(!BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").Equals(file.sha256,StringComparison.OrdinalIgnoreCase))
+      throw new InvalidDataException("SHA-256 不匹配，已拒绝导入");
     }
-    File.Move(result+".part",result);File.WriteAllText(Path.Combine(dir,"source.txt"),voice.name+"\n"+voice.license+"\n"+manifest+"\n"+file.name+"\n"+file.sha256);
-   }finally{if(File.Exists(result+".part"))File.Delete(result+".part");}
+   }
+   if(netCanceled)return;
+   File.WriteAllText(source,voice.name+"\n"+voice.license+"\n"+manifest.GetLeftPart(UriPartial.Path)+"\n"+file.name+"\n"+file.sha256);
   },delegate{
+   // Publish both validated files together, only after the last cancellation check.
+   Directory.Move(stage,dir);
    error="下载已校验 · 保存在 "+dir;
-   if(ext==".pth"||ext==".index")Dispatcher.BeginInvoke(new Action(()=>convertOriginal(ext==".index",result,voice.name)));
+   long accepted=netRevision;
+   if(ext==".pth"||ext==".index")Dispatcher.BeginInvoke(new Action(delegate{
+    if(accepted==netRevision&&netAllowed[2]&&!clipBusy&&logged&&!running&&!externalRvcActive)
+     convertOriginal(ext==".index",result,voice.name);
+   }));
    else System.Diagnostics.Process.Start("explorer.exe","\""+dir+"\"");
-  },true);
+  },2,delegate{
+   if(!Directory.Exists(stage))return;
+   File.Delete(data);File.Delete(source);Directory.Delete(stage);
+  });
  }
  F catalogPage(){
   var tag=editBox("",36);var address=editBox("",1500);var find=editBox(searchTerm,90);

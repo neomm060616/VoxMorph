@@ -162,6 +162,7 @@ partial class MainWindow {
  ScrollViewer currentScroll;
  int lastSurface=-1;
  void render(){
+  if(netPurpose>=0){showNetworkTask();return;}
   finishTake(false);readers=null;activePrompt=null;reportPanel=null;trackHost=null;playMeter=null;playingLabel=null;int surface=10*page+(page==0&&showLive?1:page==3?tab:page==6?maskTab:0);
   double oldY=lastSurface==surface&&currentScroll!=null?currentScroll.VerticalOffset:0;
   double oldX=lastSurface==surface&&currentScroll!=null?currentScroll.HorizontalOffset:0;
