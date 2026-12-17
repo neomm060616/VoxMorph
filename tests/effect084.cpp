@@ -57,5 +57,25 @@ int wmain(int argc,wchar_t** argv){
  assert(fault==15&&locked&&blocked(3)&&blocked(4));
  active=false;delete dsp;dsp=nullptr;fx084::close();
  wprintf(L"PASS four isolated workers, exact 5760 frame delay and cascade gain, middle crash locks both sends\n");
+ unsigned char snapshot[24]={23};int length=4;float gain=.125f;
+ memcpy(snapshot+16,&length,4);memcpy(snapshot+20,&gain,4);
+ assert(effectSelect084(argv[2],argv[1])&&!fxStartupState084(0,snapshot,23));
+ assert(fxStartupState084(0,snapshot,24)&&fx084::open());
+ assert(WaitForSingleObject(rack->response.h,5000)==WAIT_OBJECT_0);
+ assert(fxRequestState084());
+ for(int j=0;j<500&&!fxReadState084(nullptr,0);j++)Sleep(10);
+ unsigned char saved[24];
+ assert(fxReadState084(saved,23)==-1&&fxReadState084(saved,24)==24&&!memcmp(saved,snapshot,24));
+ fx084::close();
+ assert(effectSelect084(argv[2],argv[1])&&fxStartupState084(0,saved,24)&&fx084::open());
+ assert(WaitForSingleObject(rack->response.h,5000)==WAIT_OBJECT_0);
+ for(int k=0;k<18;k++){
+  Packet p{};p.n=240;fill_n(p.data,240,.5f);assert(applyChain(p));Sleep(6);
+  for(int j=0;j<240;j++)assert(p.data[j]==(k<6?0.f:.0625f));
+ }
+ fx084::close();saved[0]++;
+ assert(effectSelect084(argv[2],argv[1])&&fxStartupState084(0,saved,24)&&fx084::open());
+ assert(WaitForSingleObject(rack->process.h,5000)==WAIT_OBJECT_0&&effectState084()<0);fx084::close();
+ wprintf(L"PASS private IBStream state captured and restored after restart, exact samples, wrong CID and truncation rejected\n");
  assert(effectSelect084(L"",argv[1]));assert(fx084::open());assert(!rack);assert(delay()==0);return 0;
 }

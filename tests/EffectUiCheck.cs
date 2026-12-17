@@ -142,6 +142,21 @@ class EffectUiCheck {
   Console.WriteLine("PASS WPF dual 3BandEQ independent Low controls RMS {0:F7} -> {1:F7}",one,two);
   win.Close();fixtureClose084();set("running",false);
   call("editChain084",new object[]{0,null});check((int)get("fxIndex084")==0,"remove");
+  call("editChain084",new object[]{0,null});
+  call("editChain084",new object[]{0,Path.Combine(dir,"gain084.vst3")});
+  check((bool)call("prepareEffect084",null)&&fixtureOpen084()==1,"private state plugin");
+  set("running",true);call("openEffect084",null);win=(Window)get("effectWindow084");win.UpdateLayout();
+  click((Button)ui("FxSaveState"));wait(()=>!(bool)get("fxApplying084"),"private state capture");
+  var savedStates=Directory.GetFiles(profile,"*.vmstate",SearchOption.AllDirectories);
+  check(savedStates.Length==1&&File.ReadAllBytes(savedStates[0]).Length>24,"protected state");
+  win.Close();fixtureClose084();set("running",false);
+  ((System.Collections.Generic.List<bool>)get("fxRestore084"))[0]=true;
+  check((bool)call("prepareEffect084",null)&&fixtureOpen084()==1,"restored private state");
+  check(Math.Abs(fixtureTone084()-.02828427)<.0001,"gain after restore");
+  fixtureClose084();
+  var damaged=File.ReadAllBytes(savedStates[0]);damaged[damaged.Length-1]^=1;File.WriteAllBytes(savedStates[0],damaged);
+  check(!(bool)call("prepareEffect084",null),"reject damaged state");
+  Console.WriteLine("PASS WPF private state DPAPI, no-parameter fixture restart, audio gain and corruption rejection");
   w.Close();
   Console.WriteLine("PASS detached plugin closes controls and rejects stale request");
  }

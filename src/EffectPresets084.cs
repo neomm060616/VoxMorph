@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -131,5 +132,47 @@ partial class MainWindow {
    }
   };
   return area;
+ }
+}
+
+partial class MainWindow {
+ [DllImport(dll)] static extern int fxStartupState084(int index,byte[] data,int size);
+ [DllImport(dll)] static extern int fxRequestState084();
+ [DllImport(dll)] static extern int fxReadState084([Out]byte[] data,int capacity);
+ readonly List<bool> fxRestore084=new List<bool>();
+ const int stateLimit084=2*1024*1024+20;
+ byte[] stateEntropy084(int i){
+  return Encoding.UTF8.GetBytes("VoxMorph/VMST1/"+Path.GetFullPath(home)+"/"+fxHashes084[i]+"/"+i);
+ }
+ string stateFile084(int i,bool create){
+  if(readOnlyMigration||!logged||!localFolder(home)||i<0||i>=fxHashes084.Count)throw new InvalidDataException();
+  string dir=Path.Combine(home,"PluginStates084");
+  if(create)Directory.CreateDirectory(dir);
+  if(Directory.Exists(dir)&&(File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+  string path=Path.Combine(dir,fxHashes084[i]+"-"+i+".vmstate");
+  if(File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+  return path;
+ }
+ bool stateExists084(int i){try{return File.Exists(stateFile084(i,false));}catch{return false;}}
+ byte[] readState084(int i){
+  byte[] protectedData;
+  using(var f=File.OpenRead(stateFile084(i,false)))protectedData=ReadAllLimited084(f,stateLimit084+16384);
+  byte[] data=ProtectedData.Unprotect(protectedData,stateEntropy084(i),DataProtectionScope.CurrentUser);
+  if(data.Length<=20||data.Length>stateLimit084)throw new InvalidDataException();
+  return data;
+ }
+ async Task captureState084(int i,Func<bool> live){
+  if(!canSave||!live()||moduleHash084(fxPaths084[i])!=fxHashes084[i]||fxRequestState084()!=1)throw new InvalidDataException();
+  var watch=System.Diagnostics.Stopwatch.StartNew();int n;
+  do{
+   await Task.Delay(25);
+   if(!live()||watch.ElapsedMilliseconds>3000)throw new InvalidDataException();
+   n=fxReadState084(null,0);
+  }while(n==0);
+  if(n<=20||n>stateLimit084)throw new InvalidDataException();
+  var data=new byte[n];var cid=new byte[16];
+  if(fxReadState084(data,n)!=n||fxCount084(cid)<0||!data.Take(16).SequenceEqual(cid))throw new InvalidDataException();
+  var encrypted=ProtectedData.Protect(data,stateEntropy084(i),DataProtectionScope.CurrentUser);
+  migrationWrite084(stateFile084(i,true),encrypted);
  }
 }

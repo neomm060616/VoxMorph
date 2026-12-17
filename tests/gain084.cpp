@@ -2,11 +2,12 @@
 #include <windows.h>
 #include <pluginterfaces/vst/ivstaudioprocessor.h>
 #include <cmath>
+#include <pluginterfaces/base/ibstream.h>
 using namespace Steinberg;
 using namespace Steinberg::Vst;
 #define OK return kResultOk
 struct Gain final: IComponent,IAudioProcessor {
- int frames=0,channels=1;
+ int frames=0,channels=1;float factor=.5f;
  wchar_t mode[32]={};
  tresult queryInterface(const TUID id,void** ptr)override{
   if(!memcmp(id,IAudioProcessor_iid,16))*ptr=static_cast<IAudioProcessor*>(this);
@@ -25,8 +26,11 @@ struct Gain final: IComponent,IAudioProcessor {
  tresult getRoutingInfo(RoutingInfo&,RoutingInfo&)override{return kNotImplemented;}
  tresult activateBus(MediaType,BusDirection,int32,TBool)override{OK;}
  tresult setActive(TBool)override{OK;}
- tresult setState(IBStream*)override{return kNotImplemented;}
- tresult getState(IBStream*)override{return kNotImplemented;}
+ tresult setState(IBStream* stream)override{
+  float next;if(stream->read(&next,4)!=kResultOk||!std::isfinite(next)||next<0||next>1)return kResultFalse;
+  factor=next;OK;
+ }
+ tresult getState(IBStream* stream)override{return stream->write(&factor,4);}
  tresult setBusArrangements(SpeakerArrangement* in,int32,SpeakerArrangement*,int32)override{
   channels=*in==SpeakerArr::kStereo?2:1;
   if(channels==1&&!wcscmp(mode,L"stereo"))return kResultFalse;OK;
@@ -44,7 +48,7 @@ struct Gain final: IComponent,IAudioProcessor {
    if(!wcscmp(mode,L"nan")){d.outputs->channelBuffers32[0][0]=NAN;OK;}
   }
   for(int c=0;c<channels;c++)for(int i=0;i<d.numSamples;i++)
-   d.outputs->channelBuffers32[c][i]=d.inputs->channelBuffers32[c][i]*(c?.25f:.5f);
+   d.outputs->channelBuffers32[c][i]=d.inputs->channelBuffers32[c][i]*(c?.25f:factor);
   OK;
  }
  uint32 getTailSamples()override{return 0;}

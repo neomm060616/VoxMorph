@@ -141,14 +141,14 @@ partial class MainWindow {
   if(file!=null){
    if(fxPaths084.Count>=4)return;
    string hash=moduleHash084(file);
-   i=fxPaths084.Count;fxPaths084.Add(file);fxHashes084.Add(hash);
+   i=fxPaths084.Count;fxPaths084.Add(file);fxHashes084.Add(hash);fxRestore084.Add(false);
   }else if(i>=fxPaths084.Count)return;
   else if(move==0){
-   fxPaths084.RemoveAt(i);fxHashes084.RemoveAt(i);
+   fxPaths084.RemoveAt(i);fxHashes084.RemoveAt(i);fxRestore084.RemoveAt(i);for(int k=i;k<fxRestore084.Count;k++)fxRestore084[k]=false;
    i=Math.Min(i,fxPaths084.Count-1);
   }else{
    int j=i+move;if(j<0||j>=fxPaths084.Count)return;
-   fxPaths084.Reverse(Math.Min(i,j),2);fxHashes084.Reverse(Math.Min(i,j),2);i=j;
+   fxPaths084.Reverse(Math.Min(i,j),2);fxHashes084.Reverse(Math.Min(i,j),2);for(int k=Math.Min(i,j);k<=Math.Max(i,j);k++)fxRestore084[k]=false;i=j;
   }
   if(i<0){effectPath084=effectDigest084="";fxIndex084=0;}
   else chooseSlot084(i);
@@ -161,12 +161,16 @@ partial class MainWindow {
    if(fxPaths084.Count==0&&effectPath084!=""){
     string file=pluginFile084(effectPath084);
     string hash=moduleHash084(file);
-    fxPaths084.Add(file);fxHashes084.Add(hash);
+    fxPaths084.Add(file);fxHashes084.Add(hash);fxRestore084.Add(false);
    }
    for(int i=0;i<fxPaths084.Count;i++)
     if(moduleHash084(fxPaths084[i])!=fxHashes084[i])throw new InvalidDataException();
    if(effectSelect084(fxPaths084.FirstOrDefault()??"",Assembly.GetExecutingAssembly().Location)!=1)throw new InvalidDataException();
    for(int i=1;i<fxPaths084.Count;i++)if(effectAppend084(fxPaths084[i])!=1)throw new InvalidDataException();
+   for(int i=0;i<fxPaths084.Count;i++)if(fxRestore084[i]){
+    byte[] data=readState084(i);
+    if(fxStartupState084(i,data,data.Length)!=1)throw new InvalidDataException();
+   }
    if(fxPaths084.Count>0){
     if(fxFocus084(fxIndex084)!=1)throw new InvalidDataException();
     effectDigest084=fxHashes084[fxIndex084];
@@ -205,10 +209,23 @@ partial class MainWindow {
   var slots=new ComboBox{Name="FxSlots",FontSize=15,ItemsSource=fxPaths084.Select((f,i)=>(i+1)+" · "+Path.GetFileNameWithoutExtension(f)).ToArray(),
    SelectedIndex=fxPaths084.Count>0?fxIndex084:-1};
   AutomationProperties.SetName(slots,local084("插件链"));
+  var restore=btn("",delegate{
+   if(!running&&fxIndex084<fxRestore084.Count){fxRestore084[fxIndex084]=!fxRestore084[fxIndex084];render();}
+  });
+  restore.Name="FxRestore";
+  Action reflectState=delegate{
+   bool valid=fxIndex084<fxPaths084.Count;
+   restore.Visibility=valid&&!running?Visibility.Visible:Visibility.Collapsed;
+   if(!valid)return;
+   restore.IsEnabled=canEdit&&(fxRestore084[fxIndex084]||stateExists084(fxIndex084));
+   restore.Content=local084(fxRestore084[fxIndex084]?"启动时恢复插件状态 ✓":"启动时恢复插件状态");
+  };
+  reflectState();
   slots.SelectionChanged+=delegate{
    if(slots.SelectedIndex==fxIndex084)return;
    chooseSlot084(slots.SelectedIndex);
    if(slots.SelectedIndex!=fxIndex084)slots.SelectedIndex=fxIndex084;
+   reflectState();
    up.IsEnabled=!running&&!externalRvcActive&&fxIndex084>0;
    down.IsEnabled=!running&&!externalRvcActive&&fxIndex084+1<fxPaths084.Count;
   };
@@ -218,7 +235,7 @@ partial class MainWindow {
   var chainRow=row("* 6 44 4 44",slots,null,up,null,down);
   if(fxPaths084.Count==0)chainRow.Visibility=Visibility.Collapsed;
   var hint=T("本次会话最多串联 4 个效果器，停机可排序",12,"sub");hint.TextWrapping=TextWrapping.Wrap;
-  return stack(effectLabel084,gap(),chainRow,gap(5),row("* 8 *",select,null,remove),gap(),effectTools084,gap(),hint);
+  return stack(effectLabel084,gap(),chainRow,gap(5),row("* 8 *",select,null,remove),gap(),effectTools084,restore,gap(),hint);
  }
 }
 
@@ -329,10 +346,33 @@ partial class MainWindow {
   Action refreshPresets=null;
   var presets=count>0?fxPresets084(win,rows,BitConverter.ToString(cid).Replace("-",""),reportFx,controls,editor,out refreshPresets,
    ()=>live()&&queued<0&&waiting<0):null;
+  var saveState=btn("",delegate{});
+  saveState.Name="FxSaveState";
+  saveState.Click+=async delegate{
+   if(!live()||fxApplying084||fxUnsafe084||queued>=0||waiting>=0||!sendMuted){
+    reportFx("请先关闭发送并等待回读");return;
+   }
+   int slot=fxIndex084;
+   if(stateExists084(slot)&&MessageBox.Show(win,local084("覆盖此位置上次保存的状态？"),"VST3",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+   if(!live()||effectWindow084!=win||slot!=fxIndex084||!sendMuted||fxApplying084)return;
+   fxApplying084=true;saveState.IsEnabled=controls.IsEnabled=editor.IsEnabled=false;
+   if(presets!=null)presets.IsEnabled=false;
+   try{
+    await captureState084(slot,()=>live()&&effectWindow084==win&&slot==fxIndex084);
+    reportFx("已保存插件状态，停机后可选择恢复");
+   }catch{reportFx("插件未提供有效状态或保存失败");}
+   finally{
+    if(effectWindow084==win){
+     fxApplying084=false;saveState.IsEnabled=controls.IsEnabled=true;
+     if(presets!=null)presets.IsEnabled=true;
+    }
+   }
+  };
   win.Content=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=box(stack(
-    title("VST3 · "+Path.GetFileNameWithoutExtension(effectPath084)),gap(),controls,gap(),editor,gap(),presets,gap(),status))};
+    title("VST3 · "+Path.GetFileNameWithoutExtension(effectPath084)),gap(),controls,gap(),editor,gap(5),saveState,gap(),presets,gap(),status))};
   win.Closing+=(o,e)=>{if(fxApplying084&&running&&epoch==stream084)e.Cancel=true;};
   refreshFxText084=delegate{
+   saveState.Content=local084("保存插件状态");
    resetButton.Content=local084("默认值");reportFx(lastStatus);
    AutomationProperties.SetName(pick,local084("插件参数"));AutomationProperties.SetName(slider,local084("归一化百分比"));
    if(refreshPresets!=null)refreshPresets();

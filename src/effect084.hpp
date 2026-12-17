@@ -1,6 +1,7 @@
 #pragma once
 #include <pluginterfaces/vst/ivstaudioprocessor.h>
 #include <map>
+#include <pluginterfaces/base/ibstream.h>
 #include <pluginterfaces/vst/ivsteditcontroller.h>
 #include <pluginterfaces/vst/ivstparameterchanges.h>
 #include <pluginterfaces/vst/ivsthostapplication.h>
@@ -11,7 +12,9 @@ using namespace Steinberg::Vst;
 using isolated084::Handle;
 constexpr unsigned hop=240, slots=16, lead=6;
 #include "effect_controller084.hpp"
+#include "effect_state084.hpp"
 struct Frame {
+ StateTransfer084 state;
  Panel panel;
  wchar_t path[32768];
  atomic<unsigned> stop,ready,w,r,error,latency;
@@ -44,7 +47,7 @@ struct Effect {
    FreeLibrary(module);
   }
  }
- bool load(const wchar_t* path,Panel& panel){
+ bool load(const wchar_t* path,Panel& panel,StateTransfer084& state){
   module=LoadLibraryExW(path,nullptr,0x900);if(!module)return false;
   auto entry=(Init)GetProcAddress(module,"InitDll");
   if(entry&&!entry())return false;
@@ -67,6 +70,7 @@ struct Effect {
      processor->canProcessSampleSize(kSample32)!=kResultOk||
      component->getBusCount(kAudio,kInput)!=1||component->getBusCount(kAudio,kOutput)!=1)return false;
   controller.setup(component,factory,host,panel);
+  if(state.command==3){if(!state.restore(component,controller))return false;state.command=0;}
   for(int c:{1,2}){
    SpeakerArrangement in=c==1?SpeakerArr::kMono:SpeakerArr::kStereo,out=in;
    if(processor->setBusArrangements(&in,1,&out,1)!=kResultOk)continue;
@@ -105,7 +109,7 @@ API int effectChild084(HANDLE file,HANDLE request,HANDLE response,HANDLE owner){
  Frame& f=*map.f;
  try{
   Effect plugin;
-  if(!plugin.load(f.path,f.panel)){f.error=1;return 2;}
+  if(!plugin.load(f.path,f.panel,f.state)){f.error=1;return 2;}
   unsigned latency=plugin.processor->getLatencySamples();
   if(latency>48000){f.error=2;return 3;}
   f.latency=latency;f.ready=1;SetEvent(response);
@@ -134,6 +138,7 @@ API int effectChild084(HANDLE file,HANDLE request,HANDLE response,HANDLE owner){
      TranslateMessage(&msg);DispatchMessageW(&msg);
     }
     plugin.controller.tick();
+    if(f.state.command==1)f.state.command=f.state.save(plugin.component,plugin.controller)?2:-1;
    }
   }catch(...){f.error=4;}
   f.stop=1;SetEvent(request);audio.join();
@@ -151,7 +156,7 @@ struct Rack {
   if(request.h)SetEvent(request.h);
   if(process.h&&WaitForSingleObject(process.h,250)!=WAIT_OBJECT_0)TerminateProcess(process.h,1);
  }
- void launch(const wstring& path,const wstring& exe){
+ void launch(const wstring& path,const wstring& exe,const vector<unsigned char>& saved){
   SECURITY_ATTRIBUTES sa{sizeof(sa),nullptr,TRUE};
   file.h=CreateFileMappingW(INVALID_HANDLE_VALUE,&sa,PAGE_READWRITE,0,sizeof(Frame),nullptr);
   request.h=CreateEventW(&sa,FALSE,FALSE,nullptr);response.h=CreateEventW(&sa,FALSE,FALSE,nullptr);
@@ -160,6 +165,15 @@ struct Rack {
   map.f=(Frame*)MapViewOfFile(file.h,FILE_MAP_ALL_ACCESS,0,0,sizeof(Frame));
   if(!map.f)throw 1;
   new(map.f)Frame{};copy(path.begin(),path.end(),map.f->path);
+  if(!saved.empty()){
+   auto& transfer=map.f->state;
+   memcpy(transfer.cid,saved.data(),16);
+   memcpy(&transfer.componentSize,saved.data()+16,4);
+   transfer.editorSize=int(saved.size())-20-transfer.componentSize;
+   if(!transfer.valid())throw 1;
+   memcpy(transfer.bytes,saved.data()+20,saved.size()-20);
+   transfer.command=3;
+  }
   isolated084::spawn084(exe.substr(0,exe.find_last_of(L"\\/")),exe,L"\""+exe+L"\" --effect-084",file,request,response,owner,job,process);
   started=GetTickCount64();
  }
@@ -187,8 +201,15 @@ static Rack*& rack=chain[0];
 static vector<wstring> selected;
 static wstring program;
 static int focus=0;
+static vector<unsigned char> startupState084[maxChain];
+API int fxStartupState084(int index,const unsigned char* bytes,int size){
+ if(active||rack||index<0||index>=int(selected.size())||!bytes||size<=20||size>maxState084+20)return 0;
+ int n;memcpy(&n,bytes+16,4);if(n<=0||n>size-20)return 0;
+ startupState084[index].assign(bytes,bytes+size);return 1;
+}
 API int effectSelect084(const wchar_t* path,const wchar_t* exe){
  if(active||rack||!exe||!path||wcslen(path)>=32768)return 0;
+ for(auto& state:startupState084)state.clear();
  selected.clear();focus=0;program=exe;
  if(*path)selected.emplace_back(path);
  return 1;
@@ -208,7 +229,7 @@ inline bool open(){
  if(rack)return false;
  try{
   for(size_t i=0;i<selected.size();i++){
-   chain[i]=new Rack;chain[i]->launch(selected[i],program);
+   chain[i]=new Rack;chain[i]->launch(selected[i],program,startupState084[i]);
   }
   return true;
  }catch(...){close();return false;}
@@ -242,6 +263,24 @@ inline bool applyChain(Packet& p){
 inline Panel* panel(){
  auto slot=chain[focus];
  return slot&&healthy(slot)&&slot->map.f->ready?&slot->map.f->panel:nullptr;
+}
+API int fxRequestState084(){
+ if(!panel())return 0;
+ auto& t=chain[focus]->map.f->state;
+ if(t.command==1)return 0;
+ t.command=1;return 1;
+}
+API int fxReadState084(unsigned char* dst,int capacity){
+ if(!panel())return -1;
+ auto& t=chain[focus]->map.f->state;
+ if(t.command==1)return 0;
+ if(t.command!=2)return -1;
+ int a=t.componentSize,b=t.editorSize;
+ if(a<=0||a>maxState084||b<0||b>maxState084-a)return -1;
+ if(!dst)return 20+a+b;
+ if(capacity<20+a+b)return -1;
+ memcpy(dst,t.cid,16);memcpy(dst+16,&a,4);memcpy(dst+20,t.bytes,a+b);
+ return 20+a+b;
 }
 API int fxCount084(unsigned char* cid){
  auto p=panel();if(!p)return -1;
