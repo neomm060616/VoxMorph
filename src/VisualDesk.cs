@@ -22,6 +22,7 @@ partial class MainWindow {
  }
  public class DeskPlan {
   public Placement main=new Placement{fw=1220,fh=810,left=40,top=40};
+  public Placement compact=new Placement{fw=1220,fh=640,left=40,top=40};
   public Placement[] parts;
   public bool simple;
  }
@@ -76,7 +77,7 @@ partial class MainWindow {
   if(!File.Exists(layoutPath))return;
   try{
    var saved=json.Deserialize<DeskPlan>(File.ReadAllText(layoutPath));
-   if(saved.main==null||saved.parts.Length!=6||saved.parts.Any(p=>p==null))throw new InvalidDataException();
+   if(saved.main==null||saved.compact==null||saved.parts.Length!=6||saved.parts.Any(p=>p==null))throw new InvalidDataException();
    deskPlan=saved;
    foreach(var p in deskPlan.parts){p.x=fit084(p.x,0,4096);p.y=fit084(p.y,0,4096);p.w=fit084(p.w,320,2200);p.h=fit084(p.h,145,1600);}
   }catch{backupDesk(layoutPath);}
@@ -85,44 +86,73 @@ partial class MainWindow {
   w=fit084(w,Math.Min(340,work.Width),work.Width);h=fit084(h,Math.Min(190,work.Height),work.Height);
   return new Rect(fit084(x,work.Left,work.Right-w),fit084(y,work.Top,work.Bottom-h),w,h);
  }
- Rect screenArea084(Forms.Screen monitor){
+ Placement currentDesk084{get{return deskPlan.simple?deskPlan.compact:deskPlan.main;}}
+ [DllImport("user32.dll")]static extern IntPtr MonitorFromPoint(System.Drawing.Point point,uint flags);
+ [DllImport("shcore.dll")]static extern int GetDpiForMonitor(IntPtr monitor,int mode,out uint x,out uint y);
+ [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr handle,IntPtr after,int x,int y,int w,int h,uint flags);
+ double screenScale084(Forms.Screen monitor){
+  uint x,y;
+  try{
+   if(GetDpiForMonitor(MonitorFromPoint(monitor.Bounds.Location,2),0,out x,out y)==0&&x>=48)return x/96.0;
+  }catch(EntryPointNotFoundException){}catch(DllNotFoundException){}
   var src=PresentationSource.FromVisual(this);
-  var transform=src==null?Matrix.Identity:src.CompositionTarget.TransformFromDevice;
-  var r=monitor.WorkingArea;
-  return Rect.Transform(new Rect(r.X,r.Y,r.Width,r.Height),transform);
+  return src==null?1:src.CompositionTarget.TransformToDevice.M11;
  }
+ static Rect resolveDesk084(Placement p,Rect pixels,double scale,bool main){
+  var area=new Rect(0,0,pixels.Width/scale,pixels.Height/scale);
+  var r=clamp084(area,p.left,p.top,Math.Max(main?660:340,p.fw),Math.Max(main?420:190,p.fh));
+  return new Rect(pixels.X+Math.Round(r.X*scale),pixels.Y+Math.Round(r.Y*scale),Math.Floor(r.Width*scale),Math.Floor(r.Height*scale));
+ }
+ // Keep the monitor origin in physical pixels. Only offsets and dimensions are DIPs.
  void place084(Window win,Placement p){
   var target=Forms.Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==p.screen)??Forms.Screen.PrimaryScreen;
-  var area=screenArea084(target);
-  Rect r=clamp084(area,area.X+p.left,area.Y+p.top,p.fw,p.fh);
+  if(target==null)return;
+  var a=target.WorkingArea;
+  double scale=screenScale084(target);
+  bool main=p==currentDesk084;
+  Rect r=resolveDesk084(p,new Rect(a.X,a.Y,a.Width,a.Height),scale,main);
+  win.MinWidth=Math.Min(main?660:320,r.Width/scale);win.MinHeight=Math.Min(main?420:160,r.Height/scale);
+  var handle=new System.Windows.Interop.WindowInteropHelper(win).Handle;
+  if(handle!=IntPtr.Zero&&win.WindowState==WindowState.Normal&&
+     SetWindowPos(handle,IntPtr.Zero,(int)r.X,(int)r.Y,(int)r.Width,(int)r.Height,0x14))return;
   win.WindowStartupLocation=WindowStartupLocation.Manual;
-  win.Left=r.Left;win.Top=r.Top;win.Width=r.Width;win.Height=r.Height;
+  win.Left=r.X/scale;win.Top=r.Y/scale;win.Width=r.Width/scale;win.Height=r.Height/scale;
  }
- void capture084(Window win,Placement p){
-  if(win==null||!win.IsLoaded)return;
-  var r=win.RestoreBounds;
-  if(r.IsEmpty)return;
-  var display=Forms.Screen.AllScreens.OrderByDescending(s=>{
-   Rect visible=Rect.Intersect(r,screenArea084(s));return visible.IsEmpty?0:visible.Width*visible.Height;
-  }).First();
-  Rect a=screenArea084(display);
-  p.screen=display.DeviceName;p.left=r.X-a.X;p.top=r.Y-a.Y;p.fw=r.Width;p.fh=r.Height;
+ void capture084(Window win,Placement p,bool explicitSave=false){
+  if(win==null||!win.IsLoaded||win.WindowState!=WindowState.Normal)return;
+  Bounds084 r;
+  if(!GetWindowRect(new System.Windows.Interop.WindowInteropHelper(win).Handle,out r))return;
+  var screens=Forms.Screen.AllScreens;
+  var original=screens.FirstOrDefault(s=>s.DeviceName==p.screen);
+  if(!explicitSave&&!String.IsNullOrEmpty(p.screen)){
+   if(original==null)return;
+   var work=original.WorkingArea;double k=screenScale084(original);
+   if(p.left<0||p.top<0||(p.left+p.fw)*k>work.Width+.5||(p.top+p.fh)*k>work.Height+.5)return;
+  }
+  var box=System.Drawing.Rectangle.FromLTRB(r.left,r.top,r.right,r.bottom);
+  var display=Forms.Screen.FromRectangle(box);
+  if(display==null||!display.WorkingArea.IntersectsWith(box))return;
+  var a=display.WorkingArea;double scale=screenScale084(display);
+  var bounded=clamp084(new Rect(0,0,a.Width/scale,a.Height/scale),(r.left-a.X)/scale,(r.top-a.Y)/scale,box.Width/scale,box.Height/scale);
+  p.screen=display.DeviceName;p.left=bounded.X;p.top=bounded.Y;p.fw=bounded.Width;p.fh=bounded.Height;
  }
- void savePlan(){
-  capture084(visual,deskPlan.main);
-  for(int i=0;i<6;i++)capture084(floats[i],deskPlan.parts[i]);
+ void savePlan(){storeLayout084(false);}
+ void storeLayout084(bool explicitSave){
+  capture084(visual,currentDesk084,explicitSave);
+  for(int i=0;i<6;i++)capture084(floats[i],deskPlan.parts[i],explicitSave);
   deskWrite(layoutPath,deskPlan);layoutDirty=false;
  }
  void display084(object sender,EventArgs e){
   Dispatcher.BeginInvoke(new Action(delegate{
    if(visual==null)return;
-   place084(visual,deskPlan.main);
+   place084(visual,currentDesk084);
    for(int i=0;i<6;i++)if(floats[i]!=null)place084(floats[i],deskPlan.parts[i]);
   }));
  }
  Window window084(string caption,Window parent,Placement pos){
   var win=new Window{Owner=parent,Title=caption,Resources=Resources,Background=Background,Foreground=color("ink"),MinWidth=320,MinHeight=160,FontFamily=FontFamily};
   place084(win,pos);
+  win.SourceInitialized+=delegate{place084(win,pos);};
   win.LocationChanged+=delegate{layoutDirty=true;};win.SizeChanged+=delegate{layoutDirty=true;};
   win.PreviewKeyDown+=(o,e)=>{
    if(Keyboard.Modifiers!=ModifierKeys.Control)return;
@@ -135,8 +165,8 @@ partial class MainWindow {
  void openVisual(){
   if(visual!=null){visual.WindowState=WindowState.Normal;visual.Activate();return;}
   loadPlan();observeDesk();if(memory==null)openMemory();if(lastEdit==-2)rememberDesk();
-  visual=window084("VoxMorph   /   "+local084("可视化工作区"),this,deskPlan.main);
-  visual.MinWidth=660;visual.MinHeight=420;
+  visual=window084("VoxMorph   /   "+local084("可视化工作区"),this,currentDesk084);
+
   visual.Closing+=(sender,e)=>{
    if(previewOnly&&!draft.SequenceEqual(liveBaseline)&&MessageBox.Show(visual,"关闭会放弃未应用的耳返草稿，已保存快照不受影响。继续？","结束试听",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes){e.Cancel=true;return;}
    if(takeButton!=null){finishTake(false);error="工作区关闭，已取消试录";}
@@ -160,7 +190,7 @@ partial class MainWindow {
   for(int i=0;i<6;i++)if(bodies[i]!=null)bodies[i].Content=deskPanel(i);
  }
  void arrangeDesk(Action changeLayout){
-  savePlan();changeLayout();rebuildDesk();savePlan();
+  savePlan();var previous=currentDesk084;changeLayout();if(previous!=currentDesk084)place084(visual,currentDesk084);rebuildDesk();savePlan();
  }
  void rebuildDesk(){
   clearFloats();
@@ -169,8 +199,8 @@ partial class MainWindow {
   var top=new WrapPanel();
   Action<Button> add=b=>{b.Margin=new Thickness(3);top.Children.Add(b);};
   add(btn(deskPlan.simple?"专业布局":"简洁布局",()=>arrangeDesk(()=>deskPlan.simple=!deskPlan.simple),"selected"));
-  add(btn("重排",()=>arrangeDesk(()=>{deskPlan.parts=newPlan().parts;deskPlan.simple=false;})));
-  add(btn("保存布局",savePlan));
+  if(!deskPlan.simple)add(btn("重排",()=>arrangeDesk(()=>{deskPlan.parts=newPlan().parts;})));
+  add(btn("保存布局",()=>storeLayout084(true)));
   add(btn("仅耳返",()=>{if(!previewOnly)setDryDesk(false);},"accent"));
   add(btn("应用到实时",()=>{if(previewOnly)setDryDesk(true);},"main"));
   add(btn("放弃试听",()=>{if(previewOnly)setDryDesk(false);}));

@@ -220,6 +220,15 @@ class ShellCheck {
   call("rebuildDesk",null);
   var detached=((Window[])get("floats"))[1];
   Check(detached.IsVisible && detached.Left<SystemParameters.VirtualScreenWidth+SystemParameters.VirtualScreenLeft);
+  call("savePlan",null);
+  Check((string)p.GetType().GetField("screen").GetValue(p)=="missing-device");
+  p.GetType().GetField("left").SetValue(p,120d);
+  p.GetType().GetField("top").SetValue(p,80d);
+  foreach(double scale in new[]{1.25,1.5,2.0}){
+   var restored=(Rect)call("resolveDesk084",new object[]{p,new Rect(-1920,-200,1920,1080),scale,false});
+   Check(restored==new Rect(-1920+120*scale,-200+80*scale,440*scale,Math.Floor(390*scale)));
+   Check((Rect)call("resolveDesk084",new object[]{p,new Rect(0,0,300,150),scale,false})==new Rect(0,0,300,150));
+  }
   var streamBefore=get("stream084");
   call("setDryDesk",new object[]{false});
   call("editPost",new object[]{0,-16f});
@@ -246,6 +255,10 @@ class ShellCheck {
   Check(desk.Title.Contains("可视化工作区")&&streamBefore.Equals(get("stream084"))&&(bool)get("previewOnly")&&((float[])get("draft"))[0]==-16f);
   call("setDryDesk",new object[]{false});
   Console.WriteLine("PASS R66 community fallback, unknown key, malformed pack isolation, live floating title, stream and ear-only draft");
+  Check((string)p.GetType().GetField("screen").GetValue(p)=="missing-device");
+  call("storeLayout084",new object[]{true});
+  Check((string)p.GetType().GetField("screen").GetValue(p)!="missing-device");
+  Console.WriteLine("PASS R02 disconnected target retained across automatic saves, explicit adoption and synthetic negative-origin DPI bounds");
   desk.Close();
   call("openVisual",null);
   press(":");Check(((float[])call("postFrame",null))[0]==-4f);
