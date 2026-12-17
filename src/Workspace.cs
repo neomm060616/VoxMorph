@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -80,7 +80,7 @@ partial class MainWindow {
   var left=box(stack(title("音色选择"),gap(),T("当前引擎   /   "+kind,14,"primary",true),line(),
    btn("低延迟 DSP",()=>selectEngine(false),!aiMode?"selected":""),gap(7),
    btn("男声  ·  p226",()=>chooseLocal("Mp226"),isRvc&&modelDir.EndsWith("Mp226")?"selected":""),gap(7),
-   btn("女声  ·  p231",()=>chooseLocal("Fp231"),isRvc&&modelDir.EndsWith("Fp231")?"selected":""),gap(7),
+   missing(bankDir(extraVoice),rvcModels)==""?btn("百灵女声",()=>chooseLocal(extraVoice),isRvc&&modelDir.EndsWith(extraVoice)?"selected":""):null,gap(7),btn("女声  ·  p231",()=>chooseLocal("Fp231"),isRvc&&modelDir.EndsWith("Fp231")?"selected":""),gap(7),
    btn(stack(T("AI 音色复刻",15,refMode?"primary":"ink",true),T("MeanVC2",12,"sub")),()=>selectEngine(true,true),refMode?"selected":""),line(),
    T("已选预设",13,"sub"),gap(6),wrapNote(isRvc?conf.aiName:refMode?conf.refName:conf.selected,"ink"),gap(),
    btn("浏览音色库",()=>libraryTab(8),"accent"),gap(7),btn("另存预设",storePreset)),"card",15);
@@ -126,22 +126,53 @@ partial class MainWindow {
    gap(),wavePanel(),referenceClip==null?null:selectionPane(),gap(),row("80 * 14 78 164 10 114",T("选区原文"),prompt,null,T("音色名"),field(cardName,x=>cardName=x,32),null,btn("保存音色卡",bindCard,"main"))));
   acceptClip(area,true);return area;
  }
+
+ const string extraVoice="百灵女声";
+ string bankDir(string group){return Path.Combine(rootDir,"默认音源",group);}
+ void bankPreview(string file){
+  float[] samples=null;
+  clipAction("载入默认音源…",()=>samples=decode(file),()=>audition(samples,Path.GetFileNameWithoutExtension(file)));
+ }
+ void bankUse(string file,int mode){
+  if(running||externalRvcActive||clipBusy||rec||takeButton!=null){error="请先停止变声或录音";render();return;}
+  if(mode<2){
+   if(mode==0){navigateSection084(6,3);if(page!=6||maskTab!=3)return;}
+   else{openCardEditor();if(page!=6||maskTab!=8)return;}
+   readLocalClip(true,file);return;
+  }
+  if(mode==2&&!string.IsNullOrEmpty(board.aux)){error="伴奏通道正用作硬件输入 2，请先在调音台切换";render();return;}
+  if(mode==2)board.music=file;else board.effect=file;
+  stopPreview();editRoute();go(4);
+ }
  F library(){
-  string[] groups={"我的音色","模型音色","音频素材","生成记录"};
+  string[] groups={"我的音色","模型音色","音频素材","生成记录","默认音源"};
   var tabs=new WrapPanel();
-  for(int i=0;i<4;i++){int j=i;tabs.Children.Add(pad(btn(groups[i],()=>{category=j;editCard=false;render();},category==i?"selected":"plain"),0,0,6));}
+  for(int i=0;i<5;i++){int j=i;tabs.Children.Add(pad(btn(groups[i],()=>{category=j;editCard=false;render();},category==i?"selected":"plain"),0,0,6));}
   var list=new WrapPanel();
   Action<string,string,F> add=(name,meta,actions)=>{
    var label=T(name,17,"ink",true);label.ToolTip=name;
    var card=box(stack(label,gap(7),T(meta,13,"sub"),line(),actions),"card",15);
    card.Width=322;list.Children.Add(pad(card,0,0,12,12));
   };
-  if(category==1){
+  if(category==4){
+   if(missing(bankDir(extraVoice),rvcModels)=="")add(extraVoice,"RVC v2  /  40 kHz  /  本地 ONNX",btn("用于实时变声",()=>chooseLocal(extraVoice),"accent"));
+   foreach(string group in new[]{"参考人声","伴奏","音效"}){
+    var dir=bankDir(group);if(!Directory.Exists(dir))continue;
+    foreach(string path in Directory.GetFiles(dir,"*.wav").OrderBy(z=>z)){
+     string file=path;int mode=group=="伴奏"?2:3;
+     var listen=btn("试听",()=>bankPreview(file));
+     add(Path.GetFileNameWithoutExtension(file),group=="参考人声"?"Kokoro  /  中文合成参考音":"Earshot  /  "+group,
+       group=="参考人声"?row("* 5 * 5 *",listen,null,btn("复刻",()=>bankUse(file,0),"accent"),null,btn("配音",()=>bankUse(file,1))):
+       row("80 6 *",listen,null,btn("载入"+group+"通道",()=>bankUse(file,mode),"accent")));
+    }
+   }
+  }else if(category==1){
+   if(missing(bankDir(extraVoice),rvcModels)=="")add(extraVoice,"RVC v2  /  40 kHz  /  本地 ONNX",btn("用于变声",()=>chooseLocal(extraVoice),"accent"));
    foreach(var name in new[]{"Mp226","Fp231"}){
     var path=Path.Combine(validationFolder("本地模型"),name);
     add(name=="Mp226"?"男声  p226":"女声  p231",missing(path,rvcModels)==""?"RVC v2  /  本地 ONNX":"缺少模型文件",btn("用于变声",()=>{chooseLocal(name);if(isRvc&&modelDir==path){navigateSection084(0,0);}},"accent"));
    }
-   foreach(var entry in conf.imports.Where(e=>e.Key!="Mp226"&&e.Key!="Fp231")){
+   foreach(var entry in conf.imports.Where(e=>e.Key!="Mp226"&&e.Key!="Fp231"&&e.Key!=extraVoice)){
     var item=entry;add(item.Key,"RVC  /  已导入",btn("使用模型",()=>{
      if(running||externalRvcActive||rec){error="请先停止变声与录音";return;}
      if((error=missing(item.Value,rvcModels))!="")return;
@@ -164,7 +195,7 @@ partial class MainWindow {
   return stack(box(row("* 120 8 124 8 114",tabs,btn("导入原声",()=>{category=2;editCard=false;importClip(false);}),null,
    btn(category==1?"导入模型":"新建音色",()=>{if(category==1)go(5);else openCardEditor();},"main"),null,btn("资源目录",selectResourceFolder))),gap(),
    row("* 126",playingLabel,btn("停止试听",stopPreview)),gap(),editCard?cardEditor():null,gap(),
-   list.Children.Count==0?box(wrapNote("暂无"+groups[category]+"。可导入已有文件，或从本人录音新建音色。")):null,list);
+   list.Children.Count==0?box(wrapNote(category==4?"请先将音源包解压到 VoxMorph.exe 所在目录。":"暂无"+groups[category]+"。可导入已有文件，或从本人录音新建音色。")):null,list);
  }
  double listY;
  ScrollViewer cueScroll;

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -171,7 +171,7 @@ partial class MainWindow {
   load.IsEnabled=idle;
   var take=quickTake(true,1);take.ToolTip="按住录制 2–15 秒，松开后分析";
   var source=box(stack(T("01    提供声音",18,"ink",true),gap(),
-   row("* 10 *",load,null,take),gap(8),wrapNote("可拖入 WAV、MP3、M4A 或 FLAC，建议选用 2–15 秒单人清晰录音。")));
+   row("* 8 * 8 *",load,null,take,null,btn("默认音源",()=>{category=4;editCard=false;libraryTab(8);})),gap(8),wrapNote("可拖入 WAV、MP3、M4A 或 FLAC，建议选用 2–15 秒单人清晰录音。")));
   acceptClip(source,true);
   var play=btn("播放选段",()=>previewClone(()=>audition(selection(),"参考录音")));play.IsEnabled=idle&&referenceClip!=null;
   var make=btn("提取并创建音色",createVoice,"main");make.Height=44;make.IsEnabled=idle&&referenceClip!=null;

@@ -217,6 +217,10 @@ partial class MainWindow {
    }else{
     lastTrial=null;dryPath=path;dryStart=0;trialClip=samples;trialRate=hz;trialFile=Path.GetFileName(path);listenSource=0;trialData=data;
    }
+   if(reference&&new[]{"zf_xiaobei","zf_xiaoni","zf_xiaoxiao","zf_xiaoyi","zm_yunjian","zm_yunxi","zm_yunxia","zm_yunyang"}.Contains(Path.GetFileNameWithoutExtension(path))&&String.Equals(Path.GetDirectoryName(path),bankDir("参考人声"),StringComparison.OrdinalIgnoreCase)){
+    promptText="清晨的阳光照进窗户，我们沿着河边的小路散步，听见远处传来清脆的鸟鸣。";
+    cardName=Path.GetFileNameWithoutExtension(path);
+   }
    sameSpeech=false;registerClip(reference,path,0,reference?end:samples.Length);
    if(!data.clear)error="未检测到足够清晰的人声，请换一段安静环境下的连续说话录音";
   });

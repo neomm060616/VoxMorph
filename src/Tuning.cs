@@ -25,14 +25,14 @@ partial class MainWindow {
  }
  void chooseLocal(string name){
   if(running||externalRvcActive||clipBusy||rec){error="请先停止实时引擎和录音";return;}
-  var dir=Path.Combine(validationFolder("本地模型"),name);
+  var dir=name==extraVoice?bankDir(name):Path.Combine(validationFolder("本地模型"),name);
   if((error=missing(dir,rvcModels))!="")return;
   selectEngine(true);if(!isRvc)return;
   conf.modelDir=conf.ai.dir=dir;conf.ai.index="";conf.aiName=name;if(!conf.imports.ContainsValue(dir)){
    string key=name;int i=2;while(conf.imports.ContainsKey(key))key=name+" "+i++;
    conf.imports[key]=dir;
   }
-  apply();save();render();
+  apply();save();if(name==extraVoice)navigateSection084(0,1);else render();
  }
  float[] offline(float[] source,Mix settings,float[] parameters,string dir,bool reference){
   return offlineJob084(source,settings,parameters,dir,reference);

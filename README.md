@@ -1,4 +1,8 @@
-# VoxMorph 0.8.6 · Windows x64 工作台版
+# VoxMorph 0.8.7 · Windows x64 默认音源版
+
+[最新发布](https://github.com/neomm060616/VoxMorph/releases/tag/v0.8.7) · [音源说明](docs/sources087.md) · [旧版归档](https://github.com/neomm060616/VoxMorph/releases)
+
+在「音色与素材库 → 素材库 → 默认音源」中试听中文合成参考音、载入伴奏或音效。配套音频包与本机模型分开管理。
 
 [更新日志](CHANGELOG.md) · [专业调音台操作与验证](docs/mixer086.md)
 

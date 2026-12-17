@@ -1,5 +1,12 @@
 # VoxMorph 更新日志
 
+## 0.8.7 · 2026-12-18 · 默认音源版
+
+- 从「音色与素材库 → 素材库 → 默认音源」或「AI 音色复刻 → 默认音源」进入。支持试听、加载参考音及向调音台载入伴奏或音效，不自动开启外发。
+- 配套音频包提供 8 段中文合成参考音、3 段循环伴奏和 12 个音效。内置参考音支持预填配音原文，其他文件需自行填写。
+- 支持从本机加载百灵女声 RVC v2 模型。权重、QwenTTS 和用户档案不随公开源码或音频包分发。
+- 保留 0.8.6 的专业调音台及原生音频核心。详见[音源说明](https://github.com/neomm060616/VoxMorph/blob/v0.8.7/docs/sources087.md)。
+
 ## 0.8.6 · 2026-12-18 · 专业调音台
 
 ### 内置调音台
@@ -24,3 +31,53 @@
 
 - 新增 MeanVC2 侧栏入口、参考录音和波形选段、授权提取、原声与变声试听以及已存音色回到实时变声的入口。
 - 新增窄窗口单列布局。切换到实时变声后手动启动。音色特征不包含原录音。
+
+## 0.8.4 · [旧版源码](https://github.com/neomm060616/VoxMorph/tree/v0.8.4)
+
+加入可视化工作区、访客档案、主题与本机迁移机制，完善音频进程隔离和外发急停。详见 docs/进度084.csv。
+
+## 0.8.3 · [旧版源码](https://github.com/neomm060616/VoxMorph/tree/v0.8.3)
+
+整合变声、配音与素材工作区，支持逐句编辑、本机项目和本地语音验证。
+
+## 0.8.2 · [旧版源码](https://github.com/neomm060616/VoxMorph/tree/v0.8.2)
+
+整理调音入口，加入同段转换对比、参数建议和锁定项，支持试听后手动应用。
+
+## 0.8.1 · [旧版源码](https://github.com/neomm060616/VoxMorph/tree/v0.8.1)
+
+加入双向声音验证和本地 Qwen3-TTS 朗读流程，支持选择本地音色资源。
+
+## 0.8.0 · [旧版源码](https://github.com/neomm060616/VoxMorph/tree/v0.8.0)
+
+整合 RVC 模型导入、音色仓库、混音及多总线工作流，支持本地模型和索引处理。
+
+## 0.7.0 · [旧版源码](https://github.com/neomm060616/VoxMorph/tree/v0.7.0)
+
+增加内置混音台、监听与外发总线、通道效果、场景及可选的 Voicemeeter Remote 控制。原始交付标注为未测试。
+
+## 0.6.0 · [旧版源码](https://github.com/neomm060616/VoxMorph/tree/v0.6.0)
+
+整合本机参考音色转换、RVC 独立窗口和 Voicemeeter 官方面板入口。
+
+## 0.5.0 · [旧版源码](https://github.com/neomm060616/VoxMorph/tree/v0.5.0)
+
+引入参考音色转换与本地特征处理，保留 DSP 和 RVC 两条变声路径。
+
+## 0.4.0 · [旧版源码](https://github.com/neomm060616/VoxMorph/tree/v0.4.0)
+
+加入双引擎调音工作台，分开控制监听与发送音量，完善虚拟声卡读回。
+
+## 0.3.0 · [旧版源码](https://github.com/neomm060616/VoxMorph/tree/v0.3.0)
+
+加入 DirectML 加速和 VB-CABLE 读回检查，调整流式 RVC 缓冲。
+
+## 0.2.0 · [旧版源码](https://github.com/neomm060616/VoxMorph/tree/v0.2.0)
+
+接入本地 RVC v2 和 ONNX Runtime CPU 推理，整合 Windows 音频输入输出。
+
+## 0.1.0 · [旧版源码](https://github.com/neomm060616/VoxMorph/tree/v0.1.0)
+
+Windows 桌面版起点。加入 DSP 变声、安装向导和离线构建测试。
+
+旧版记录依据提交及本地交付材料补录。0.5.0、0.6.0、0.7.0、0.8.1、0.8.2 的标签由历史源码快照恢复，部分依赖和文档沿用公共仓库。

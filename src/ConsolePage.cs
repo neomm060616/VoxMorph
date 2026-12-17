@@ -84,6 +84,8 @@ partial class MainWindow {
  }
  void pickTrack(int index){
   var choose=new Microsoft.Win32.OpenFileDialog{Title="选择本地音频",Filter="WAV / MP3 / FLAC|*.wav;*.mp3;*.flac"};
+  var dir=bankDir(index==0?"伴奏":"音效");
+  if(Directory.Exists(dir))choose.InitialDirectory=dir;
   if(choose.ShowDialog(this)!=true)return;
   if(!localFolder(Path.GetDirectoryName(choose.FileName))){error="请选择本机文件";return;}
   if(index==0)board.music=choose.FileName;else board.effect=choose.FileName;
@@ -369,7 +371,7 @@ partial class MainWindow {
    }
    if(boardView==4&&!rec)state.Text="内置 · "+sessionText();
    statusLine.Text=boardView==4?"控制对象   /   官方 Voicemeeter   ·   "+(vmLogin?vmInfo:remote==null?"未连接":"连接中")+"     |     内置急停不控制官方路由":
-    "内置调音台  0.8.6   ·   "+engineInfo()+"     B1 "+(board.cuts[3]?"静音":busInfo(3))+"    B2 "+(board.cuts[4]?"静音":busInfo(4))+"    外发"+(sendMuted?"关闭":"已启用")+"    /    48 kHz    CPU "+(cpuPercent<0?"—":cpuPercent.ToString("0.0")+"%")+"    ·    "+(vmLogin?vmInfo:"Remote 未连接");
+    "内置调音台  0.8.7   ·   "+engineInfo()+"     B1 "+(board.cuts[3]?"静音":busInfo(3))+"    B2 "+(board.cuts[4]?"静音":busInfo(4))+"    外发"+(sendMuted?"关闭":"已启用")+"    /    48 kHz    CPU "+(cpuPercent<0?"—":cpuPercent.ToString("0.0")+"%")+"    ·    "+(vmLogin?vmInfo:"Remote 未连接");
    statusLine.Foreground=color(boardView==4?"primary":sendMuted?"ink":"bad");
    statusLine.ToolTip=statusLine.Text;
    foreach(var refresh in actions)refresh();
