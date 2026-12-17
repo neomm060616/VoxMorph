@@ -123,11 +123,14 @@ partial class MainWindow {
  [DllImport(dll)] static extern int effectChild084(IntPtr file,IntPtr request,IntPtr response,IntPtr owner);
  [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int effectSelect084(string path,string exe);
  [DllImport(dll)] static extern int effectState084();
- string effectPath084="";
+ string effectPath084="",effectDigest084="";
+ bool fxApplying084,fxUnsafe084;
  System.Windows.Controls.TextBlock effectLabel084;
  bool prepareEffect084(){
   try{
    string path=effectPath084==""?"":pluginFile084(effectPath084);
+   effectDigest084=path==""?"":moduleHash084(path);
+   fxUnsafe084=false;fxApplying084=false;
    if(effectSelect084(path,Assembly.GetExecutingAssembly().Location)==1)return true;
   }catch{}
   error="VST3 文件不可用，已取消启动，请移除或重新选择";return false;
@@ -194,7 +197,7 @@ partial class MainWindow {
  void openEffect084(){
   if(effectWindow084!=null){effectWindow084.Activate();return;}
   byte[] cid=new byte[16];int count=fxCount084(cid);
-  if(!running||count<0||count>1024)return;
+  if(fxApplying084||!running||count<0||count>1024)return;
   var rows=new List<FxRow084>();
   for(int i=0;i<count;i++){
    var item=new FxRow084{index=i};
@@ -229,7 +232,8 @@ partial class MainWindow {
   var resetButton=btn("默认值",delegate{var item=pick.SelectedItem as FxRow084;if(item!=null)queued=item.reset;});
   resetButton.Name="FxReset";
   Action update=delegate{
-   if(!live()){win.Close();return;}
+   if(!live()){if(fxApplying084)fxUnsafe084=true;fxApplying084=false;win.Close();return;}
+   if(fxApplying084)return;
    int state=fxEditor084(0);
    editor.IsEnabled=state>0;
    editor.Content=state==2?"隐藏原生界面":state==1?"打开原生界面":state<0?"原生界面打开失败":"无原生界面";
@@ -265,8 +269,11 @@ partial class MainWindow {
   resetButton.Click+=delegate{pick.IsEnabled=false;};
   var controls=stack(pick,gap(),row("* 12 106 8 92",slider,null,value,null,resetButton));
   if(count==0)controls.Visibility=Visibility.Collapsed;
+  var presets=count>0?fxPresets084(win,rows,BitConverter.ToString(cid).Replace("-",""),status,controls,editor,
+   ()=>live()&&queued<0&&waiting<0):null;
   win.Content=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=box(stack(
-    title("VST3 · "+Path.GetFileNameWithoutExtension(effectPath084)),gap(),controls,gap(),editor,gap(),status))};
+    title("VST3 · "+Path.GetFileNameWithoutExtension(effectPath084)),gap(),controls,gap(),editor,gap(),presets,gap(),status))};
+  win.Closing+=(o,e)=>{if(fxApplying084&&running&&epoch==stream084)e.Cancel=true;};
   win.Closed+=delegate{timer.Stop();effectWindow084=null;};
   timer.Tick+=delegate{update();};
   effectWindow084=win;win.Show();update();if(effectWindow084==win)timer.Start();

@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+
+partial class MainWindow {
+ static string moduleHash084(string file){
+  using(var input=File.OpenRead(pluginFile084(file)))
+  using(var hash=SHA256.Create())return BitConverter.ToString(hash.ComputeHash(input)).Replace("-","");
+ }
+ static string fxName084(string text){
+  string s=(text??"").Trim();
+  if(s.Length==0||s.Length>48||s.IndexOfAny(Path.GetInvalidFileNameChars())>=0||
+    s.EndsWith(".")||s.Any(c=>char.IsControl(c)||char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format))
+   throw new InvalidDataException();
+  return s;
+ }
+ string fxFolder084(string cid,bool create){
+  if(readOnlyMigration||!logged||!localFolder(home)||effectDigest084.Length!=64)throw new InvalidDataException();
+  var folder=home;
+  foreach(var part in new[]{"EffectPresets084",cid+"-"+effectDigest084}){
+   folder=Path.Combine(folder,part);
+   if(!Directory.Exists(folder)){if(!create)return Path.Combine(home,"EffectPresets084",cid+"-"+effectDigest084);Directory.CreateDirectory(folder);}
+   if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+  }
+  return folder;
+ }
+ int[] fxSnapshot084(List<FxRow084> rows){
+  var values=new int[rows.Count];
+  foreach(var item in rows){
+   if(fxReceipt084(item.index)==1||!readFx084(item,false))throw new InvalidDataException();
+   values[item.index]=item.value;
+  }
+  return values;
+ }
+ // Length-bounded, versioned parameter snapshots. No module paths or opaque plugin state.
+ void fxSave084(string cid,List<FxRow084> rows,string name){
+  if(!canSave||moduleHash084(effectPath084)!=effectDigest084)throw new InvalidDataException();
+  var values=fxSnapshot084(rows);
+  string file=Path.Combine(fxFolder084(cid,true),"P-"+fxName084(name)+".vmfx");
+  var temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+  try{
+   using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+   using(var writer=new BinaryWriter(stream)){
+    writer.Write(Encoding.ASCII.GetBytes("VMFX0001"+cid+effectDigest084));writer.Write(rows.Count);
+    foreach(var item in rows){writer.Write(item.id);writer.Write(item.steps);writer.Write(values[item.index]);}
+    writer.Flush();stream.Flush(true);
+   }
+   File.Move(temp,file);
+  }finally{if(File.Exists(temp))File.Delete(temp);}
+ }
+ int[] fxLoad084(string cid,List<FxRow084> rows,string name){
+  if(moduleHash084(effectPath084)!=effectDigest084)throw new InvalidDataException();
+  string file=Path.Combine(fxFolder084(cid,false),"P-"+fxName084(name)+".vmfx");
+  if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+  var result=Enumerable.Repeat(-1,rows.Count).ToArray();
+  var map=rows.ToDictionary(r=>r.id);
+  using(var stream=File.OpenRead(file))
+  using(var reader=new BinaryReader(stream)){
+   if(stream.Length!=108+12*rows.Count||Encoding.ASCII.GetString(reader.ReadBytes(104))!="VMFX0001"+cid+effectDigest084||
+      reader.ReadInt32()!=rows.Count)throw new InvalidDataException();
+   for(int j=0;j<rows.Count;j++){
+    uint id=reader.ReadUInt32();int steps=reader.ReadInt32(),v=reader.ReadInt32();FxRow084 item;
+    if(!map.TryGetValue(id,out item)||item.steps!=steps||result[item.index]!=-1||v<0||v>fxScale084||
+       (steps>0&&Math.Abs(snapFx084(v*100d/fxScale084,steps)-v)>100))throw new InvalidDataException();
+    result[item.index]=v;
+   }
+  }
+  return result;
+ }
+ async Task<bool> fxBatch084(List<FxRow084> rows,int[] values,Func<bool> alive){
+  if(!alive())return false;
+  bool accepted=true;
+  foreach(var item in rows)if(fxWrite084(item.index,values[item.index])!=1)accepted=false;
+  var clock=System.Diagnostics.Stopwatch.StartNew();
+  while(alive()&&rows.Any(r=>fxReceipt084(r.index)==1)&&clock.ElapsedMilliseconds<2500)await Task.Delay(25);
+  return alive()&&accepted&&rows.All(r=>fxReceipt084(r.index)==2&&readFx084(r,false)&&Math.Abs(r.value-values[r.index])<=100);
+ }
+ FrameworkElement fxPresets084(Window win,List<FxRow084> rows,string cid,TextBlock status,FrameworkElement controls,Button editor,Func<bool> ready){
+  var name=new TextBox{Name="FxName",MaxLength=48,FontSize=15,VerticalContentAlignment=VerticalAlignment.Center};
+  var list=new ComboBox{Name="FxPresets",FontSize=15};
+  AutomationProperties.SetName(name,"新预设名称");AutomationProperties.SetName(list,"本档案的参数预设");
+  var load=btn("应用预设",delegate{});load.Name="FxLoad";
+  Action<string> refresh=chosen=>{
+   try{
+    var dir=fxFolder084(cid,false);
+    var entries=Directory.Exists(dir)?Directory.EnumerateFiles(dir,"P-*.vmfx").Select(f=>Path.GetFileNameWithoutExtension(f).Substring(2)).OrderBy(x=>x).ToArray():new string[0];
+    list.ItemsSource=entries;list.SelectedItem=chosen;
+    if(list.SelectedIndex<0&&entries.Length>0)list.SelectedIndex=0;
+    load.IsEnabled=entries.Length>0;
+   }catch{load.IsEnabled=false;status.Text="预设目录不可用";}
+  };
+  var saveButton=btn("另存预设",delegate{
+   if(!ready()||fxUnsafe084){status.Text="请等待参数回读或重启引擎";return;}
+   try{
+    var key=fxName084(name.Text);fxSave084(cid,rows,key);refresh(key);name.Clear();status.Text="已保存本档案参数预设";
+   }catch(InvalidDataException){status.Text="名称、插件身份或参数无效，未保存";}
+   catch{status.Text="无法保存，请检查重名或目录权限";}
+  });
+  saveButton.Name="FxSave";
+  var area=stack(line(),title("本地参数预设"),gap(6),row("* 8 112",name,null,saveButton),gap(6),row("* 8 112",list,null,load));
+  refresh(null);
+  load.Click+=async delegate{
+   if(!ready()||fxApplying084||fxUnsafe084){status.Text="请等待参数回读或重启引擎";return;}
+   if(!sendMuted){status.Text="请先关闭发送再应用整组参数";return;}
+   int[] current,next;
+   try{next=fxLoad084(cid,rows,list.SelectedItem as string);current=fxSnapshot084(rows);}
+   catch{status.Text="预设损坏或版本不匹配，未写入";return;}
+   fxApplying084=true;area.IsEnabled=controls.IsEnabled=editor.IsEnabled=false;
+   status.Text="正在核对整组参数…";
+   Func<bool> alive=()=>effectWindow084==win&&ready();
+   try{
+    if(await fxBatch084(rows,next,alive))status.Text="整组参数回读一致";
+    else if(alive()&&await fxBatch084(rows,current,alive))status.Text="未能完整应用，已回退";
+    else if(effectWindow084==win){fxUnsafe084=true;status.Text="回退未确认，发送锁定，请重启引擎";}
+   }catch{if(effectWindow084==win){fxUnsafe084=true;status.Text="参数异常，发送锁定，请重启引擎";}}
+   finally{
+    if(effectWindow084==win){fxApplying084=false;area.IsEnabled=controls.IsEnabled=editor.IsEnabled=true;}
+   }
+  };
+  return area;
+ }
+}

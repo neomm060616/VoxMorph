@@ -1,5 +1,13 @@
 // Test-only host. Never built into the application.
+#define fxWrite084 fixtureActualWrite084
 #include "../src/audio.cpp"
+#undef fxWrite084
+static int rejectCount084=0;
+API void fixtureReject084(int count){rejectCount084=count;}
+API int fxWrite084(int i,int value){
+ if(i==1&&rejectCount084>0){--rejectCount084;return 0;}
+ return fx084::fixtureActualWrite084(i,value);
+}
 API int fixtureOpen084(){
  if(!fx084::open()||!fx084::rack)return 0;
  return WaitForSingleObject(fx084::rack->response.h,8000)==WAIT_OBJECT_0;
