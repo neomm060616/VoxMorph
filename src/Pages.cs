@@ -144,7 +144,7 @@ partial class MainWindow {
  }
  void export(){
   var d=new Microsoft.Win32.SaveFileDialog{FileName="VoiceChanger-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt",Filter="诊断日志|*.txt"};
-  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoiceChanger 0.8.0 WASAPI 48000 stereo\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
+  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoiceChanger 0.8.1 WASAPI 48000 stereo\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
  }
  F settings(){
   var path=T(conf.path,14,"sub");path.ToolTip=conf.path;
@@ -153,7 +153,7 @@ partial class MainWindow {
    box(stack(title("录音文件"),gap(18),T("录音目录"),gap(),row("* 9 122",box(path,"field",10),null,chooseDir),gap(),row("* 140",T("WAV · 48 kHz / 立体声 PCM16",15,"sub"),btn("打开文件夹",folder)))),gap(16),
    box(stack(title("账号"),gap(18),row("* 140",label("\uE77B",user),btn("退出登录",logout)))));
   diag=T("",16);diag.LineHeight=36;
-  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.0 融合测试版"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{maskTab=6;go(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
+  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.1 融合测试版"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{maskTab=6;go(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
  }
  void go(int n){leavePreview();page=n;render();}
  void setTheme(bool d){conf.dark=d;save();render();}
@@ -165,7 +165,7 @@ partial class MainWindow {
   double oldX=lastSurface==surface&&currentScroll!=null?currentScroll.HorizontalOffset:0;
   lastSurface=surface;
   theme();routeLabel=null;if(!logged){login();return;}
-  var nav=stack(T("实时变声器",23,"ink",true),gap(5),T("本地离线模式   ·   0.8.0",14,"sub"),gap(31));
+  var nav=stack(T("实时变声器",23,"ink",true),gap(5),T("本地离线模式   ·   0.8.1",14,"sub"),gap(31));
   foreach(int i in new[]{0,5,4,6,3,1,2}){
    int n=i;var b=btn(label(icons[i],titles[i],i==page?"primary":"ink"),()=>go(n),i==page?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;nav.Children.Add(b);nav.Children.Add(gap(5));
   }

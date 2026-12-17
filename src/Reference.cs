@@ -122,9 +122,15 @@ partial class MainWindow {
   }
  }
 
- float[] decode(string path){
+ [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int decodeM4a(string name,[Out]float[] samples,int count,out int hz);
+ float[] decode(string path){int unused;return decode(path,out unused);}
+ float[] decode(string path,out int hz){
   var data=new float[60*clipRate+1];
-  int n=decodeFile(path,data,data.Length);
+  int n;
+  if(Path.GetExtension(path).Equals(".m4a",StringComparison.OrdinalIgnoreCase)){
+   n=decodeM4a(path,data,data.Length,out hz);
+   if(n<=0)throw new InvalidDataException("Windows 无法解码 M4A，请检查 AAC 编码或媒体功能包");
+  }else{n=decodeFile(path,data,data.Length);hz=fileRate(path);}
   if(n<=0)throw new InvalidDataException("无法解码，请选择未损坏的 WAV、MP3 或 FLAC");
   if(n==data.Length)throw new InvalidDataException("请先将文件剪至 60 秒以内");
   Array.Resize(ref data,n);return data;
@@ -140,7 +146,7 @@ partial class MainWindow {
  }
  void leavePreview(){stopPreview();playingLabel=null;}
  void forgetClips(){
-  leavePreview();lastTrial=null;referenceClip=trialClip=null;refData=trialData=null;
+  leavePreview();forgetValidation();lastTrial=null;referenceClip=trialClip=null;refData=trialData=null;
   a=b=referenceRate=trialRate=0;refFile=trialFile="";
   revertSuggestion=null;suggestionMix=null;suggestionValues=null;
  }
@@ -185,24 +191,24 @@ partial class MainWindow {
  void importClip(bool reference){
   if(running||clipBusy)return;
   stopPreview();
-  var dialog=new Microsoft.Win32.OpenFileDialog{Title=reference?"选择本人或已获授权的参考录音":"选择未经变声的试音录音",Filter="本地音频|*.wav;*.mp3;*.flac"};
+  var dialog=new Microsoft.Win32.OpenFileDialog{Title=reference?"选择本人或已获授权的参考录音":"选择未经变声的试音录音",Filter="本地音频|*.m4a;*.wav;*.mp3;*.flac"};
   if(dialog.ShowDialog(this)!=true)return;
   readLocalClip(reference,dialog.FileName);
  }
  void readLocalClip(bool reference,string path){
   if(running||clipBusy||externalRvcActive)return;
-  if(!File.Exists(path)||!new[]{".wav",".mp3",".flac"}.Contains(Path.GetExtension(path).ToLowerInvariant())){error="请选择本地录音";return;}
+  if(!File.Exists(path)||!new[]{".m4a",".wav",".mp3",".flac"}.Contains(Path.GetExtension(path).ToLowerInvariant())){error="请选择本地录音";return;}
   if(!localFolder(Path.GetDirectoryName(path))){error="请先将录音存放在本机磁盘";return;}
   int hz=0,end=0;float[] samples=null;Analysis data=null;
   clipAction("正在解码并分析有声片段…",delegate{
-   samples=decode(path);hz=fileRate(path);
+   samples=decode(path,out hz);
    if(samples.Length<clipRate*(reference?2:1))throw new InvalidDataException(reference?"参考录音至少需要 2 秒":"试音至少需要 1 秒");
    if(!reference&&samples.Length>clipRate*15)throw new InvalidDataException("试音请使用 1 到 15 秒的干声文件");
    end=Math.Min(samples.Length,clipRate*15);
    data=Analysis.measure(samples,0,end);
   },delegate{
    if(reference){
-    referenceClip=samples;referenceRate=hz;refFile=Path.GetFileName(path);
+    referenceClip=samples;referenceRate=hz;refPath=path;promptText="";refFile=Path.GetFileName(path);
     a=0;b=end;refData=data;
    }else{
     lastTrial=null;trialClip=samples;trialRate=hz;trialFile=Path.GetFileName(path);trialData=data;
@@ -388,7 +394,7 @@ partial class MainWindow {
   bool missingFiles=missingRef(true)!="";
   var left=box(stack(row("* 125",title("参考录音"),load),gap(10),
    T("选择本人或已获授权的录音，截取 2–15 秒清晰独白。",15,"sub"),
-   referenceClip==null?stack(gap(14),box(stack(T("支持 WAV、MP3、FLAC，文件最长 60 秒。",15),
+   referenceClip==null?stack(gap(14),box(stack(T("支持 M4A、WAV、MP3、FLAC，文件最长 60 秒。",15),
     gap(7),T("导入后可拖动起点和终点，查看基频与频谱。",14,"sub")),"tint",14)):
     stack(gap(9),T(fileInfo(refFile,referenceRate,referenceClip),14,"sub"),line(),selectionPane())));
   var voice=box(stack(row("150 *",title("MeanVC2"),T(validId(conf.reference)?"当前音色   ·   "+conf.refName:"尚未创建音色",15,"primary",true)),

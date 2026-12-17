@@ -35,6 +35,7 @@ API void readMeters(float* out){
 // Captures only when requested. Compare a high-energy reference with a separate
 // WASAPI capture of CABLE Output. Never open the default microphone as fallback.
 struct LoopCheck {
+ bool fileMode=false;
  static constexpr int capacity=48000*4;
  float sent[capacity]{},received[capacity]{};
  atomic<int> ns{0},nr{0},status{0};
@@ -92,7 +93,7 @@ struct LoopCheck {
    if(den>1e-7)score=max(score,dot/sqrt(den*ref));
   }
   similarity=float(min(1.,score));completedAt=GetTickCount64();
-  status=score>.75&&inputSeen&&engineSeen?2:3;
+  status=score>.75&&(fileMode||(inputSeen&&engineSeen))?2:3;
  }
  void begin(ma_context* context,ma_device_id id){
   stop();ns=nr=0;similarity=0;cancel=inputSeen=engineSeen=false;status=1;

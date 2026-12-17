@@ -173,4 +173,5 @@ API int record(const wchar_t* name){
 }
 #include "endpoints.hpp"
 #include "preview.hpp"
+#include "verification.hpp"
 

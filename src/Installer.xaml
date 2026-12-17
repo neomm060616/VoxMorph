@@ -27,7 +27,7 @@
 <Grid Margin="39,54,39,34">
 <StackPanel>
 <TextBlock Name="heading" Text="安装实时变声器" FontSize="27" FontWeight="Bold"/>
-<TextBlock Name="intro" Text="仅为当前 Windows 用户安装  ·  版本 0.8.0（融合测试版）" FontSize="14" Foreground="#697791" Margin="0,10,0,0"/>
+<TextBlock Name="intro" Text="仅为当前 Windows 用户安装  ·  版本 0.8.1（融合测试版）" FontSize="14" Foreground="#697791" Margin="0,10,0,0"/>
 <StackPanel Name="options" Margin="0,34,0,0">
 <Grid><TextBlock Text="安装位置" FontSize="15" FontWeight="SemiBold"/><Button Name="reset" HorizontalAlignment="Right" Background="White" Content="恢复默认" FontSize="13"/></Grid>
 <Grid Margin="0,10,0,0" Height="46">

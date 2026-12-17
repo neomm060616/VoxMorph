@@ -94,7 +94,7 @@ partial class MainWindow {
   return stack(selectionBar(true,false,"RVC"),gap(10),rvcFiles(),gap(10),row("* 12 *",deviceBox(false),null,dev),gap(10),rvcControls(),gap(10),liveControls());
  }
  F wavePanel(){
-  if(referenceClip==null)return wrapNote("拖入本人或已获授权的 WAV / MP3 / FLAC。选择 2–15 秒干净的单人录音。");
+  if(referenceClip==null)return wrapNote("拖入本人或已获授权的 M4A / WAV / MP3 / FLAC。选择 2–15 秒干净的单人录音。");
   double len=referenceClip.Length;
   var g=new DrawingGroup();
   using(var dc=g.Open()){
@@ -138,13 +138,14 @@ partial class MainWindow {
    aiMode?knob("共振峰",-8,8,14,"半音",true):dial("共振峰",val[1],-8,8,-2,"半音",x=>{val[1]=x;apply();},true),
    knob("增益 dB",-18,12,2,"dB",true),knob("跟随 %",0,100,15,"%",true),gap(),flag("三段 EQ",3),knob("低频 dB",-12,12,4,"dB",true),knob("中频 dB",-12,12,5,"dB",true),knob("高频 dB",-12,12,6,"dB",true),gap(),btn("降噪与动态",()=>{tab=1;go(3);})),"card",14);
   var compare=comparison();acceptClip(compare,false);
-  return stack(selectionBar(true,true,"参考音色"),gap(),quickTake(true),gap(),row("1.36* 12 1.03* 12 *",left,null,advice,null,live),gap(),compare,gap(),refResources());
+  return stack(btn("验证音色   ·   文字朗读与双向转换",()=>{leavePreview();maskTab=7;render();},"accent"),gap(),selectionBar(true,true,"参考音色"),gap(),quickTake(true),gap(),row("1.36* 12 1.03* 12 *",left,null,advice,null,live),gap(),compare,gap(),refResources());
  }
  F maskPage(){
-  readers=null;string[] names={"AI 变声","普通变声","虚拟声卡","参考音色","文件变声","音效包","模型仓库"};
+  readers=null;string[] names={"AI 变声","普通变声","虚拟声卡","参考音色","文件变声","音效包","模型仓库","验证音色"};
   var nav=new WrapPanel();
   for(int j=0;j<names.Length;j++){int i=j;nav.Children.Add(pad(btn(names[i],()=>{leavePreview();maskTab=i;render();},maskTab==i?"selected":""),0,0,8));}
   F body;
+  if(maskTab==7)return stack(nav,gap(),validationPage());
   if(maskTab==0)body=stack(selectionBar(true,false,"RVC"),gap(),quickTake(false),gap(),rvcFiles(),gap(),rvcControls(),gap(),processorsForRvc());
   else if(maskTab==1)body=stack(selectionBar(false,false,"DSP"),gap(),aiMode?wrapNote("切换到 DSP 后使用普通变声预设。"):row("* 12 *",effects(),null,deviceBox(false)));
   else if(maskTab==2)body=stack(deviceBox(true),gap(),processors(),gap(),wrapNote("直连 VB-CABLE 时通话应用选择 CABLE Output。发送使用变声后通道，麦克风干声仅供本地监听。"));
@@ -161,11 +162,14 @@ partial class MainWindow {
   var d=new Microsoft.Win32.SaveFileDialog{Filter="PCM WAV|*.wav",FileName="VoxMorph.wav"};
   if(d.ShowDialog(this)!=true)return;
   try{
-   using(var w=new BinaryWriter(File.Create(d.FileName))){
+   writeClip(d.FileName,lastTrial);error="已保存 WAV";
+  }catch(Exception ex){error=ex.Message;}
+ }
+ static void writeClip(string dest,float[] lastTrial){
+   using(var w=new BinaryWriter(File.Create(dest))){
     w.Write(0x46464952);w.Write(36+lastTrial.Length*2);w.Write(0x45564157);w.Write(0x20746D66);w.Write(16);w.Write((short)1);w.Write((short)1);
     w.Write(48000);w.Write(96000);w.Write((short)2);w.Write((short)16);w.Write(0x61746164);w.Write(lastTrial.Length*2);
     foreach(var x in lastTrial)w.Write((short)Math.Round(Math.Min(1,Math.Max(-1,x))*32767));
-   }error="已保存 WAV";
-  }catch(Exception ex){error=ex.Message;}
+   }
  }
 }
