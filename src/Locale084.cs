@@ -191,7 +191,7 @@ partial class MainWindow {
   new[]{"safety.route","送麦路径","送麥路徑","Mic routing"},
   new[]{"safety.mute","全局静音","全域靜音","Mute all"},
   new[]{"safety.unmute","解除静音","解除靜音","Unmute"},
-  new[]{"safety.local","本地离线模式   ·   0.8.4","本機離線模式   ·   0.8.4","Local mode · 0.8.4"},
+  new[]{"safety.local","本地离线模式   ·   0.8.5","本機離線模式   ·   0.8.5","Local mode · 0.8.5"},
   new[]{"desk.draft","仅耳返草稿","僅耳返草稿","Monitor draft"},
   new[]{"desk.real","实时参数","即時參數","Live settings"},
   new[]{"desk.listen","（请先开启变声和耳返）","（請先開啟變聲和耳返）"," (enable voice and monitor)"},

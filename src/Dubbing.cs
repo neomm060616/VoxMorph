@@ -88,6 +88,7 @@ partial class MainWindow {
  TextBox activePrompt; int refOffset;
  void keepSelection(bool dry){
   if(referenceClip==null){error="请先导入录音";return;}
+  if(string.IsNullOrEmpty(refPath)){error="收藏选区需要本地文件，请导入录音";return;}
   var item=keepAsset(refPath,refOffset+a,refOffset+b,"选区",Path.GetFileName(refPath));
   chosenAsset=item.id;saveProject();if(dry)useAsset(item,false);else render();
  }
@@ -111,7 +112,7 @@ partial class MainWindow {
     btn("收藏选区",()=>keepSelection(false)),null,btn("原声作参考",keepDry),null,btn("资源目录",selectResourceFolder))));
  }
  void bindCard(){
-  if(referenceClip==null||promptText.Trim()==""||cardName.Trim()==""){error="请导入参考，填写音色名和对应原文";return;}
+  if(referenceClip==null||string.IsNullOrEmpty(refPath)||promptText.Trim()==""||cardName.Trim()==""){error="请导入参考，填写音色名和对应原文";return;}
   if(MessageBox.Show(this,"确认本人或已获授权，且原文与当前参考选区逐字对应？","保存音色卡",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
   project.active=keepAsset(refPath,refOffset+a,refOffset+b,"参考复刻",cardName.Trim(),promptText.Trim(),isRvc?modelDir:"").id;
   category=0;editCard=false;saveProject();render();

@@ -299,7 +299,7 @@ partial class MainWindow {
    T("基频曲线   ·   60–480 Hz，横轴为所选时间",14,"sub"),gap(5),traceView(info.pitch,false),gap(9),
    T("有声平均频谱   ·   0–6 kHz，相对峰值 −60 至 0 dB",14,"sub"),gap(5),traceView(info.spectrum,true));
  }
- F selectionPane(){
+ F selectionPane(bool compact=false){
   int end=referenceClip.Length;double duration=(double)end/clipRate;
   var startSlider=new Slider{Minimum=0,Maximum=duration-2,Value=(double)a/clipRate,SmallChange=.05,LargeChange=.5,IsMoveToPointEnabled=true};
   var endSlider=new Slider{Minimum=2,Maximum=duration,Value=(double)b/clipRate,SmallChange=.05,LargeChange=.5,IsMoveToPointEnabled=true};
@@ -322,6 +322,7 @@ partial class MainWindow {
    refData=null;
    span.Text=rangeText()+"   ·   共 "+timeAt(b-a)+" 秒";
    startText.Text=timeAt(a)+" s";endText.Text=timeAt(b)+" s";
+   if(compact)error="选区已变更，请点击重新分析";
    report.Content=T("所选区间已变更，请重新分析后提取音色或应用建议。",14,"bad");
    sameSpeech=false;promptText="";invalidateReport();if(activePrompt!=null)activePrompt.Text="";
   };
@@ -332,7 +333,7 @@ partial class MainWindow {
   }),"accent");
   startSlider.IsEnabled=endSlider.IsEnabled=analyze.IsEnabled=!running;
   return stack(row("* 120",span,analyze),gap(7),row("54 * 12 72",T("起点",14),startSlider,null,startText),
-   row("54 * 12 72",T("终点",14),endSlider,null,endText),line(),report);
+   row("54 * 12 72",T("终点",14),endSlider,null,endText),line(),compact?(F)new Expander{Header="查看选区分析",Foreground=color("ink"),Content=report}:report);
  }
 
  static float suggested(double value){return (float)Math.Round(Math.Max(-6,Math.Min(6,value)),1);}

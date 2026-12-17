@@ -264,7 +264,7 @@ partial class MainWindow {
    example.Background=bg;example.CornerRadius=new CornerRadius(themeData.radius);
    w.Background=skinBrush(themeData);
    var a=T(themeData.name,22,"ink",true);a.Foreground=brush(themeData.tokens["ink"]);a.FontFamily=new FontFamily(themeData.font["ui"]);
-   var b=T("VoxMorph   /   0.8.4",14);b.Foreground=brush(themeData.tokens["primary"]);example.Child=stack(a,b);status.Text="预览已更新";
+   var b=T("VoxMorph   /   0.8.5",14);b.Foreground=brush(themeData.tokens["primary"]);example.Child=stack(a,b);status.Text="预览已更新";
   };
   var dock=new DockPanel();var actions=stack(status,gap(),row("* 8 * 8 *",btn("预览",delegate{try{preview();}catch(Exception e){status.Text=e.Message;}}),null,
    btn("取消",w.Close),null,btn("保存并应用",delegate{

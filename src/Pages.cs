@@ -87,7 +87,7 @@ partial class MainWindow {
   var modes=box(stack(row("* 160",title("变声模式"),btn("RVC 调参",()=>go(5),"accent")),gap(14),
    row("* 9 * 9 *",btn("低延迟 DSP",()=>selectEngine(false),!aiMode&&!externalRvcActive?"selected":""),null,
      btn("内置 RVC",()=>selectEngine(true),aiMode&&!refMode&&!externalRvcActive?"selected":""),null,
-     btn("参考音色",()=>selectEngine(true,true),refMode&&!externalRvcActive?"selected":"")),
+     btn(stack(T("AI 音色复刻",15,refMode?"primary":"ink",true),T("MeanVC2",12,"sub")),()=>selectEngine(true,true),refMode&&!externalRvcActive?"selected":"")),
    gap(12),T(externalRvcActive?"请在原窗设置设备和启停，关闭后再启动内置引擎。":
     refMode?"MeanVC2   /   从授权录音提取音色，实时转换新语句":
     aiMode?"RVC v2   /   本地 ONNX 模型，兼容 .pth 可在 RVC 页转换":"原生 DSP   /   适合低延迟通话，支持音高和共振峰调节",14,"sub")));
@@ -98,7 +98,7 @@ partial class MainWindow {
   if(refMode)list=conf.refs.Count==0?box(T(conf.refName,15,"sub"),"field",10):combo(conf.refs.Keys.Concat(new[]{conf.refName}).Distinct(),conf.refName,x=>{if(conf.refs.ContainsKey(x))selectReference(x);});
   else if(aiMode)list=combo(new[]{"默认音色"}.Concat(conf.voices.Keys).Concat(new[]{conf.aiName}).Distinct(),conf.aiName,x=>{if(x=="默认音色"||conf.voices.ContainsKey(x))voice(x);});
   else list=combo(defaults.Keys.Concat(conf.presets.Keys).Concat(new[]{conf.selected}).Distinct(),conf.selected,x=>{if(defaults.ContainsKey(x)||conf.presets.ContainsKey(x))choose(x);});
-  var quick=btn(refMode?"导入与分析录音":"调音工作台",()=>{if(refMode)libraryTab(3);else navigateSection084(3,0);},"main");
+  var quick=btn(refMode?"打开 AI 音色复刻":"调音工作台",()=>{if(refMode)libraryTab(3);else navigateSection084(3,0);},"main");
   var presets=box(stack(row("* 108",title(refMode?"本地音色":"当前预设"),btn("另存预设",storePreset)),gap(13),list,gap(),
     T(refMode?(validId(mix)?"音色特征已就绪":"请先导入本人或获授权的录音"):aiMode?(string.IsNullOrEmpty(conf.modelDir)?"VCTK · All F   /   40 kHz":"自选模型   /   "+new DirectoryInfo(modelDir).Name):
     "音高 "+val[0].ToString("+0.#;-0.#;0")+" 半音     共振峰 "+val[1].ToString("+0.#;-0.#;0")+"     强度 "+val[2].ToString("0")+"%",15,"sub"),gap(),quick));
@@ -140,7 +140,7 @@ partial class MainWindow {
  }
  void export(){
   var d=new Microsoft.Win32.SaveFileDialog{FileName="VoxMorph-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt",Filter="诊断日志|*.txt"};
-  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoxMorph 0.8.4 WASAPI 48000 stereo\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
+  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoxMorph 0.8.5 WASAPI 48000 stereo\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
  }
  F settings(){
   var path=T(conf.path,14,"sub");path.ToolTip=conf.path;
@@ -149,7 +149,7 @@ partial class MainWindow {
    box(stack(title("录音文件"),gap(18),T("录音目录"),gap(),row("* 9 122",box(path,"field",10),null,chooseDir),gap(),row("* 140",T("WAV · 48 kHz / 立体声 PCM16",15,"sub"),btn("打开文件夹",folder)))),gap(16),
    networkPanel(),gap(16),box(stack(title("账号"),gap(18),row("* 140",label("account.user",user),btn(accountAction,logout)))));
   diag=T("",16);diag.LineHeight=36;
-  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.4"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{libraryTab(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
+  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.5"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{libraryTab(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
  }
  void go(int n){navigateSection084(n,-1);}
  void navigateSection084(int target,int section){
@@ -160,7 +160,7 @@ partial class MainWindow {
    if(target==3)tab=section;
    if(target==6)maskTab=section;
   }
-  page=target;render();
+  confirmedMonitor=null;page=target;render();
  }
  void setTheme(bool d){setPalette(d?1:0);}
  int paletteId{get{return conf.palette==2||conf.palette==3?conf.palette:conf.dark?1:0;}}
@@ -193,12 +193,19 @@ partial class MainWindow {
   double oldX=lastSurface==surface&&currentScroll!=null?currentScroll.HorizontalOffset:0;
   lastSurface=surface;
   theme();routeLabel=null;if(!logged){login();return;}
-  var nav=stack(T("VoxMorph",25,"ink",true),gap(5),T("本地离线模式   ·   0.8.4",14,"sub"),gap(31));
+  bool cloning=page==6&&maskTab==3;
+  var nav=stack(T("VoxMorph",25,"ink",true),gap(5),T("本地离线模式   ·   0.8.5",14,"sub"),gap(31));
   foreach(int i in new[]{0,7,6,4,1}){
-   int n=i;bool on=i==navPage();var b=btn(label(icons[i],titles[i],on?"primary":"ink"),()=>{if(n==6)libraryTab(8);else go(n);},on?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;
-   System.Windows.Automation.AutomationProperties.SetName(b,local084(titles[i]));
+   int n=i;bool on=i==navPage()&&!cloning;string caption=i==0?"实时变声":titles[i];var b=btn(label(icons[i],caption,on?"primary":"ink"),()=>{if(n==6)libraryTab(8);else if(n==0)navigateSection084(0,1);else go(n);},on?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;
+   System.Windows.Automation.AutomationProperties.SetName(b,local084(caption));
    identify(b,"nav-"+i);
    nav.Children.Add(b);nav.Children.Add(gap(5));
+   if(i==0){
+    var clone=btn(row("28 * Auto",icon("media.record","primary"),T("AI 音色复刻",15,cloning?"primary":"ink",true),T("NEW",10,"primary",true)),()=>libraryTab(3),cloning?"selected":"plain");
+    clone.Height=50;clone.Padding=new Thickness(5,4,5,4);clone.HorizontalContentAlignment=H.Stretch;
+    System.Windows.Automation.AutomationProperties.SetName(clone,"AI 音色复刻");
+    identify(clone,"nav-clone");nav.Children.Add(clone);nav.Children.Add(gap(5));
+   }
   }
   var homeButton=btn("首页",()=>home084(conf.startPage),"plain");
   var workspaceButton=btn("可视化工作区",()=>navigate084("workspace.visual-desk"),"accent");
@@ -215,17 +222,17 @@ partial class MainWindow {
   identify(settingsButton,"settings");
   var themeButton=btn(new[]{"极昼白","星云紫","录音棚黑","赛博霓虹"}[paletteId],()=>setPalette((paletteId+1)%4));
   identify(themeButton,"theme");
-  var header=row("Auto 12 156 * 111 10 52",T(titles[page],27,"ink",true),null,state,warning,themeButton,null,settingsButton);
+  var header=row(cloning?"Auto 12 120 * 98 8 48":"Auto 12 156 * 111 10 52",T(cloning?"AI 音色复刻    MeanVC2":titles[page],27,"ink",true),null,state,warning,themeButton,null,settingsButton);
   refreshBoard=null;showOfficial=null;remoteTab=false;
   F body=page==8?landing084():page==0?tuningPage():page==7?dubPage():page==1?routing():page==3?workbench():page==4?consolePage():page==5?rvcPage():page==6?maskPage():settings();
   if(page!=4&&page!=8)body=stack(sectionTabs(),gap(14),body);
   var panel=new DockPanel();DockPanel.SetDock(header,Dock.Top);panel.Children.Add(pad(header,0,17,0,18));
   if(page==4){
    panel.Children.Add(pad(body,19,0,19,14));
-   var consoleRoot=row("Auto *",box(side,"side",14,0,false),panel);side.Width=ActualWidth>0&&ActualWidth<1180?142:175;
+   var consoleRoot=row("Auto *",box(side,"side",14,0,false),panel);side.Width=175;
    consoleRoot.Background=Background;Content=consoleRoot;update();focusAfterRender();return;
   }
-  body.MinWidth=(page==3||page==5||page==6)?1050:page==0?960:940;
+  body.MinWidth=cloning?620:(page==3||page==5||page==6)?1050:page==0?960:940;
   var scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
   // Star columns must receive a finite width even with horizontal scrolling enabled.
   body.SetBinding(FrameworkElement.WidthProperty,new System.Windows.Data.Binding("ViewportWidth"){Source=scroll});

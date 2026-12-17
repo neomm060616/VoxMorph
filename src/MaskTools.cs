@@ -41,7 +41,7 @@ partial class MainWindow {
    takeTimer.Interval=TimeSpan.FromMilliseconds(600+(aiMode?mix.k[25]:0));takeTimer.Start();return;
   }
   takeTimer.Stop();var btn=takeButton;takeButton=null;draining=false;
-  btn.ReleaseMouseCapture();btn.Content="按住录一句";
+  btn.ReleaseMouseCapture();btn.Content=captureSlot==1?"按住录制参考":"按住录一句";
   var samples=new float[clipRate*15];
   int n=liveTake?wetEnd(samples,samples.Length):takeEnd(samples,samples.Length);
   if(liveTake){
@@ -55,12 +55,19 @@ partial class MainWindow {
   if(!convert)return;
   if(n<clipRate){error="请按住说话至少一秒";return;}
   Array.Resize(ref samples,n);
+  if(captureSlot==1){
+   if(n<2*clipRate){error="参考录音至少需要 2 秒";return;}
+   forgetValidation();sameSpeech=false;reportAB=null;refOffset=a=0;b=n;
+   referenceClip=samples;referenceRate=clipRate;refFile="麦克风参考录音";
+   inspect();error=refData.clear?"":"请重新录制清晰的人声";render();return;
+  }
   lastTrial=null;trialClip=samples;trialRate=clipRate;trialFile="麦克风试音";
-  listenSource=0;sameSpeech=false;dryPath="";dryStart=0;trialData=Analysis.measure(samples,0,n);if(page==0)render();else renderTrial();
+  listenSource=0;sameSpeech=false;dryPath="";dryStart=0;trialData=Analysis.measure(samples,0,n);if(page==0||captureSlot==2){reportAB=null;render();}else renderTrial();
  }
- F quickTake(bool reference){
-  var hold=btn("按住录一句",delegate{},"accent");
-  hold.IsEnabled=(!running||sendMuted&&!listening)&&!externalRvcActive&&(page==0&&!running|| (reference?refMode:isRvc));
+ int captureSlot;
+ F quickTake(bool reference,int slot=0){
+  var hold=btn(slot==1?"按住录制参考":"按住录一句",delegate{},"accent");
+  hold.IsEnabled=slot!=0?!running&&!externalRvcActive:(!running||sendMuted&&!listening)&&!externalRvcActive&&(page==0&&!running|| (reference?refMode:isRvc));
   hold.PreviewMouseLeftButtonDown+=(o,e)=>{
    e.Handled=true;
    if(takeButton!=null||clipBusy)return;
@@ -69,9 +76,9 @@ partial class MainWindow {
    stopPreview();
    liveTake=running;
    if((liveTake?wetBegin():takeStart(mic.index))!=1){error="未能打开麦克风，请检查占用";return;}
-   takeButton=hold;
+   captureSlot=slot;takeButton=hold;
    if(!hold.CaptureMouse()){finishTake(false);return;}
-   error="";hold.Content=page==0&&!running?"松开载入":"松开试听";
+   error="";hold.Content=slot!=0||page==0&&!running?"松开载入":"松开试听";
    takeTimer.Interval=TimeSpan.FromSeconds(liveTake?14:15);takeTimer.Start();
   };
   if(takeTimer==null){takeTimer=new DispatcherTimer();takeTimer.Tick+=delegate{finishTake(true);};}
@@ -79,7 +86,7 @@ partial class MainWindow {
   hold.LostMouseCapture+=delegate{if(takeButton==hold&&!draining)finishTake(false);};
   readers=T("",14,"sub");nextReader=DateTime.MinValue;
   Func<int,string,Button> preset=(v,label)=>btn(label,()=>{conf.ai.pitch=v;if(isRvc)syncMix();save();render();},conf.ai.pitch==v?"selected":"");
-  if(page==0)return hold;
+  if(page==0||slot!=0)return hold;
   return box(stack(row("148 10 112 15 *",hold,null,btn("停止试听",stopPreview),null,wrapNote("切换到本页引擎，关闭外发与监听，按住说一句，松开仅在耳机试听。运行中直接录制变声后信号。")),
     gap(),readers,reference?null:gap(),reference?null:row("125 * 8 * 8 *",T("音高偏移"),preset(12,"男声 → 女声   +12"),null,preset(0,"同性别   0"),null,preset(-12,"女声 → 男声   −12"))),"card",12);
  }

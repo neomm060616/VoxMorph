@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -31,6 +31,12 @@ partial class MainWindow {
   },"main");
   run.IsEnabled=!externalRvcActive;
   moduleSend=btn(sendMuted?"开启外发":"关闭外发",sendSwitch,"accent");
+  if(page==6&&maskTab==3){
+   var controls=new WrapPanel();
+   foreach(var control in new F[]{btn("实时变声",()=>navigateSection084(0,1)),moduleSend,listenButton(),btn("送麦检查",()=>navigateSection084(3,1)),btn("调音台",()=>go(4))})
+    controls.Children.Add(pad(control,0,4,6,0));
+   return box(stack(moduleState,moduleRoute,controls,running&&refMode?quickTake(true):null),"card",12);
+  }
   return box(row("* 10 154 8 118 8 118 8 130 8 116",stack(moduleState,moduleRoute),null,
     run,null,moduleSend,null,listenButton(),null,btn("送麦检查",()=>{navigateSection084(3,1);}),null,btn("调音台",()=>go(4))),"card",12);
  }
@@ -124,21 +130,90 @@ partial class MainWindow {
   area.PreviewDragOver+=(s,e)=>{e.Effects=!running&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};
   area.Drop+=(s,e)=>{var files=e.Data.GetData(DataFormats.FileDrop) as string[];if(files!=null&&files.Length==1)readLocalClip(reference,files[0]);e.Handled=true;};
  }
+ F cloneColumns(F left,F right){
+  var layout=row("* 14 *",left,null,right);
+  layout.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+  layout.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+  layout.SizeChanged+=delegate{
+   bool narrow=layout.ActualWidth<890;
+   Grid.SetColumnSpan(left,narrow?3:1);
+   Grid.SetColumn(right,narrow?0:2);Grid.SetColumnSpan(right,narrow?3:1);
+   Grid.SetRow(right,narrow?1:0);right.Margin=new Thickness(0,narrow?12:0,0,0);
+  };
+  return layout;
+ }
+ void useClone(string name,bool live){
+  if(running||externalRvcActive||clipBusy||takeButton!=null){error="请先停止变声或结束录音";return;}
+  if(name!=null&&(!conf.refs.ContainsKey(name)||!validId(conf.refs[name]))){error="音色特征无效，请重新提取";return;}
+  selectEngine(true,true);
+  if(!refMode)return;
+  if(name!=null)selectReference(name);
+  if(!live||!validId(mix))return;
+  sendMuted=true;error="请确认输出设备，再点击开始变声";
+  navigateSection084(0,1);
+ }
+ string confirmedMonitor;
+ void previewClone(Action play){
+  if(head==null||head.cable||head.vm||!heads.Contains(head)||(routed&&dest.id==head.id)){
+   error="请先在设备与路由中选择独立监听耳机";return;
+  }
+  if(confirmedMonitor!=head.id){
+   if(MessageBox.Show(this,"当前监听设备为 "+head.name+"。请确认已连接耳机，且该设备未送入通话。继续试听？","确认耳机",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+   confirmedMonitor=head.id;
+  }
+  play();
+ }
  F matching(){
-  var load=btn("导入录音",()=>importClip(true),"accent");
-  var make=btn("创建并使用参考音色",createVoice,"main");
-  load.IsEnabled=!running&&!externalRvcActive;make.IsEnabled=load.IsEnabled&&referenceClip!=null;
-  var left=box(stack(row("* 114",title("录音实测"),load),gap(8),T(referenceClip==null?"本机处理 · 可拖入文件":refFile,14,"sub"),
-    gap(),wavePanel(),gap(),referenceClip==null?null:selectionPane()),"card",14);
-  acceptClip(left,true);
-  var advice=box(stack(title("建议参数"),line(),tuningAdvice(),gap(),wrapNote("先用同段干声转换，再按实际结果对比目标。"),line(),make,gap(),T("本地音色 · "+conf.refName,14,"primary",true),
-    gap(),conf.refs.Count==0?(F)wrapNote("创建后会加入本地音色列表。"):combo(conf.refs.Keys,conf.refName,x=>{if(running){error="停止后再选音色";render();return;}if(!refMode)selectEngine(true,true);if(refMode)selectReference(x);})),"card",14);
-  var live=box(stack(title("当前参数"),gap(8),T(kind+"   ·   实时生效",14,"primary",true),line(),
-   refMode?wrapNote("基频由 MeanVC2 控制，无单独移调。"):aiMode?dial("半音",mix.pitch,-24,24,4,"半音",x=>{mix.pitch=x;syncMix();},true):dial("半音",val[0],-12,12,-3,"半音",x=>{val[0]=x;apply();},true),
-   aiMode?knob("共振峰",-8,8,14,"半音",true):dial("共振峰",val[1],-8,8,-2,"半音",x=>{val[1]=x;apply();},true),
-   knob("增益 dB",-18,12,2,"dB",true),knob("跟随 %",0,100,15,"%",true),gap(),flag("三段 EQ",3),knob("低频 dB",-12,12,4,"dB",true),knob("中频 dB",-12,12,5,"dB",true),knob("高频 dB",-12,12,6,"dB",true),gap(),btn("降噪与动态",()=>{navigateSection084(3,1);})),"card",14);
-  var compare=comparison();acceptClip(compare,false);
-  return stack(btn("验证音色   ·   双向转换与配音",()=>{libraryTab(7);},"accent"),gap(),selectionBar(true,true,"参考音色"),gap(),quickTake(true),gap(),row("1.36* 12 1.03* 12 *",left,null,advice,null,live),gap(),compare,gap(),refResources());
+  bool idle=!running&&!externalRvcActive;
+  bool ready=validId(conf.reference);
+  bool active=ready&&refMode&&idle;
+  var load=btn("导入音频文件",()=>importClip(true),"accent");
+  load.IsEnabled=idle;
+  var take=quickTake(true,1);take.ToolTip="按住录制 2–15 秒，松开后分析";
+  var source=box(stack(T("01    提供声音",18,"ink",true),gap(),
+   row("* 10 *",load,null,take),gap(8),wrapNote("可拖入 WAV、MP3、M4A 或 FLAC，建议选用 2–15 秒单人清晰录音。")));
+  acceptClip(source,true);
+  var play=btn("播放选段",()=>previewClone(()=>audition(selection(),"参考录音")));play.IsEnabled=idle&&referenceClip!=null;
+  var make=btn("提取并创建音色",createVoice,"main");make.Height=44;make.IsEnabled=idle&&referenceClip!=null;
+  var recording=box(stack(row("* 108",title("02    参考录音"),play),gap(),
+   referenceClip==null?(F)box(stack(gap(14),T("等待导入或录制参考声音",16,"primary",true),gap(6),wrapNote("载入后在波形上拖动，框选需要复刻的片段。"),gap(14)),"field",15):
+   stack(T(refFile+"   /   "+timeAt(referenceClip.Length)+" 秒",14,"sub"),gap(6),wavePanel(),gap(8),selectionPane(true)),
+   gap(),make,gap(7),wrapNote("提取前需确认授权。本机只保存音色特征，不复制原录音。")));
+  acceptClip(recording,true);
+  var test=btn("导入试音",()=>importClip(false));test.IsEnabled=idle;
+  var rawPlay=btn("A   原声试听",()=>previewClone(()=>audition(trialClip,"原声")));rawPlay.IsEnabled=idle&&trialClip!=null;
+  var wet=btn("B   变声试听",()=>previewClone(renderTrial),"main");wet.IsEnabled=active&&trialClip!=null;
+  var applyVoice=btn("用于实时变声",()=>useClone(null,true),"accent");applyVoice.IsEnabled=ready&&idle;
+  var store=btn("另存预设",storePreset);store.IsEnabled=active;
+  var clear=btn("清空录音",()=>{forgetClips();error="";render();});clear.IsEnabled=idle&&(referenceClip!=null||trialClip!=null);
+  playingLabel=T(previewText(),13,"sub");playingLabel.ToolTip=playingLabel.Text;
+  var current=box(stack(row("* Auto",T(ready?conf.refName:"尚未创建音色",18,"ink",true),
+    T(!ready?"待提取":!refMode?"待载入":missingRef(false)==""?"MeanVC2 已就绪":"模型缺失",14,"primary",true)),gap(6),
+    !idle?wrapNote("请先停止实时变声或关闭 RVC 原窗。","bad"):!ready?wrapNote("先导入或录制参考声音，再提取音色。"):!refMode?btn("载入当前音色",()=>useClone(null,false),"accent"):wrapNote("导入干声或录一句话，对比同一句话的转换效果。")),"tint",15);
+  var trial=box(stack(row("* 102",title("03    转换效果"),clear),gap(),current,gap(),
+   row("* 10 *",test,null,quickTake(false,2)),gap(8),
+   T(trialClip==null?"试音需 1–15 秒，仅通过监听耳机播放":trialFile+"   /   "+timeAt(trialClip.Length)+" 秒",14,"sub"),gap(),
+   row("* 8 * 8 80",rawPlay,null,wet,null,btn("停止",stopPreview)),gap(8),row("* 104",playingLabel,btn("选择耳机",()=>go(1))),line(),
+   row("* 10 *",store,null,applyVoice),gap(7),wrapNote("切换后请确认输出设备，手动启动实时变声。")));
+  acceptClip(trial,false);
+  var saved=stack(row("* 110",title("我的复刻音色"),btn("＋ 新建音色",idle?(Action)(()=>importClip(true)):null,"accent")));
+  if(conf.refs.Count==0){saved.Children.Add(gap());saved.Children.Add(wrapNote("创建后，音色会自动出现在这里。"));}
+  foreach(var key in conf.refs.Keys){
+   string name=key;
+   var item=btn(T(name,15,refMode&&name==conf.refName?"primary":"ink"),()=>useClone(name,false),refMode&&name==conf.refName?"selected":"");
+   item.ToolTip=name;
+   var use=btn("用于实时变声",()=>useClone(name,true),"accent");
+   item.IsEnabled=use.IsEnabled=idle&&validId(conf.refs[name]);
+   saved.Children.Add(gap(7));saved.Children.Add(row("* 8 136",item,null,use));
+  }
+  var advanced=stack(gap(),refMode?(F)stack(knob("共振峰",-8,8,14,"半音",true),knob("增益 dB",-18,12,2,"dB",true),knob("跟随 %",0,100,15,"%",true),flag("三段 EQ",3),knob("低频 dB",-12,12,4,"dB",true),knob("中频 dB",-12,12,5,"dB",true),knob("高频 dB",-12,12,6,"dB",true),btn("恢复默认",resetBench)):btn("切换到 MeanVC2",()=>useClone(null,false)),gap(),btn("降噪与动态",()=>navigateSection084(3,1)));
+  var presetTools=row("* 8 *",btn("导入预设",()=>exchange(false)),null,btn("导出预设",()=>exchange(true)));presetTools.IsEnabled=refMode&&idle;
+  advanced.Children.Add(gap());advanced.Children.Add(presetTools);
+  var tools=box(stack(row("* 8 *",btn("双向验证",()=>libraryTab(7)),null,btn("同段对比与参数建议",()=>navigateSection084(0,0))),gap(),
+   new Expander{Header="高级参数与预设",Foreground=color("ink"),Content=advanced}),"card",14);
+  return stack(wrapNote("无需训练，用本人或已获授权的录音创建音色"),gap(),
+   !idle?btn("返回实时变声与设备控制",()=>navigateSection084(0,1),"accent"):null,
+   cloneColumns(stack(source,gap(),recording,gap(),tools),stack(trial,gap(),box(saved))),gap(),refResources(),gap(),page==6?(F)new Expander{Header="混音与送麦",Foreground=color("ink"),Content=liveControls()}:btn("混音与送麦",()=>navigateSection084(3,1)));
  }
  F maskPage(){
   readers=null;
@@ -149,7 +224,7 @@ partial class MainWindow {
   if(maskTab==0)return rvcPage();
   else if(maskTab==1)body=stack(selectionBar(false,false,"DSP"),gap(),aiMode?wrapNote("切换到 DSP 后使用普通变声预设。"):row("* 12 *",effects(),null,deviceBox(false)));
   else if(maskTab==2)body=stack(deviceBox(true),gap(),processors(),gap(),wrapNote("直连 VB-CABLE 时通话应用选择 CABLE Output。发送使用变声后通道，麦克风干声仅供本地监听。"));
-  else if(maskTab==3)body=matching();
+  else if(maskTab==3)return matching();
   else if(maskTab==4)return tuningPage();
   else if(maskTab==6)body=catalogPage();
   else body=stack(box(stack(title("本地音效与伴奏"),line(),sourceBox(4,null),gap(),sourceBox(3,null),gap(),wrapNote("启动后在调音台播放、重播或循环。要发送请分配 B 总线并确认外发。"),gap(),btn("混音与播放",()=>{boardView=0;go(4);},"accent"))));

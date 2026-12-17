@@ -81,7 +81,7 @@ partial class MainWindow {
    btn("低延迟 DSP",()=>selectEngine(false),!aiMode?"selected":""),gap(7),
    btn("男声  ·  p226",()=>chooseLocal("Mp226"),isRvc&&modelDir.EndsWith("Mp226")?"selected":""),gap(7),
    btn("女声  ·  p231",()=>chooseLocal("Fp231"),isRvc&&modelDir.EndsWith("Fp231")?"selected":""),gap(7),
-   btn("参考音色",()=>selectEngine(true,true),refMode?"selected":""),line(),
+   btn(stack(T("AI 音色复刻",15,refMode?"primary":"ink",true),T("MeanVC2",12,"sub")),()=>selectEngine(true,true),refMode?"selected":""),line(),
    T("已选预设",13,"sub"),gap(6),wrapNote(isRvc?conf.aiName:refMode?conf.refName:conf.selected,"ink"),gap(),
    btn("浏览音色库",()=>libraryTab(8),"accent"),gap(7),btn("另存预设",storePreset)),"card",15);
   Func<int,F> pick=i=>btn(names[i],clips[i]==null?null:(Action)(()=>{stopPreview();listenSource=i;render();}),listenSource==i?"selected":"plain");
@@ -150,7 +150,7 @@ partial class MainWindow {
    }
   }else{
    if(category==0)foreach(var key in conf.refs.Keys){
-    string name=key;add(name,"MeanVC2  /  参考声纹",btn("用于实时变声",()=>{if(running||externalRvcActive){error="请先停止变声";return;}selectEngine(true,true);if(refMode){selectReference(name);navigateSection084(0,1);}}));
+    string name=key;add(name,"MeanVC2  /  参考声纹",btn("用于实时变声",()=>useClone(name,true)));
    }
    foreach(var item in project.assets.AsEnumerable().Reverse().Where(x=>category==0?x.prompt!="":category==3?x.source=="生成":x.prompt==""&&x.source!="生成")){
     var x=item;
