@@ -51,17 +51,12 @@ partial class MainWindow {
  F stripFader(float valDb,Action<float> assign,bool bus=false){
   var s=new Slider{Minimum=-60,Maximum=12,Value=valDb,SmallChange=.1,LargeChange=1,IsMoveToPointEnabled=true,TickFrequency=.1,IsSnapToTickEnabled=true,Style=null};
   var n=editBox(valDb.ToString("0.0"),7);n.FontSize=14;n.Height=28;n.HorizontalContentAlignment=HorizontalAlignment.Center;
-  Action commit=()=>{
-   float v;
-   if(float.TryParse(n.Text,out v)&&v>=-60&&v<=12)s.Value=Math.Round(v,1);
-   n.Text=s.Value.ToString("0.0");
-  };
-  n.LostKeyboardFocus+=delegate{commit();};
-  n.KeyDown+=(o,e)=>{if(e.Key==Key.Enter){commit();e.Handled=true;}};
-  s.ValueChanged+=delegate{n.Text=s.Value.ToString("0.0");assign((float)s.Value);};
+  bindNumber084(n,s,"0.0","增益 dB");
+  s.ValueChanged+=delegate{assign((float)s.Value);};
+  var input=styleInput084(s,"增益",0);
   s.MouseDoubleClick+=delegate{s.Value=0;};
   s.ToolTip="−60 到 +12 dB，双击归零";
-  if(bus)return row("* 6 58 4 22",s,null,n,null,T("dB",12,"sub"));
+  if(bus)return row("* 6 58 4 22",input,null,n,null,T("dB",12,"sub"));
   s.Orientation=Orientation.Vertical;s.Height=162;s.Width=35;
   var scale=new Canvas{Height=162,Width=40};
   foreach(int tick in new[]{12,0,-12,-24,-36,-48,-60}){
@@ -69,7 +64,7 @@ partial class MainWindow {
    Canvas.SetTop(mark,(12-tick)*146/72.0);Canvas.SetLeft(mark,1);scale.Children.Add(mark);
   }
   var zero=miniButton("0 dB",()=>s.Value=0);zero.ToolTip="恢复 0 dB";
-  return stack(row("* 38 42 *",null,s,scale,null),gap(5),row("* 4 22 6 54",n,null,T("dB",12,"sub"),null,zero));
+  return stack(input==s?row("* 38 42 *",null,s,scale,null):(F)new ContentControl{Height=162,Content=input,VerticalContentAlignment=V.Center,HorizontalContentAlignment=HorizontalAlignment.Stretch},gap(5),row("* 4 22 6 54",n,null,T("dB",12,"sub"),null,zero));
  }
  F devicePicker(IEnumerable<Device> list,string current,Action<string> select,bool empty=true){
   var items=list.ToList();
@@ -162,7 +157,7 @@ partial class MainWindow {
   Action<int> flip=k=>{v[k]=v[k]==0?1:0;if(k==2&&!sendMuted)lockSend("通道静音已变更，请重新确认发送");syncConsole();render();};
   var fx=miniButton(v[5]>0?"效果开":"旁路",()=>flip(5),v[5]>0);
   var open=miniButton("调节",()=>{fxChannel=i;boardView=1;render();});
-  var pan=new Slider{Minimum=-100,Maximum=100,Value=v[1],IsSnapToTickEnabled=true,TickFrequency=1,IsMoveToPointEnabled=true,Height=26};
+  var pan=new Slider{Minimum=-100,Maximum=100,Value=v[1],SmallChange=1,LargeChange=10,IsSnapToTickEnabled=true,TickFrequency=1,IsMoveToPointEnabled=true,Height=26};
   var panText=T("",13,"sub");
   Action changePan=()=>{v[1]=(float)pan.Value;panText.Text=v[1]==0?"居中":(v[1]<0?"左 ":"右 ")+Math.Abs(v[1]);};
   changePan();pan.ValueChanged+=delegate{changePan();syncConsole();};pan.MouseDoubleClick+=delegate{pan.Value=0;};
@@ -180,7 +175,7 @@ partial class MainWindow {
   mono.IsEnabled=i>=2;mono.ToolTip=i<2?"已是单声道":"将左右声道混合为单声道";
   var body=stack(row("30 *",T("0"+(i+1),14,"primary",true),labelBox),gap(6),sourceBox(i,actions),gap(4),playback,gap(6),
    row("* 3 45 3 62",fx,null,open,null,mono),gap(6),colorPad(v,fx),meterBar(i,actions),gap(4),
-   stripFader(v[0],x=>{v[0]=x;syncConsole();}),gap(9),row("35 * 43",T("声像",13,"sub"),pan,panText),gap(5),
+   stripFader(v[0],x=>{v[0]=x;syncConsole();}),gap(9),row("35 * 43",T("声像",13,"sub"),styleInput084(pan,"声像",0),panText),gap(5),
    row("* 5 *",miniButton("静音",()=>flip(2),v[2]>0),null,miniButton("独听",()=>flip(3),v[3]>0)),gap(9),routes);
   var card=box(body,"card",11);card.BorderThickness=new Thickness(0,3,0,0);card.BorderBrush=color(i<2?"primary":"ok");card.Width=189;card.Margin=new Thickness(0,0,9,0);
   return card;

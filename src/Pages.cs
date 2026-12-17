@@ -34,12 +34,7 @@ partial class MainWindow {
   return row("95 * 60",T(i==0?"输入":"输出"),new Border{Child=levels[i],Height=13,Background=color("line"),CornerRadius=new CornerRadius(7)},perc[i]);
  }
  F slider(int i,string name,int lo,int hi){
-  if(page==3)return dial(name,val[i],lo,hi,defaults.First().Value[i],i==2?"%":i==5?"dB":"半音",x=>{val[i]=x;apply();});
-  var s=new Slider{Minimum=lo,Maximum=hi,Value=val[i],TickFrequency=i==2?1:.1,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,SmallChange=i==2?1:.1};
-  var n=T("",15);n.HorizontalAlignment=H.Right;
-  Action display=delegate{n.Text=i==2?val[i].ToString("0")+"%":val[i].ToString("+0.0;-0.0;0.0")+(i==0?"  半音":i==5?" dB":"");};
-  display();s.ValueChanged+=delegate{val[i]=(float)s.Value;display();apply();};
-  return row("108 * 110",T(name),s,n);
+  return dial(name,val[i],lo,hi,defaults.First().Value[i],i==2?"%":i==5?"dB":"半音",x=>{val[i]=x;apply();},false,i==2&&page!=3);
  }
  F sw(int i,string label){return btn(label+(val[i]>0?"  ✓":"  关"),delegate{val[i]=1-val[i];apply();render();},val[i]>0?"selected":"");}
  F effects(){

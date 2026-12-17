@@ -118,6 +118,38 @@ class ShellCheck {
   Func<string,object[],object> call=(name,x)=>type.GetMethod(name,flags).Invoke(w,x);
   Func<string,object> get=name=>type.GetField(name,flags).GetValue(w);
   var current=(float[])type.GetProperty("val",flags).GetValue(w,null);
+  var savedCulture=System.Threading.Thread.CurrentThread.CurrentCulture;
+  var scaleTest=new System.Windows.Controls.Slider{Minimum=-12,Maximum=12,SmallChange=.1};
+  Func<string,bool> parseNumber=text=>(bool)call("number084",new object[]{text,scaleTest});
+  try{
+   System.Threading.Thread.CurrentThread.CurrentCulture=new System.Globalization.CultureInfo("de-DE");
+   Check(parseNumber("-2,55")&&scaleTest.Value==-2.6&&parseNumber("2.55")&&scaleTest.Value==2.6);
+   foreach(string invalid in new[]{"NaN","Infinity","-12.001","12.01","1.2,3","","1e0"})Check(!parseNumber(invalid)&&scaleTest.Value==2.6);
+  }finally{System.Threading.Thread.CurrentThread.CurrentCulture=savedCulture;}
+  var sourceWindow=PresentationSource.FromVisual(w);
+  var initialValues=(float[])current.Clone();
+  for(int style=0;style<3;style++){
+   config.GetType().GetField("controlStyle").SetValue(config,style);
+   var dsp=(FrameworkElement)call("slider",new object[]{0,"音高",-12,12});
+   dsp.Measure(new Size(480,80));dsp.Arrange(new Rect(0,0,480,80));
+   int writes=0;float readback=0;
+   Action<float> sink=sample=>{readback=sample;writes++;};
+   var busGrid=(System.Windows.Controls.Grid)call("stripFader",new object[]{-4f,sink,true});
+   var strip=(FrameworkElement)call("stripFader",new object[]{-4f,sink,false});
+   strip.Measure(new Size(165,260));strip.Arrange(new Rect(0,0,165,260));
+   Check(writes==0&&current.SequenceEqual(initialValues)&&(bool)get("sendMuted"));
+   var widget=(FrameworkElement)busGrid.Children[0];
+   Check(style==0?widget is System.Windows.Controls.Slider:style==1?widget.Focusable:buttonText(widget,"+"));
+   var keys=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,sourceWindow,0,System.Windows.Input.Key.Up);
+   keys.RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent;widget.RaiseEvent(keys);
+   Check(keys.Handled&&writes==1&&readback==-3.9f);
+   if(style==2){
+    var plus=((System.Windows.Controls.Grid)widget).Children.OfType<System.Windows.Controls.Button>().Single(b=>b.Content.ToString()=="+");
+    plus.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+    Check(writes==2&&readback==-3.8f);
+   }
+  }
+  Console.WriteLine("PASS R37 three styles, no construction writes, routed keyboard and step button, locale decimals, half-away rounding and bounds");
   float start=current[0];current[0]=6;
   call("observeDesk",null);
   const string legacy="{\"current\":{\"values\":[2,1,100,1,1,0,1],\"mic\":\"mock\"},\"presets\":{}}";
