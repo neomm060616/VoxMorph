@@ -319,14 +319,18 @@ API int fxLaneStop084(){
 API int fxLaneStart084(int index,const int* data,int n){
  auto p=panel();if(!p||index<0||index>=min(maxParams,p->count))return 0;
  auto& lane=p->lane;
- int m=lane.mode;
- if(m==1||m==2||m==3||m==4||m==7||m==8||p->slot[index].receipt==1)return 0;
+ if(p->slot[index].receipt==1)return 0;
  if(data){
   if(n<3||n>1+2*laneCapacity||n%2!=1||data[0]<1||data[0]>720000||data[1]!=0)return 0;
   for(int j=1;j<n;j+=2)
    if(data[j]<0||data[j]>=data[0]||(j>1&&data[j]<=data[j-2])||data[j+1]<0||data[j+1]>scale)return 0;
  }else if(n!=0)return 0;
- lane.mode=0;lane.index=index;lane.count=0;lane.duration=0;
+ int expected=lane.mode.load();
+ for(;;){
+  if(expected==1||expected==2||expected==3||expected==4||expected==7||expected==8||expected==9)return 0;
+  if(lane.mode.compare_exchange_weak(expected,9,std::memory_order_acq_rel,std::memory_order_acquire))break;
+ }
+ lane.index=index;lane.count=0;lane.duration=0;
  if(data){
   lane.duration=data[0];
   for(int j=1;j<n;j+=2){lane.time[lane.count]=data[j];lane.value[lane.count++]=data[j+1];}

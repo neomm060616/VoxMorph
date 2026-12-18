@@ -23,13 +23,15 @@ atomic<bool> sendOff{false};
 atomic<i64> sendAfter{-1};
 float preNow=1;
 API void mixSettings(float* values,int off){
+ if(!values)return;
+ for(int i=0;i<7;i++)if(!isfinite(values[i]))return;
  auto gain=[](float db){return db<=-60?0.f:powf(10.f,clamp(db,-60.f,12.f)/20.f);};
  preGain=gain(values[0]);sendGain=gain(values[1]);listenGain=gain(values[2]);sendOff=off!=0;
  if(sendOff||!sendGain||!preGain)invalidateCheck();
  if(active&&(sendOff||!sendGain))sendAfter=pts.load();
  modelShift=clamp(values[3],-24.f,24.f);gateDb=clamp(values[4],-80.f,-20.f);
- int h=int(values[5]);chunkMs=(h==90||h==110||h==140)?h:0;
- blendMs=clamp(int(values[6]),10,20);
+ int h=int(clamp(values[5],-1.f,500.f));chunkMs=(h==90||h==110||h==140)?h:0;
+ blendMs=clamp(int(clamp(values[6],10.f,20.f)),10,20);
 }
 API void readMeters(float* out){
  for(int i=0;i<4;i++){out[2*i]=meters[i].rms;out[2*i+1]=meters[i].peak.exchange(0.f);}

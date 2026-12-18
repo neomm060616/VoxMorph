@@ -1,6 +1,6 @@
-# VoxMorph 0.9.0 · Windows x64 DSP Match
+# VoxMorph 0.9.1 · Windows x64 DSP Match
 
-[下载免安装版](https://github.com/neomm060616/VoxMorph/releases/download/v0.9.0/VoxMorph-0.9.0-Windows-x64.zip) · [匹配与缓冲实测](docs/DSP-Match-090.md) · [版本发布页](https://github.com/neomm060616/VoxMorph/releases/tag/v0.9.0)
+[下载免安装版](https://github.com/neomm060616/VoxMorph/releases/download/v0.9.1/VoxMorph-0.9.1-Windows-x64.zip) · [匹配与缓冲实测](docs/DSP-Match-090.md) · [原生端审查修复](docs/native-review-091.md) · [版本发布页](https://github.com/neomm060616/VoxMorph/releases/tag/v0.9.1)
 
 将压缩包解压到新目录，运行 VoxMorph.exe。进入「智能音色匹配」，照读一次页面台词，选中「同台词」后即可批量匹配八段参考音。应用后请先用耳机试听。匹配默认预填 2 块，出现断音时可停机改用均衡或更高档位。
 

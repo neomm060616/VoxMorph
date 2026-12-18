@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 // Fixed storage per side. Controls change at block boundaries; no allocator or OS calls here.
 constexpr int stripSize=18;
 struct Pair { float l=0,r=0; };
@@ -29,7 +30,7 @@ struct FxCoeffs {
 struct FxSide {
  float low=0,high=0,sibilant=0,env=0,trim=1,gate=1;
  float delay[48000]{},room1[1583]{},room2[1999]{},room3[2333]{};
- unsigned pos=0,valid=0;
+ uint64_t pos=0;unsigned valid=0;
  void reset(){
   valid=0;low=high=sibilant=env=0;trim=gate=1;eq=BandFilter{};
  }
@@ -52,7 +53,7 @@ struct FxSide {
   float a=valid>=1583?room1[j]:0,b=valid>=1999?room2[k]:0,h=valid>=2333?room3[m]:0;
   valid=min(48000u,valid+1);
   room1[j]=x+.65f*b;room2[k]=x-.58f*h;room3[m]=x+.54f*a;
-  pos=(pos+1)%480000000u;
+  pos++;
   return bound(x+c.echo*d+c.reverb*(a+b+h)*.24f);
  }
 };

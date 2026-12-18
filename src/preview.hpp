@@ -37,13 +37,18 @@ atomic<bool> cancelRender{false};
 API void interruptRender(int value){cancelRender=value!=0;}
 // Snapshot render, available only with the device graph stopped.
 API int convertClip(float* samples,int n,float* out,Params* params,const wchar_t* runtime,const wchar_t* dir){
- if(active||n<=0||!samples||!out||!params||(!runtime&&dir))return 0;
+ if(active||n<=0||n>48000*60||!samples||!out||!params||(!runtime&&dir))return 0;
+ cancelRender=false;
  try{
   Channel fx;DSP processor;processor.v=processor.target=*params;
-  vector<float> input(n+16000),temp(n+16000);
+  size_t pad=16000;
+  vector<float> input(size_t(n)+pad),temp(size_t(n)+pad);
   for(int i=0;i<n;i++)input[i]=knobs[InputOff]?0.f:clamp(samples[i]*preGain,-1.f,1.f);
   fx.clean(input.data(),n);
   auto infer=[&](auto& model){
+   if(model.hop<1||model.future<0)throw runtime_error("model window");
+   size_t need=size_t(model.hop)+size_t(model.future)+1;
+   if(need>pad){pad=need;input.resize(size_t(n)+pad);temp.resize(size_t(n)+pad);}
    for(int i=0;i<n+model.future;i+=model.hop){if(cancelRender)throw runtime_error("cancelled");model.convert(input.data()+i,temp.data()+i);}
    copy_n(temp.data()+model.future,n,out);
   };

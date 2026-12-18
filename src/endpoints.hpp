@@ -35,6 +35,7 @@ API int scan(){
  ni=no=0;return ma_context_get_devices(&ctx,&outs,&no,&ins,&ni);
 }
 API int endpoint(int input,unsigned i,wchar_t* buf,int id){
+ if(!buf)return 0;
  if(i>=(input?ni:no))return 0;auto& info=input?ins[i]:outs[i];
  if(id)lstrcpynW(buf,info.id.wasapi,512);else MultiByteToWideChar(CP_UTF8,0,info.name,-1,buf,512);
  return 1;
@@ -148,13 +149,15 @@ API int changeChecked(Params* par,int muted,int listen,int raw){
 }
 API void change(Params* par,int muted,int listen,int raw){changeChecked(par,muted,listen,raw);}
 API int routeState(double* data){
+ if(!data)return 0;
  const i64 now=GetTickCount64();
  int mask=0;
  auto measure=[&](int i,i64 frames,i64 tick){
   data[i]=frames;data[i+3]=tick?max<i64>(0,now-tick):-1;
   if(frames>0)mask|=1<<i;
  };
- auto* map=hostout084::activeMap;
+ hostout084::ActiveMapGuard mapGuard;
+ auto* map=mapGuard.p;
  bool h3=opened[3]&&hostBus[3]&&map;
  bool h0=opened[0]&&hostBus[0]&&map;
  measure(0,active?pts.load():0,active?lastTick.load():0);
@@ -162,13 +165,18 @@ API int routeState(double* data){
   opened[3]?(h3?map->bus[3].lastWrite.load():sinks[3].lastWrite.load()):0);
  measure(2,opened[0]?(h0?map->bus[0].frames.load():sinks[0].frames.load()):0,
   opened[0]?(h0?map->bus[0].lastWrite.load():sinks[0].lastWrite.load()):0);
- if(opened[3]){mask|=16;if(!h3&&busDev[3].playback.shareMode==ma_share_mode_exclusive)mask|=8;}
+ if(opened[3]){
+  mask|=16;
+  bool exclusive=h3?map->cfg[3].exclusive!=0:busDev[3].playback.shareMode==ma_share_mode_exclusive;
+  if(exclusive)mask|=8;
+ }
  if(opened[0])mask|=32;
  return mask;
 }
 API void stats(double* a){
- auto* map=hostout084::activeMap;
- bool h3=opened[3]&&hostBus[3]&&map;
+ if(!a)return;
+ hostout084::ActiveMapGuard mapGuard;
+ auto* map=mapGuard.p;
  if(active&&!fault){
   const i64 now=GetTickCount64();
   auto stale=[&](i64 tick){return now-(tick?tick:openedAt)>1800;};
@@ -178,14 +186,18 @@ API void stats(double* a){
    busError=b;fault=b>=3?10:11;break;
   }
  }
- unsigned sum=0;for(auto& sample:histogram)sum+=sample.load();
- unsigned cum=0;a[22]=a[23]=0;
- for(int i=0;i<=200&&sum;i++){cum+=histogram[i];if(cum*2<sum)a[22]=(i+1)*.01;if(cum*100<sum*95)a[23]=(i+1)*.01;}
- unsigned hostDrops=0;if(map)for(int b=0;b<5;b++)if(hostBus[b])hostDrops+=map->bus[b].drops.load();
- a[0]=peakIn;a[1]=peakOut;a[2]=cost;a[3]=pts;a[4]=fault;a[5]=drops+hostDrops;a[6]=gap;a[7]=recFrames;a[8]=diskError;a[9]=overloads;
+ uint64_t sum=0;for(auto& sample:histogram)sum+=sample.load();
+ uint64_t cum=0;a[22]=a[23]=sum?0.01:0.0;
+ for(int i=0;i<=200&&sum;i++){
+  cum+=histogram[i].load();
+  if(cum*2<sum)a[22]=(i+1)*.01;
+  if(cum*100<sum*95)a[23]=(i+1)*.01;
+ }
+ uint64_t hostDrops=0;if(map)for(int b=0;b<5;b++)if(hostBus[b])hostDrops+=map->bus[b].drops.load();
+ a[0]=peakIn;a[1]=peakOut;a[2]=cost;a[3]=pts;a[4]=fault;a[5]=double(drops.load())+double(hostDrops);a[6]=gap;a[7]=recFrames;a[8]=diskError;a[9]=overloads;
  int j=10;for(int b:{0,3}){
   auto& o=sinks[b];
-  if(hostBus[b]&&map){auto& hb=map->bus[b];a[j]=hb.under.load();a[j+1]=hb.ring.size();a[j+2]=0;a[j+3]=hb.ppm.load();a[j+4]=0;a[j+5]=(double)hb.frames.load();}
+  if(hostBus[b]&&map){auto& hb=map->bus[b];a[j]=hb.under.load();a[j+1]=hb.ring.size();a[j+2]=0;a[j+3]=double(hb.ppm.load());a[j+4]=0;a[j+5]=(double)hb.frames.load();}
   else if(opened[b]){a[j]=o.under;a[j+1]=o.fifo.size();a[j+2]=o.high;a[j+3]=o.ppm;a[j+4]=o.minimum;a[j+5]=o.cursor;}
   j+=6;
  }

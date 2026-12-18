@@ -37,10 +37,13 @@ API int decodeM4a(const wchar_t* name,float* data,int maxFrames,int* rate){
    mono.push_back(x);
   }
   buf.p->Unlock();
-  if(mono.size()*48000ull>=uint64_t(maxFrames)*hz)return maxFrames;
+  if(mono.size()*48000ull>=uint64_t(maxFrames)*hz)break;
  }
  if(mono.empty())return -1;
- return int(ma_convert_frames(data,maxFrames,ma_format_f32,1,48000,mono.data(),mono.size(),ma_format_f32,1,hz));
+ ma_uint64 converted=ma_convert_frames(data,maxFrames,ma_format_f32,1,48000,mono.data(),mono.size(),ma_format_f32,1,hz);
+ if(!converted)return -1;
+ if(converted>ma_uint64(maxFrames))converted=maxFrames;
+ return int(converted);
 }
 // Explicit short output-only probe. No physical microphone or default endpoint is opened.
 struct PlaybackCheck {

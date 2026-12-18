@@ -97,7 +97,19 @@ int latency90(Match90* m){return m?m->latency:1156;}
 bool safe90(Match90* m){
  if(!m)return false;
  auto p=m->p;
- return p[8]>0&&p[8]*max(abs(p[0]),abs(p[1]))>=5;
+ if(!(p[8]>0))return false;
+ float amount=clamp(p[8]*.01f,0.f,1.f);
+ float primary=max(abs(p[0]),abs(p[1]));
+ // Shape controls are normalized to an approximate semitone-equivalent
+ // offset so EQ, breath, pitch curve and formant tilt count as audible
+ // changes even when global transpose and formant stay near zero.
+ float shape=abs(p[2]-100.f)*.05f;
+ shape=max(shape,abs(p[3])*.02f);
+ shape=max(shape,abs(p[4])*.02f);
+ shape=max(shape,abs(p[5])*.02f);
+ shape=max(shape,abs(p[6])*.02f);
+ shape=max(shape,max(abs(p[12]),max(abs(p[13]),abs(p[14])))*clamp(p[79],0.f,1.f));
+ return amount*max(primary,shape)>=.05f;
 }
 bool process90(Match90* m,const float* in,float* out,int n){
  try{
@@ -117,4 +129,3 @@ EXPORT90 int render90(const float* src,int n,const float* params,float* result,d
  }
  m->stats(stats);return 1;
 }
-

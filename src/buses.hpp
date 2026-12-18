@@ -95,7 +95,8 @@ struct Sink {
 atomic<bool> cutBus[5]{};
 void silenceSend(){
  locked=true;forceWet=false;invalidateCheck();routingEpoch++;
- if(auto* m=hostout084::activeMap)for(int b=0;b<5;b++)m->bus[b].gate.store(0,memory_order_release);
+ hostout084::ActiveMapGuard mapGuard;
+ if(mapGuard.p)for(int b=0;b<5;b++)mapGuard.p->bus[b].gate.store(0,memory_order_release);
 }
 // Independent of the lifetime of any device. Unlocking never republishes.
 atomic<bool> emergencyLatched{false};
@@ -186,8 +187,8 @@ void prepareVoice(float* data,int n){
  meterBank[0].write(micData,n);
 }
 #include "visual.hpp"
-static void hostOutPut(int b,const StereoBlock& out,uint32_t generation){
- auto* map=hostout084::activeMap;if(!map)return;auto& bridge=map->bus[b];
+static void hostOutPut(int b,const StereoBlock& out,uint32_t generation,hostout084::OutputHostMap* map){
+ if(!map)return;auto& bridge=map->bus[b];
  for(int at=0;at<out.n;){
   int n=min(240,out.n-at);
   host084::Block block{};
@@ -216,6 +217,8 @@ void distribute(const Packet& converted,bool silent,bool preview=false){
  int n=converted.n;
  i64 now=converted.pts;
  unsigned generation=routingEpoch,earGeneration=listenEpoch;
+ hostout084::ActiveMapGuard mapGuard;
+ auto* map=mapGuard.p;
  auto voice=stripsAudio[1];
  for(int i=0;i<n;i++)voice[i]={converted.data[i],converted.data[i]};
  if(loopOpen)loopFeed.pull(stripsAudio[2],n,true);else fill_n(stripsAudio[2],n,Pair{});
@@ -267,18 +270,18 @@ void distribute(const Packet& converted,bool silent,bool preview=false){
    auto v=scale(out.data[i],target?masterSmooth[b]:0);
    out.data[i]={bound(v.l),bound(v.r)};
   }
-  bool hostB=hostBus[b]&&hostout084::activeMap;
+  bool hostB=hostBus[b]&&map;
   bool allowed=!( !opened[b]||blocked(b)||(!local&&(origin<sendAfter||(!ai&&dspTransition))) );
   if(hostB){
-   hostout084::activeMap->bus[b].gate.store(allowed?1:0,memory_order_release);
-   hostout084::activeMap->bus[b].generation.store(generation,memory_order_release);
+   map->bus[b].gate.store(allowed?1:0,memory_order_release);
+   map->bus[b].generation.store(generation,memory_order_release);
   }
   if(!allowed){
    if(hostB){meterBank[5+b].reset();if(b==0||b==3)meters[b==0?3:2].reset();}
    continue;
   }
   if(hostB)hostOutMeter(b,out);
-  if(hostB)hostOutPut(b,out,generation);
+  if(hostB)hostOutPut(b,out,generation,map);
   else if(!sinks[b].fifo.put(out)){
    gap=now;busError=b;fault=3;silenceSend();
   }
@@ -293,11 +296,13 @@ void distribute(const Packet& converted,bool silent,bool preview=false){
  busy=0;
 }
 API void matrixRead(double* view){
+ hostout084::ActiveMapGuard mapGuard;
+ auto* map=mapGuard.p;
  for(int i=0;i<10;i++){
   view[2*i]=meterBank[i].rms;view[2*i+1]=meterBank[i].peak.exchange(0);
  }
  for(int i=0;i<5;i++){
-  auto& s=sinks[i];auto* hb=(hostBus[i]&&hostout084::activeMap)?&hostout084::activeMap->bus[i]:nullptr;
+  auto& s=sinks[i];auto* hb=(hostBus[i]&&map)?&map->bus[i]:nullptr;
   auto lw=hb?hb->lastWrite.load():s.lastWrite.load();
   view[20+i]=!opened[i]?0:blocked(i)?1:lw&&GetTickCount64()-lw<500?3:2;
   view[25+i]=hb?hb->under.load():s.under.load();

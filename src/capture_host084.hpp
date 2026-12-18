@@ -38,6 +38,7 @@ static bool readAllTimed(HANDLE h,void* p,size_t n,DWORD timeoutMs){
 struct HostCaptureContext {
  Ring<16>* ring=nullptr;
  std::atomic<uint32_t>* seq=nullptr;
+ std::atomic<uint64_t>* progress=nullptr;
  uint32_t streamId=1;
  uint32_t channels=1;
  uint32_t generation=1;
@@ -45,6 +46,7 @@ struct HostCaptureContext {
 static void hostCaptureCallback(ma_device* d,void*,const void* input,ma_uint32 count){
  auto* c=(HostCaptureContext*)d->pUserData;
  if(!c||!c->ring||!c->seq||!input||!count||!c->channels)return;
+ if(c->progress)c->progress->store(GetTickCount64(),std::memory_order_relaxed);
  uint32_t offset=0,maxFramesForChannel=maxFrames/c->channels;
  while(count&&maxFramesForChannel){
   uint32_t n=min(count,maxFramesForChannel);
@@ -66,6 +68,7 @@ static void pushStereoFeed(Feed& feed,const host084::Block& b){
 }
 struct HostOutputPlayer {
  hostout084::OutputBridge* bridge=nullptr;
+  std::atomic<uint64_t>* progress=nullptr;
  host084::Block cur{},x{},y{};
  int water=4,extra=0;
  uint32_t idx=0,gen=0;
@@ -86,6 +89,7 @@ struct HostOutputPlayer {
   float* dst=(float*)raw;fill_n(dst,2*count,0.f);
   auto* p=(HostOutputPlayer*)d->pUserData;
   if(!p||!p->bridge)return;
+  if(p->progress)p->progress->store(GetTickCount64(),std::memory_order_relaxed);
   p->bridge->tick.store(GetTickCount64(),memory_order_release);
   uint32_t want=p->bridge->generation.load(memory_order_acquire);
   if(!p->bridge->gate.load(memory_order_acquire)||want!=p->gen){
@@ -104,7 +108,7 @@ struct HostOutputPlayer {
    p->phase=0;p->ready=true;
   }
   int adjust=clamp((level-target+1)*160,-800,800);
-  p->bridge->ppm.store((uint32_t)adjust,memory_order_relaxed);
+  p->bridge->ppm.store(int32_t(adjust),memory_order_relaxed);
   for(ma_uint32 j=0;j<count;j++){
    while(p->phase>=1){
     p->xp=p->yp;
@@ -130,12 +134,19 @@ struct CaptureHost {
  std::thread reader;
  std::atomic<bool> stopReader{false};
  std::atomic<bool> hostUnresponsive{false};
+ std::atomic<bool> updateGlobalFault{true};
+ std::atomic<int> localFault{0};
  std::function<void(const float*,uint32_t)> onPrimary;
  bool running=false;
  DWORD pid=0,threadId=0;
  uint32_t sequence=0,lastId=0,lastTarget=0;
  uint64_t session=0,instance=0;
  uint32_t nextId(){return ++sequence;}
+ void markHostFault(){
+  hostUnresponsive=true;
+  if(updateGlobalFault.load(std::memory_order_relaxed))fault=1;
+  else localFault.store(1,std::memory_order_release);
+ }
  bool sendCommand(uint32_t id,uint32_t target,bool& ok,DWORD timeoutMs=1500,bool markFault=true){
   if(pipe==INVALID_HANDLE_VALUE)return false;
   Command c{};c.h.version=protocolVersion;c.h.type=MsgCommand;c.h.bytes=sizeof(Command);
@@ -143,7 +154,7 @@ struct CaptureHost {
   lastId=id;lastTarget=target;
   if(!writeAll(pipe,&c,sizeof(c)))return false;
   Reply r{};if(!readAllTimed(pipe,&r,sizeof(r),timeoutMs)){
-   if(markFault){hostUnresponsive=true;fault=1;}
+   if(markFault)markHostFault();
    return false;
   }
   ok=r.status!=0&&r.h.command==id;
@@ -171,7 +182,7 @@ struct CaptureHost {
    CloseHandle(process);process=nullptr;
   }
   if(job){CloseHandle(job);job=nullptr;}
-  if(hostout084::activeMap==out)hostout084::activeMap=nullptr;
+  hostout084::retireActiveMap(out);
   if(out){UnmapViewOfFile(out);out=nullptr;}
   if(outMapping){CloseHandle(outMapping);outMapping=nullptr;}
   if(ring){UnmapViewOfFile(ring);ring=nullptr;}
@@ -237,15 +248,15 @@ struct CaptureHost {
    shutdown(false);return false;
   }
   bool started=false;if(!sendCommand(nextId(),CmdStart,started)||!started){shutdown(false);return false;}
-  if(out)hostout084::activeMap=out;
+  if(out)hostout084::publishActiveMap(out);
   hostUnresponsive=false;
   stopReader=false;
   reader=std::thread([this]{
    while(!stopReader){
-    if(process&&WaitForSingleObject(process,0)==WAIT_OBJECT_0){hostUnresponsive=true;fault=1;break;}
+    if(process&&WaitForSingleObject(process,0)==WAIT_OBJECT_0){markHostFault();break;}
     if(out){
      uint64_t hb=out->heartbeat.load(memory_order_acquire);
-     if(hb&&GetTickCount64()-hb>1200){hostUnresponsive=true;fault=1;break;}
+     if(hb&&GetTickCount64()-hb>1200){markHostFault();break;}
     }
     host084::Block b;
     if(ring->pop(b)){
@@ -304,22 +315,31 @@ API int audioHost084(const wchar_t* pipeName,HANDLE ringHandle,const wchar_t* pr
  Ring<16>* ring=(Ring<16>*)MapViewOfFile(ringHandle,FILE_MAP_ALL_ACCESS,0,0,sizeof(Ring<16>));
  if(!ring){CloseHandle(pipe);return 4;}
  hostout084::OutputHostMap* outBridge=nullptr;
+ auto cleanupViews=[&](){
+  if(outBridge){UnmapViewOfFile(outBridge);outBridge=nullptr;}
+  if(ring){UnmapViewOfFile(ring);ring=nullptr;}
+  if(pipe!=INVALID_HANDLE_VALUE){CloseHandle(pipe);pipe=INVALID_HANDLE_VALUE;}
+ };
  if(outRingHandle){
   outBridge=(hostout084::OutputHostMap*)MapViewOfFile(outRingHandle,FILE_MAP_ALL_ACCESS,0,0,sizeof(hostout084::OutputHostMap));
-  if(!outBridge){UnmapViewOfFile(ring);CloseHandle(pipe);return 4;}
+  if(!outBridge){cleanupViews();return 4;}
  }
- Hello hello{};if(!readAll(pipe,&hello,sizeof(hello))||hello.h.version!=protocolVersion||hello.h.type!=MsgHello||hello.h.bytes!=sizeof(Hello)){
-  UnmapViewOfFile(ring);CloseHandle(pipe);return 5;
+ Hello hello{};
+ if(!readAll(pipe,&hello,sizeof(hello))||hello.h.version!=protocolVersion||hello.h.type!=MsgHello||hello.h.bytes!=sizeof(Hello)
+  ||hello.h.session==0||hello.h.instance==0||hello.rate!=48000||hello.inChannels!=1||hello.outChannels!=2||hello.format!=1
+  ||(hello.capabilities&(CapabilityControl|CapabilityCapture))!=(CapabilityControl|CapabilityCapture)){
+  cleanupViews();return 5;
  }
  Hello ack=hello;ack.h.type=MsgHelloAck;ack.h.bytes=sizeof(Hello);
  ack.capabilities=CapabilityControl|CapabilityCapture|CapabilityEmergency;
  ack.engineVersion=0x00000804;ack.rate=48000;ack.inChannels=1;ack.outChannels=2;ack.format=1;
  ack.endpoints=CapabilityCapture;
- if(!writeAll(pipe,&ack,sizeof(ack))){UnmapViewOfFile(ring);CloseHandle(pipe);return 6;}
+ if(!writeAll(pipe,&ack,sizeof(ack))){cleanupViews();return 6;}
  std::atomic<bool> heartbeatStop{false};
  std::thread heartbeat;
+ std::atomic<uint64_t> progress{GetTickCount64()};
  if(outBridge)heartbeat=std::thread([&]{
-  while(!heartbeatStop) {outBridge->heartbeat.store(GetTickCount64(),memory_order_release);Sleep(100);}
+  while(!heartbeatStop) {outBridge->heartbeat.store(progress.load(memory_order_relaxed),memory_order_release);Sleep(100);}
  });
  ma_context capCtx{};ma_device primaryDev{},auxDev{},loopDev{},checkDev{},outDev[5]{};
  ma_device_info* capIns=nullptr;ma_device_info* capOuts=nullptr;
@@ -329,14 +349,21 @@ API int audioHost084(const wchar_t* pipeName,HANDLE ringHandle,const wchar_t* pr
  HostOutputPlayer outputPlayer[5];
  std::atomic<uint32_t> seq{1};
  HostCaptureContext primaryCtx,auxCtx,loopCtx,checkCtx;
- primaryCtx.ring=ring;primaryCtx.seq=&seq;primaryCtx.streamId=1;primaryCtx.channels=1;
- auxCtx.ring=ring;auxCtx.seq=&seq;auxCtx.streamId=2;auxCtx.channels=2;
- loopCtx.ring=ring;loopCtx.seq=&seq;loopCtx.streamId=3;loopCtx.channels=2;
- checkCtx.ring=ring;checkCtx.seq=&seq;checkCtx.streamId=4;checkCtx.channels=1;
- int streamWater=4;
+ primaryCtx.ring=ring;primaryCtx.seq=&seq;primaryCtx.progress=&progress;primaryCtx.streamId=1;primaryCtx.channels=1;
+ auxCtx.ring=ring;auxCtx.seq=&seq;auxCtx.progress=&progress;auxCtx.streamId=2;auxCtx.channels=2;
+ loopCtx.ring=ring;loopCtx.seq=&seq;loopCtx.progress=&progress;loopCtx.streamId=3;loopCtx.channels=2;
+ checkCtx.ring=ring;checkCtx.seq=&seq;checkCtx.progress=&progress;checkCtx.streamId=4;checkCtx.channels=1;
+ int busWater[5]={4,4,4,4,4};
  if(outBridge)for(int b=0;b<5;b++){
   outputPlayer[b].bridge=&outBridge->bus[b];
-  if(outBridge->cfg[b].present)streamWater=outputPlayer[b].water=clamp(int(outBridge->cfg[b].water),2,10);
+  outputPlayer[b].progress=&progress;
+  if(outBridge->cfg[b].present)busWater[b]=outputPlayer[b].water=clamp(int(outBridge->cfg[b].water),2,10);
+ }
+ // Capture negotiation follows the send bus (CABLE, bus 3) when present.
+ int streamWater=4;
+ if(outBridge){
+  if(outBridge->cfg[3].present)streamWater=busWater[3];
+  else for(int b=0;b<5;b++)if(outBridge->cfg[b].present){streamWater=busWater[b];break;}
  }
  auto ensureContext=[&]()->bool{
   if(ctxReady)return true;
@@ -383,7 +410,8 @@ API int audioHost084(const wchar_t* pipeName,HANDLE ringHandle,const wchar_t* pr
   if(!ensureContext()||!refreshDevices())return false;
   for(int b=0;b<5;b++){
    if(!outBridge->cfg[b].present)continue;
-   int oi=findOutput(outBridge->cfg[b].id);
+   wchar_t id[512];copy_n(outBridge->cfg[b].id,512,id);id[511]=0;
+   int oi=findOutput(id);
    if(oi<0)return false;
    auto cfg=ma_device_config_init(ma_device_type_playback);
    cfg.playback.pDeviceID=&capOuts[oi].id;cfg.playback.format=ma_format_f32;cfg.playback.channels=2;
@@ -444,6 +472,7 @@ API int audioHost084(const wchar_t* pipeName,HANDLE ringHandle,const wchar_t* pr
  bool haveCache=false;uint64_t cacheId=0;uint32_t cacheRevision=0,cacheTarget=0;Reply cacheReply{};
  for(;;){
   Header h;if(!readAll(pipe,&h,sizeof(h)))break;
+  progress.store(GetTickCount64(),memory_order_relaxed);
   if(h.version!=protocolVersion||h.type!=MsgCommand||h.bytes!=sizeof(Command)){rc=7;break;}
   Command c{};c.h=h;
   if(!readAll(pipe,((char*)&c)+sizeof(Header),sizeof(Command)-sizeof(Header))){rc=7;break;}
@@ -480,11 +509,11 @@ API int audioHost084(const wchar_t* pipeName,HANDLE ringHandle,const wchar_t* pr
    haveCache=true;cacheId=h.command;cacheRevision=c.revision;cacheTarget=c.target;cacheReply=r;
    if(outBridge)outBridge->applied.fetch_add(1,std::memory_order_relaxed);
   }
+  progress.store(GetTickCount64(),memory_order_relaxed);
   if(!writeAll(pipe,&r,sizeof(r))){rc=8;break;}
  }
  stopCapture();
  heartbeatStop=true;if(heartbeat.joinable())heartbeat.join();
  if(ctxReady)ma_context_uninit(&capCtx);
- if(outBridge)UnmapViewOfFile(outBridge);
- UnmapViewOfFile(ring);CloseHandle(pipe);return rc;
+ cleanupViews();return rc;
 }

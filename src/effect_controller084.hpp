@@ -11,7 +11,7 @@ struct Slot {
 constexpr int laneCapacity=8192;
 struct Lane084 {
  // 0 idle, 1 armed record, 2 recording, 3 armed playback, 4 playing,
- // 5 recorded, 6 finished, -1 overflow, 7 stop requested. Worker owns the cursor.
+ // 5 recorded, 6 finished, -1 overflow, 7 stop requested, 9 claiming. Worker owns the cursor.
  atomic<int> mode,index;
  int count,duration,frame,cursor;
  int time[laneCapacity],value[laneCapacity];
@@ -62,20 +62,24 @@ struct Message final:IMessage,IAttributeList{
  FIDString getMessageID()override{return name.c_str();}
  void setMessageID(FIDString s)override{name=s?s:"";}
  IAttributeList* getAttributes()override{return this;}
- tresult setInt(AttrID k,Steinberg::int64 v)override{ints[k]=v;return kResultOk;}
- tresult getInt(AttrID k,Steinberg::int64& v)override{if(!ints.count(k))return kResultFalse;v=ints[k];return kResultOk;}
- tresult setFloat(AttrID k,double v)override{floats[k]=v;return kResultOk;}
- tresult getFloat(AttrID k,double& v)override{if(!floats.count(k))return kResultFalse;v=floats[k];return kResultOk;}
- tresult setString(AttrID k,const TChar* v)override{strings[k]=v;return kResultOk;}
+ tresult setInt(AttrID k,Steinberg::int64 v)override{if(!k)return kInvalidArgument;ints[k]=v;return kResultOk;}
+ tresult getInt(AttrID k,Steinberg::int64& v)override{if(!k||!ints.count(k))return kResultFalse;v=ints[k];return kResultOk;}
+ tresult setFloat(AttrID k,double v)override{if(!k)return kInvalidArgument;floats[k]=v;return kResultOk;}
+ tresult getFloat(AttrID k,double& v)override{if(!k||!floats.count(k))return kResultFalse;v=floats[k];return kResultOk;}
+ tresult setString(AttrID k,const TChar* v)override{if(!k||!v)return kInvalidArgument;strings[k]=v;return kResultOk;}
  tresult getString(AttrID k,TChar* v,uint32 n)override{
-  if(!strings.count(k)||n<2)return kResultFalse;
+  if(!k||!v||n<2||!strings.count(k))return kResultFalse;
   auto& s=strings[k];auto len=min<size_t>(s.size(),n/2-1);copy_n(s.data(),len,v);v[len]=0;return kResultOk;
  }
  tresult setBinary(AttrID k,const void* v,uint32 n)override{
-  if(n>16777216)return kResultFalse;bytes[k].resize(n);if(n)memcpy(bytes[k].data(),v,n);return kResultOk;
+  if(!k||(n&&!v)||n>16777216)return kInvalidArgument;bytes[k].resize(n);if(n)memcpy(bytes[k].data(),v,n);return kResultOk;
  }
  tresult getBinary(AttrID k,const void*& v,uint32& n)override{
-  if(!bytes.count(k))return kResultFalse;n=bytes[k].size();v=bytes[k].data();return kResultOk;
+  if(!k)return kResultFalse;
+  auto it=bytes.find(k);if(it==bytes.end())return kResultFalse;
+  n=uint32(it->second.size());
+  if(n&&!it->second.data())return kResultFalse;
+  v=it->second.empty()?nullptr:it->second.data();return kResultOk;
  }
 };
 struct Host:IHostApplication{
@@ -223,4 +227,3 @@ struct Controller:IComponentHandler,IPlugFrame{
 };
 #undef FX_QUERY
 #undef FX_REFS
-

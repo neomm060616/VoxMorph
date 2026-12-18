@@ -13,13 +13,13 @@ using Microsoft.Win32;
 using Forms=System.Windows.Forms;
 [assembly:AssemblyTitle("VoxMorph 安装程序")]
 [assembly:AssemblyProduct("VoxMorph")]
-[assembly:AssemblyVersion("0.9.0.0")]
-[assembly:AssemblyFileVersion("0.9.0.0")]
+[assembly:AssemblyVersion("0.9.1.0")]
+[assembly:AssemblyFileVersion("0.9.1.0")]
 class Installer {
- static string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoxMorphOffline090";
- static string standard=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VoxMorph-0.9.0");
- static string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"VoxMorph 0.9.0.lnk");
- static string desk=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"VoxMorph 0.9.0.lnk");
+ static string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoxMorphOffline091";
+ static string standard=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","VoxMorph-0.9.1");
+ static string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"VoxMorph 0.9.1.lnk");
+ static string desk=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"VoxMorph 0.9.1.lnk");
  static string self=Assembly.GetExecutingAssembly().Location;
  static string[] names={"VoxMorph.exe","VoiceCore.dll","LICENSE.txt","Setup.exe","onnxruntime.dll","content.onnx","voice.onnx","DirectML.dll","speaker.onnx","content_80ms.onnx","dit_40ms.onnx","vocoder.onnx","import_voice.py","synth_modules.py","read_voice.py"};
  static ImageSource brandIcon(){
@@ -124,7 +124,7 @@ class Installer {
   shortcut(link,app,oldApp);
   if(desktop)shortcut(desk,app,oldApp);else if(old!=null&&owned(desk,oldApp))File.Delete(desk);
   using(var r=Registry.CurrentUser.CreateSubKey(key)){
-   r.SetValue("DisplayName","VoxMorph 0.9.0");r.SetValue("DisplayVersion","0.9.0");r.SetValue("DisplayIcon",app);
+   r.SetValue("DisplayName","VoxMorph 0.9.1");r.SetValue("DisplayVersion","0.9.1");r.SetValue("DisplayIcon",app);
    string localHint=Path.Combine(Path.GetDirectoryName(self),"RvcWindow.local.txt");
    if(File.Exists(localHint)&&new FileInfo(localHint).Length<=1024){
     var dir=File.ReadAllText(localHint).Trim();

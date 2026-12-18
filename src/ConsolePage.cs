@@ -371,7 +371,7 @@ partial class MainWindow {
    }
    if(boardView==4&&!rec)state.Text="内置 · "+sessionText();
    statusLine.Text=boardView==4?"控制对象   /   官方 Voicemeeter   ·   "+(vmLogin?vmInfo:remote==null?"未连接":"连接中")+"     |     内置急停不控制官方路由":
-    "内置调音台  0.9.0   ·   "+engineInfo()+"     B1 "+(board.cuts[3]?"静音":busInfo(3))+"    B2 "+(board.cuts[4]?"静音":busInfo(4))+"    外发"+(sendMuted?"关闭":"已启用")+"    /    48 kHz    CPU "+(cpuPercent<0?"—":cpuPercent.ToString("0.0")+"%")+"    ·    "+(vmLogin?vmInfo:"Remote 未连接");
+ "内置调音台  0.9.1   ·   "+engineInfo()+"     B1 "+(board.cuts[3]?"静音":busInfo(3))+"    B2 "+(board.cuts[4]?"静音":busInfo(4))+"    外发"+(sendMuted?"关闭":"已启用")+"    /    48 kHz    CPU "+(cpuPercent<0?"—":cpuPercent.ToString("0.0")+"%")+"    ·    "+(vmLogin?vmInfo:"Remote 未连接");
    statusLine.Foreground=color(boardView==4?"primary":sendMuted?"ink":"bad");
    statusLine.ToolTip=statusLine.Text;
    foreach(var refresh in actions)refresh();

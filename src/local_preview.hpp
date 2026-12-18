@@ -32,6 +32,7 @@ API int wetEnd(float* dest,int size){
 }
 #include <mmdeviceapi.h>
 #include <audiopolicy.h>
+#include <objbase.h>
 // Query the selected capture endpoint only. A session does not imply delivery.
 template<class T> struct SessionPtr{
  T* p=nullptr;
@@ -42,8 +43,15 @@ inline int readerMerge084(int current,DWORD pid){
  if(!pid)return -1;
  return current&&current!=int(pid)?-2:int(pid);
 }
+struct ComScope084 {
+ HRESULT hr;
+ ComScope084():hr(CoInitializeEx(nullptr,COINIT_MULTITHREADED)){}
+ ~ComScope084(){if(hr==S_OK||hr==S_FALSE)CoUninitialize();}
+ bool usable()const{return SUCCEEDED(hr)||hr==RPC_E_CHANGED_MODE;}
+};
 API int readerPid(const wchar_t* endpointId){
  if(!endpointId||!*endpointId)return -1;
+ ComScope084 com;if(!com.usable())return -1;
  SessionPtr<IMMDeviceEnumerator> list;SessionPtr<IMMDevice> dev;
  SessionPtr<IAudioSessionManager2> mgr;SessionPtr<IAudioSessionEnumerator> sessions;
  int count=0;

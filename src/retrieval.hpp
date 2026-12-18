@@ -15,18 +15,28 @@ struct Retrieval {
  }
  void apply(float* a){
   float r=knobs[RetrievalKey]/100;if(rows.empty()||r<=0)return;
-  pair<float,int> top[8];for(auto& p:top)p={1e30f,0};
+  for(int i=0;i<768;i++)if(!isfinite(a[i]))return;
+  pair<double,int> top[8];for(auto& p:top)p={1e300,0};
   for(int j=0;j<int(rows.size());j+=768){
-   float d=0;for(int i=0;i<96;i++){float e=a[i]-rows[j+i];d+=e*e;}
+   double d=0;for(int i=0;i<96;i++){double e=double(a[i])-rows[j+i];d+=e*e;}
    if(d<top[7].first){top[7]={d,j};for(int k=7;k&&top[k]<top[k-1];k--)swap(top[k],top[k-1]);}
   }
-  float total=0,sum[768]{};
-  for(auto p:top)if(p.first<1e30f){
-   float d=.0001f;auto b=rows.data()+p.second;
-   for(int i=0;i<768;i++){float e=a[i]-b[i];d+=e*e;}
-   float w=1/(d*d);total+=w;for(int i=0;i<768;i++)sum[i]+=w*b[i];
+  double total=0,sum[768]{};
+  for(auto p:top)if(p.first<1e300){
+   double d=.0001;auto b=rows.data()+p.second;
+   for(int i=0;i<768;i++){double e=double(a[i])-b[i];d+=e*e;}
+   double w=1/(d*d);
+   if(!(w>0)||!isfinite(w))continue;
+   total+=w;for(int i=0;i<768;i++)sum[i]+=w*b[i];
   }
-  for(int i=0;i<768;i++)a[i]+=r*(sum[i]/total-a[i]);
+  if(!(total>0)||!isfinite(total))return;
+  for(int i=0;i<768;i++){
+   double blended=sum[i]/total;
+   if(!isfinite(blended))return;
+   double v=double(a[i])+double(r)*(blended-double(a[i]));
+   if(!isfinite(v))return;
+   a[i]=float(v);
+  }
  }
 };
 float yin(const float* x){

@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include <mutex>
 // One producer and one consumer per source. File decoding stays on its worker.
 struct StereoBlock {
  i64 pts=0;
@@ -14,6 +15,7 @@ struct Feed {
  atomic<int> over{0},under{0};
  atomic<unsigned> request{0};
  atomic<bool> play{false};
+ std::mutex stateLock;
  float clock=0;
  Pair prior{},next{};
  bool primed=false;
@@ -70,23 +72,39 @@ struct Player {
     unsigned requested=feed.request;
     if(requested!=current){
      current=requested;eof=false;
-     if(ma_decoder_seek_to_pcm_frame(&decoder,0)!=MA_SUCCESS){state=4;feed.play=false;continue;}
+     if(ma_decoder_seek_to_pcm_frame(&decoder,0)!=MA_SUCCESS){
+      lock_guard<mutex> lock(feed.stateLock);
+      if(feed.request==current){state=4;feed.play=false;}
+      continue;
+     }
     }
     if(!feed.play||feed.fifo.size()>=12){Sleep(5);continue;}
     if(eof){
-     if(!feed.fifo.size()){state=3;}
+     if(!feed.fifo.size()){
+      lock_guard<mutex> lock(feed.stateLock);
+      if(feed.play)state=3;
+     }
      Sleep(5);continue;
     }
     StereoBlock b;ma_uint64 n=0;
     auto code=ma_decoder_read_pcm_frames(&decoder,b.data,480,&n);
-    if(code!=MA_SUCCESS&&code!=MA_AT_END){state=4;feed.play=false;continue;}
+    if(code!=MA_SUCCESS&&code!=MA_AT_END){
+     lock_guard<mutex> lock(feed.stateLock);
+     if(feed.request==current){state=4;feed.play=false;}
+     continue;
+    }
     if(n){
      for(unsigned i=0;i<n;i++)b.data[i]={bound(b.data[i].l),bound(b.data[i].r)};
      b.n=int(n);b.generation=current;
      if(!feed.fifo.put(b))feed.over++;
-     if(feed.play)state=2;
+     lock_guard<mutex> lock(feed.stateLock);
+     if(feed.play&&feed.request==current)state=2;
     }else if(repeat&&ma_decoder_seek_to_pcm_frame(&decoder,0)==MA_SUCCESS){Sleep(1);}
-    else{eof=true;state=5;}
+    else{
+     eof=true;
+     lock_guard<mutex> lock(feed.stateLock);
+     if(feed.play)state=5;
+    }
    }
   });}catch(...){return false;}
   return true;
@@ -100,6 +118,7 @@ struct Player {
 API void transport(int index,int command,int repeat){
  if(index<0||index>1)return;
  auto& p=players[index];if(!p.loaded)return;
+ lock_guard<mutex> lock(p.feed.stateLock);
  p.repeat=repeat!=0;
  if(command==0){p.feed.play=false;p.state=1;}
  else if(command==1||command==2){

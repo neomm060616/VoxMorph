@@ -138,7 +138,7 @@ struct Model {
   // Keep the full decoder context, 10-20 ms overlap, 10 ms SOLA search.
   int left=9600-(hop+future)*5/6;
   y+=left;
-  int blend=blendMs*40;
+  int blend=std::clamp(blendMs.load()*40,0,800);
   int best=0;double score=-1e30;
   for(int k=0;k<=400;k++){
    double num=0,den=1e-8;
@@ -169,7 +169,6 @@ struct Model {
  }
 };
 }
-
 
 
 

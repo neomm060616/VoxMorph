@@ -14,6 +14,7 @@
 </Style>
 <Style TargetType="ComboBox">
 <Setter Property="Height" Value="40"/><Setter Property="Foreground" Value="{DynamicResource ink}"/>
+<Setter Property="TextSearch.TextPath" Value="."/>
 <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
 <Grid>
 <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}">
@@ -22,7 +23,7 @@
 <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource primary}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
 </ToggleButton>
 <TextBlock Text="{TemplateBinding Text}" VerticalAlignment="Center" Margin="13,0,38,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
-<Popup Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True">
+<Popup Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
 <Border Background="{DynamicResource card}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="6" Padding="4" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}">
 <ScrollViewer MaxHeight="300"><ItemsPresenter/></ScrollViewer></Border></Popup>
 </Grid></ControlTemplate></Setter.Value></Setter>

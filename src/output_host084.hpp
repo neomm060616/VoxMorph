@@ -18,7 +18,8 @@ struct OutputBridge {
  Ring<32> ring;
  std::atomic<uint32_t> gate{0},generation{0},seq{0};
  std::atomic<uint64_t> tick{0},frames{0},lastWrite{0};
- std::atomic<uint32_t> under{0},ppm{0},drops{0};
+ std::atomic<uint32_t> under{0},drops{0};
+ std::atomic<int32_t> ppm{0};
 };
 struct OutputBusConfig {
  wchar_t id[512]{};
@@ -33,7 +34,30 @@ struct OutputHostMap {
  std::atomic<uint64_t> heartbeat{0};
  std::atomic<uint32_t> applied{0};
 };
-static OutputHostMap* activeMap=nullptr;
+static std::atomic<OutputHostMap*> activeMap{nullptr};
+static std::atomic<uint32_t> activeReaders{0};
+struct ActiveMapGuard {
+ OutputHostMap* p=nullptr;
+ ActiveMapGuard(){
+  activeReaders.fetch_add(1,std::memory_order_acq_rel);
+  p=activeMap.load(std::memory_order_acquire);
+ }
+ ~ActiveMapGuard(){activeReaders.fetch_sub(1,std::memory_order_release);}
+ ActiveMapGuard(const ActiveMapGuard&)=delete;
+ ActiveMapGuard& operator=(const ActiveMapGuard&)=delete;
+};
+static void publishActiveMap(OutputHostMap* map){
+ activeMap.store(map,std::memory_order_release);
+}
+// Withdraw the published view and wait for every in-flight reader before the
+// caller unmaps it. New readers observe nullptr once the store is visible.
+static void retireActiveMap(OutputHostMap* map){
+ if(!map)return;
+ OutputHostMap* expected=map;
+ if(activeMap.compare_exchange_strong(expected,nullptr,std::memory_order_acq_rel)){
+  while(activeReaders.load(std::memory_order_acquire)!=0)Sleep(0);
+ }
+}
 static bool outputHostEnabled(){
  wchar_t v[16]{};DWORD n=GetEnvironmentVariableW(L"VOX_OUTPUT_HOST",v,16);
  // The CABLE send output (bus 3) is hosted by default. Set VOX_OUTPUT_HOST=0
