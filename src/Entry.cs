@@ -8,18 +8,18 @@ using System.Windows.Media.Imaging;
 using System.Threading;
 [assembly:AssemblyTitle("VoxMorph")]
 [assembly:AssemblyProduct("VoxMorph")]
-[assembly:AssemblyVersion("0.9.1.0")]
-[assembly:AssemblyFileVersion("0.9.1.0")]
+[assembly:AssemblyVersion("0.9.2.0")]
+[assembly:AssemblyFileVersion("0.9.2.0")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 partial class MainWindow {
 
  bool accountAvailable;
  void openProfile(){
   if(!recoverMigration084())return;
-  logged=true;loadPreferences();restore90();loadLocale();loadProject();loadWindowHint();refresh();openMemory();shownHome=conf.startPage>=0&&conf.startPage<=2?conf.startPage:0;page=shownHome==0?0:8;
+  logged=true;loadPreferences();restore90();loadLocale();loadProject();cleanupVocalExtract092();loadWindowHint();refresh();openMemory();shownHome=conf.startPage>=0&&conf.startPage<=2?conf.startPage:0;page=shownHome==0?0:8;
  }
  MainWindow(){
- Title="VoxMorph 0.9.1 · DSP Match";Icon=Brand084.Mark();FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=16;
+ Title="VoxMorph 0.9.2 · DSP Match";Icon=Brand084.Mark();FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=16;
   Width=Math.Min(1456,SystemParameters.WorkArea.Width*.94);Height=Math.Min(939,SystemParameters.WorkArea.Height*.94);
   MinWidth=Math.Min(1000,Width);MinHeight=Math.Min(650,Height);WindowStartupLocation=WindowStartupLocation.CenterScreen;
   var asm=Assembly.GetExecutingAssembly();
@@ -84,7 +84,7 @@ partial class MainWindow {
    if(!first && Array.IndexOf(Environment.GetCommandLineArgs(),"--switch")>=0){
     try{first=singleton.WaitOne(5000);}catch(AbandonedMutexException){first=true;}
    }
- if(!first){MessageBox.Show("VoxMorph 或旧版程序正在运行。请先退出旧窗口，再打开 0.9.1。");return;}
+ if(!first){MessageBox.Show("VoxMorph 或旧版程序正在运行。请先退出旧窗口，再打开 0.9.2。");return;}
    var app=new Application();
    app.DispatcherUnhandledException+=delegate(object s,System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e){halt();MessageBox.Show(e.Exception.Message,"操作失败，音频已停止");};
    try{

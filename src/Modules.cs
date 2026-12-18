@@ -128,7 +128,7 @@ partial class MainWindow {
  void acceptClip(F area,bool reference){
   area.AllowDrop=true;
   area.PreviewDragOver+=(s,e)=>{e.Effects=!running&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};
-  area.Drop+=(s,e)=>{var files=e.Data.GetData(DataFormats.FileDrop) as string[];if(files!=null&&files.Length==1)readLocalClip(reference,files[0]);e.Handled=true;};
+  area.Drop+=(s,e)=>{var files=e.Data.GetData(DataFormats.FileDrop) as string[];if(files!=null&&files.Length==1)readLocalClip(reference,files[0],true);e.Handled=true;};
  }
  F cloneColumns(F left,F right){
   var layout=row("* 14 *",left,null,right);

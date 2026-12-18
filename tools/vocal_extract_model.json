@@ -1,0 +1,10 @@
+{
+  "name": "torchaudio HDEMUCS_HIGH_MUSDB_PLUS / Demucs hybrid high, 4 stems",
+  "file": "hdemucs_high_trained.pt",
+  "bytes": 334697255,
+  "sha256": "A004B2790D73FFEAA535DB458A1A79B539DFDBAFBCCC31F275D07E632EBD7816",
+  "source": "https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt",
+  "model_license": "MIT (facebookresearch/demucs)",
+  "runtime": "QwenTTS env / torch 2.8.0 + torchaudio 2.8.0",
+  "parameters": "vocals stem, 44.1 kHz internal, 12 s chunks with 2 s overlap, 48 kHz mono PCM WAV output, mild spectral gate"
+}

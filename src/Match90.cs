@@ -11,7 +11,7 @@ using F=System.Windows.FrameworkElement;
 
 class MatchPreset {
  public int schema=1,rate=48000,hop=240,fft,pairs;
- public string source,target,name,quality,owner="我",analysis="WORLD · 5 ms · 64 bands · DSP Match 0.9.1";
+ public string source,target,name,quality,owner="我",analysis="WORLD · 5 ms · 64 bands · DSP Match 0.9.2";
  public bool aligned;
  public float[] p=new float[80],suggestion;
  public bool[] locked=new bool[9];
@@ -231,7 +231,7 @@ partial class MainWindow {
    int[] counts=new int[4];worldCalls(counts);note("WORLD "+string.Join(",",counts)+" FFT="+voice.fft+" completed="+items.Count(x=>x.result!=null));
   }catch(OperationCanceledException){status90="已取消，原预设和上次结果保留。";}
    catch(InvalidDataException ex){status90=ex.Message;}
- catch(Exception ex){status90="匹配失败，请检查 0.9.1 原生核心与音源。"+ex.Message;}
+ catch(Exception ex){status90="匹配失败，请检查 0.9.2 原生核心与音源。"+ex.Message;}
   finally{clipBusy=false;cancel90=null;IsEnabled=true;dialog.Close();cancel.Dispose();render();}
  }
  static float[] equal90(float[] x){

@@ -197,33 +197,67 @@ partial class MainWindow {
   stopPreview();
   var dialog=new Microsoft.Win32.OpenFileDialog{Title=reference?"选择本人或已获授权的参考录音":"选择未经变声的试音录音",Filter="本地音频|*.m4a;*.wav;*.mp3;*.flac"};
   if(dialog.ShowDialog(this)!=true)return;
-  readLocalClip(reference,dialog.FileName);
+  readLocalClip(reference,dialog.FileName,true);
  }
- void readLocalClip(bool reference,string path){
+ void readLocalClip(bool reference,string path,bool external=false){
   if(running||clipBusy||externalRvcActive)return;
   if(!File.Exists(path)||!new[]{".m4a",".wav",".mp3",".flac"}.Contains(Path.GetExtension(path).ToLowerInvariant())){error="请选择本地录音";return;}
   if(!localFolder(Path.GetDirectoryName(path))){error="请先将录音存放在本机磁盘";return;}
+  if(external){readLocalClipExternal(reference,path);return;}
   int hz=0,end=0;float[] samples=null;Analysis data=null;
   clipAction("正在解码并分析有声片段…",delegate{
    samples=decode(path,out hz);
-   if(samples.Length<clipRate*(reference?2:1))throw new InvalidDataException(reference?"参考录音至少需要 2 秒":"试音至少需要 1 秒");
-   if(!reference&&samples.Length>clipRate*15)throw new InvalidDataException("试音请使用 1 到 15 秒的干声文件");
+   validateClipSamples(reference,samples);
    end=Math.Min(samples.Length,clipRate*15);
    data=Analysis.measure(samples,0,end);
-  },delegate{
-   if(reference){
-    referenceClip=samples;referenceRate=hz;refOffset=0;refPath=path;promptText="";refFile=Path.GetFileName(path);
-    a=0;b=end;refData=data;
-   }else{
-    lastTrial=null;dryPath=path;dryStart=0;trialClip=samples;trialRate=hz;trialFile=Path.GetFileName(path);listenSource=0;trialData=data;
-   }
-   if(reference&&new[]{"zf_xiaobei","zf_xiaoni","zf_xiaoxiao","zf_xiaoyi","zm_yunjian","zm_yunxi","zm_yunxia","zm_yunyang"}.Contains(Path.GetFileNameWithoutExtension(path))&&String.Equals(Path.GetDirectoryName(path),bankDir("参考人声"),StringComparison.OrdinalIgnoreCase)){
-    promptText="清晨的阳光照进窗户，我们沿着河边的小路散步，听见远处传来清脆的鸟鸣。";
-    cardName=Path.GetFileNameWithoutExtension(path);
-   }
-   sameSpeech=false;registerClip(reference,path,0,reference?end:samples.Length);
-   if(!data.clear)error="未检测到足够清晰的人声，请换一段安静环境下的连续说话录音";
-  });
+  },delegate{completeLocalClip(reference,path,samples,hz,end,data);});
+ }
+ void validateClipSamples(bool reference,float[] samples){
+   if(samples.Length<clipRate*(reference?2:1))throw new InvalidDataException(reference?"参考录音至少需要 2 秒":"试音至少需要 1 秒");
+   if(!reference&&samples.Length>clipRate*15)throw new InvalidDataException("试音请使用 1 到 15 秒的干声文件");
+ }
+ void completeLocalClip(bool reference,string path,float[] samples,int hz,int end,Analysis data){
+  if(reference){
+   referenceClip=samples;referenceRate=hz;refOffset=0;refPath=path;promptText="";refFile=Path.GetFileName(path);
+   a=0;b=end;refData=data;
+  }else{
+   lastTrial=null;dryPath=path;dryStart=0;trialClip=samples;trialRate=hz;trialFile=Path.GetFileName(path);listenSource=0;trialData=data;
+  }
+  if(reference&&new[]{"zf_xiaobei","zf_xiaoni","zf_xiaoxiao","zf_xiaoyi","zm_yunjian","zm_yunxi","zm_yunxia","zm_yunyang"}.Contains(Path.GetFileNameWithoutExtension(path))&&String.Equals(Path.GetDirectoryName(path),bankDir("参考人声"),StringComparison.OrdinalIgnoreCase)){
+   promptText="清晨的阳光照进窗户，我们沿着河边的小路散步，听见远处传来清脆的鸟鸣。";
+   cardName=Path.GetFileNameWithoutExtension(path);
+  }
+  sameSpeech=false;registerClip(reference,path,0,reference?end:samples.Length);
+  if(!data.clear)error="未检测到足够清晰的人声，请换一段安静环境下的连续说话录音";
+ }
+ async void readLocalClipExternal(bool reference,string path){
+  stopPreview();
+  clipBusy=true;IsEnabled=false;error="正在解码并分析有声片段…";render();
+  int hz=0,end=0;float[] samples=null;Analysis data=null;
+  try{
+   var info=new FileInfo(path);
+   if(info.Length<=0)throw new InvalidDataException("录音文件为空");
+   if(info.Length>512L*1024*1024)throw new InvalidDataException("录音文件过大，请先剪至 60 秒以内");
+   await Task.Run(delegate{
+    samples=decode(path,out hz);
+    validateClipSamples(reference,samples);
+    end=Math.Min(samples.Length,clipRate*15);
+    data=Analysis.measure(samples,0,end);
+   });
+  }catch(InvalidDataException e){error=e.Message;samples=null;data=null;}
+   catch(Exception){error="本地处理失败，请检查文件权限和模型版本";samples=null;data=null;}
+  finally{clipBusy=false;IsEnabled=true;render();}
+  if(samples==null||data==null)return;
+  clipBusy=true;error="";render();
+  VocalExtractResult092 result=null;
+  try{result=ShowVocalExtractDialog(reference,path,samples,hz,end,data);}
+  catch(Exception){result=null;}
+  finally{clipBusy=false;}
+  if(result==null){error="AI 人声提取失败，请检查本机运行环境";render();return;}
+  if(result.cancelled){error="";render();return;}
+  if(result.direct)completeLocalClip(reference,path,samples,hz,end,data);
+  else if(result.extracted)completeLocalClip(reference,result.path,result.samples,result.hz,result.end,result.data);
+  render();
  }
 
  void createVoice(){

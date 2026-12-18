@@ -1,6 +1,8 @@
-# VoxMorph 0.9.1 · Windows x64 DSP Match
+# VoxMorph 0.9.2 · Windows x64 AI 人声提取
 
-[下载免安装版](https://github.com/neomm060616/VoxMorph/releases/download/v0.9.1/VoxMorph-0.9.1-Windows-x64.zip) · [匹配与缓冲实测](docs/DSP-Match-090.md) · [原生端审查修复](docs/native-review-091.md) · [版本发布页](https://github.com/neomm060616/VoxMorph/releases/tag/v0.9.1)
+[下载免安装版](https://github.com/neomm060616/VoxMorph/releases/download/v0.9.2/VoxMorph-0.9.2-Windows-x64.zip) · [人声提取模型包](https://github.com/neomm060616/VoxMorph/releases/download/v0.9.2/VoxMorph-0.9.2-VocalExtract-Model.zip) · [AI 人声提取说明](docs/AI-VOCAL-EXTRACT-092.md) · [匹配与缓冲实测](docs/DSP-Match-090.md) · [版本发布页](https://github.com/neomm060616/VoxMorph/releases/tag/v0.9.2)
+
+导入本人或已获授权的录音时，可选择「AI 人声提取」：本机分离背景音乐、减弱环境噪音，结果以 48 kHz 单声道 WAV 自动送回原导入位置，原文件保持不变。需要本地 QwenTTS Python 环境及 VocalExtract 模型包；模型缺失时仍可直接导入原录音。
 
 将压缩包解压到新目录，运行 VoxMorph.exe。进入「智能音色匹配」，照读一次页面台词，选中「同台词」后即可批量匹配八段参考音。应用后请先用耳机试听。匹配默认预填 2 块，出现断音时可停机改用均衡或更高档位。
 

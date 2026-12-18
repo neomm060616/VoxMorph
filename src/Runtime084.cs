@@ -310,7 +310,7 @@ partial class MainWindow {
     menu.Items.Add("一键离线",null,(o,e)=>setNetwork(-1,false));
     menu.Items.Add("内置外发急停",null,(o,e)=>{if(logged&&!emergency)emergencyAction(false);});
     menu.Items.Add("退出",null,(o,e)=>Close());
- tray084=new Forms.NotifyIcon{Icon=trayIcon084(),Text="VoxMorph 0.9.1",ContextMenuStrip=menu,Visible=true};
+ tray084=new Forms.NotifyIcon{Icon=trayIcon084(),Text="VoxMorph 0.9.2",ContextMenuStrip=menu,Visible=true};
     refreshTrayText084();
     tray084.DoubleClick+=delegate{show();};
     try{Microsoft.Win32.SystemEvents.UserPreferenceChanged+=trayPreferenceChanged;trayPref084=true;}catch{trayPref084=false;}

@@ -15,7 +15,7 @@ if($WindowHint){$WindowHint=[IO.Path]::GetFullPath($WindowHint)}
 Set-Location -LiteralPath $PSScriptRoot
 $portable=Join-Path $OutputRoot '免安装版'
 $setupDir=Join-Path $OutputRoot '安装包'
-$setup=Join-Path $setupDir 'VoxMorph-0.9.1-Setup-x64.exe'
+$setup=Join-Path $setupDir 'VoxMorph-0.9.2-Setup-x64.exe'
 $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 foreach($path in @('build',$portable,$setupDir)){New-Item -ItemType Directory -Path $path -Force|Out-Null}
 $definitions=@('-DMA_ENABLE_ONLY_SPECIFIC_BACKENDS','-DMA_ENABLE_WASAPI','-DMA_NO_ENGINE','-DMA_NO_RESOURCE_MANAGER','-DMA_NO_NODE_GRAPH','-DMA_NO_ENCODING')
@@ -42,7 +42,7 @@ if($Stage -in 'All','Native','Core'){
  Write-Host "Compiled $portable\VoiceCore.dll"
 }
 if($Stage -in 'All','App'){
-$appFiles=@('App','Match90','Pages','Studio','Reference','Session','External','Workbench','Remote','ConsolePage','ConsoleState','Modules','VoiceValidation','Dubbing','Tuning','Workspace','MaskTools','Catalog','Scenes','VisualDesk','ScopeAnalysis','PlotSurface','DeskHistory','EngineHistory','Shell084','Appearance','Locale084','Runtime084','Offline084','Plugin084','EffectPresets084','Profile084','Migration084','MigrationPreview','Entry','Brand084','Icon084')|ForEach-Object {"src\$_.cs"}
+$appFiles=@('App','Match90','Pages','Studio','Reference','Session','External','Workbench','Remote','ConsolePage','ConsoleState','Modules','VoiceValidation','Dubbing','Tuning','Workspace','MaskTools','Catalog','Scenes','VisualDesk','ScopeAnalysis','PlotSurface','DeskHistory','EngineHistory','Shell084','Appearance','Locale084','Runtime084','Offline084','Plugin084','EffectPresets084','Profile084','Migration084','MigrationPreview','Entry','Brand084','Icon084','VocalExtract092')|ForEach-Object {"src\$_.cs"}
  $refs=@('/nologo','/utf8output','/codepage:65001','/platform:x64','/optimize+',"/lib:$fx\WPF",'/r:PresentationFramework.dll,PresentationCore.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.IO.Compression.dll,System.Drawing.dll,System.Web.Extensions.dll,System.Management.dll,System.Windows.Forms.dll','/resource:src\skin.xaml,skin','/resource:src\VoxMorph.ico,brandicon','/resource:src\TrayDark.ico,traydark','/resource:src\TrayLight.ico,traylight','/resource:src\TrayContrast.ico,traycontrast')
  if((Test-Path -LiteralPath "$CredentialRoot\username.txt") -and (Test-Path -LiteralPath "$CredentialRoot\account.dat")){
    $refs+=@("/resource:$CredentialRoot\username.txt,username","/resource:$CredentialRoot\account.dat,account")
@@ -66,8 +66,14 @@ if($Stage -in 'All','Package'){
  Get-Content -LiteralPath $licenses | Set-Content -LiteralPath "$portable\LICENSE.txt" -Encoding utf8
  Get-Content vendor\miniaudio.h -Tail 48 | Add-Content -LiteralPath "$portable\LICENSE.txt"
  Get-Content -LiteralPath 'docs\A1-NOTICE.md','docs\native-notices\GCC-RUNTIME.txt','docs\native-notices\mingw-w64.txt','docs\native-notices\winpthreads.txt' | Add-Content -LiteralPath "$portable\LICENSE.txt" -Encoding utf8
- Copy-Item tools\read_voice.py,tools\import_voice.py,vendor\mobile-rvc\synth_modules.py -Destination $portable
- $files=@('read_voice.py','import_voice.py','synth_modules.py','VoxMorph.exe','VoiceCore.dll','LICENSE.txt')+$assets
+ Copy-Item tools\read_voice.py,tools\import_voice.py,tools\vocal_extract.py,vendor\mobile-rvc\synth_modules.py -Destination $portable
+ $vocalModels=Join-Path $PSScriptRoot 'build\VocalExtract'
+ if(Test-Path -LiteralPath (Join-Path $vocalModels 'hdemucs_high_trained.pt')){
+  $vocalDir=Join-Path $portable 'VocalExtract'
+  New-Item -ItemType Directory -Path $vocalDir -Force|Out-Null
+  Copy-Item -Path (Join-Path $vocalModels '*') -Destination $vocalDir -Recurse -Force
+ }
+ $files=@('read_voice.py','import_voice.py','vocal_extract.py','synth_modules.py','VoxMorph.exe','VoiceCore.dll','LICENSE.txt')+$assets
  $wizard=@('/nologo','/utf8output','/codepage:65001','/platform:x64','/optimize+',"/lib:$fx\WPF",'/r:PresentationFramework.dll,WindowsBase.dll,PresentationCore.dll,System.Xaml.dll,Microsoft.CSharp.dll,System.Windows.Forms.dll,System.Drawing.dll','/resource:src\Installer.xaml,wizard','/resource:src\VoxMorph.ico,brandicon')+@($files|ForEach-Object {"/resource:$portable\$_,$_"} )
  & "$fx\csc.exe" @wizard /win32icon:src\VoxMorph.ico /target:winexe "/out:$setup" src\Setup.cs
  if($LASTEXITCODE){throw 'Installer compilation failed'}

@@ -50,6 +50,7 @@ partial class MainWindow {
    File.WriteAllText(projectFile+".tmp",json.Serialize(project));
    if(File.Exists(projectFile))File.Replace(projectFile+".tmp",projectFile,projectFile+".bak");
    else File.Move(projectFile+".tmp",projectFile);
+   cleanupVocalExtract092();
    return true;
   }catch(Exception e){error="项目保存失败 · "+e.Message;return false;}
  }

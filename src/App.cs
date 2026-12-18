@@ -331,7 +331,7 @@ partial class MainWindow:Window {
    if(!prepareEffect084()){render();return;}
    int result;
    try{result=matchMode?start90(mic.index,h,v,live90.p):aiMode?startEngine(mic.index,h,v,args,Path.Combine(rootDir,"onnxruntime.dll"),refMode?refDir:modelDir):start(mic.index,h,v,args);}
- catch(EntryPointNotFoundException){error="缺少 DSP Match 0.9.1 原生接口";render();return;}
+ catch(EntryPointNotFoundException){error="缺少 DSP Match 0.9.2 原生接口";render();return;}
    if(result!=0){error=result==90?"DSP Match 初始化失败，已阻断发送":result==21?"VST3 启动失败，请检查插件或移除后再启动":openError(result);needScan=result==1||result==4||(result>=10&&result!=21);note("start error="+result);}
    else{running=true;stream084++;
     if(previewOnly){restoreStacks();draft=postFrame();if(visual!=null)refreshPanels();notice084("流已重建，请重新试听");}

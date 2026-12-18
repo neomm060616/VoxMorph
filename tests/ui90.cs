@@ -36,7 +36,7 @@ class QA {
    dir=Path.GetFullPath(Environment.GetCommandLineArgs()[1])+Path.DirectorySeparatorChar;var app=new Application();System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
    var asm=Assembly.LoadFrom("VoxMorph.exe");t=asm.GetType("MainWindow");
    t.GetField("home",(BindingFlags)40).SetValue(null,dir+"qa-"+Guid.NewGuid().ToString("N"));
- w=(Window)Activator.CreateInstance(t,true);w.Width=1440;w.Height=925;w.Show();layout();Console.WriteLine(w.Title);if(w.Title!="VoxMorph 0.9.1 · DSP Match")throw new Exception("version");
+ w=(Window)Activator.CreateInstance(t,true);w.Width=1440;w.Height=925;w.Show();layout();Console.WriteLine(w.Title);if(w.Title!="VoxMorph 0.9.2 · DSP Match")throw new Exception("version");
    var js=new System.Web.Script.Serialization.JavaScriptSerializer();
    var tok=System.Threading.CancellationToken.None;
    var files=Directory.GetFiles(Path.GetFullPath(@"默认音源\参考人声"),"*.wav").OrderBy(x=>x).ToArray();
