@@ -103,7 +103,7 @@ partial class MainWindow {
    }else{
     conf.reference=m;conf.refName="场景 · "+name;conf.referenceDir=s.referenceFolder??"";
    }
-   aiMode=p.engine!="DSP";refMode=p.engine=="MeanVC2";conf.board=b;conf.scene=name;
+   matchMode=false;aiMode=p.engine!="DSP";refMode=p.engine=="MeanVC2";conf.board=b;conf.scene=name;
    conf.current.mic=s.mic??"";conf.current.output=s.dest??"";conf.current.head=s.head??"";conf.publishId=s.publish;
    mic=byId(inputs,s.mic);dest=byId(outputs,s.dest);head=byId(heads,s.head);publication=byId(publications,s.publish);
    raw=solo=listening=false;

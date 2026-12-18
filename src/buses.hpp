@@ -55,7 +55,7 @@ struct Sink {
  int id=0;
  Queue<StereoBlock,32> fifo;
  StereoBlock cur;
- int index=0;
+ int index=0,extra=0;
  Pair x,y;
  float phase=0;
  bool ready=false;
@@ -63,7 +63,7 @@ struct Sink {
  atomic<int> under{0},high{0},ppm{0},minimum{32};
  atomic<i64> cursor{0},frames{0},tick{0},lastWrite{0};
  void clear(){
-  fifo.clear();index=cur.n;ready=false;phase=0;
+  fifo.clear();extra=0;index=cur.n;ready=false;phase=0;
  }
  void reset(int i){
   id=i;clear();seen=0;under=high=ppm=0;minimum=32;cursor=frames=tick=lastWrite=0;
@@ -76,15 +76,16 @@ struct Sink {
   cursor=cur.pts+index;v=cur.data[index++];return true;
  }
  int render(float* out,int n,unsigned gen){
-  if(seen!=gen){seen=gen;ready=false;phase=0;}
+  if(seen!=gen){seen=gen;extra=0;ready=false;phase=0;}
+  int target=min(10,opt(Water,4)+extra);
   int level=fifo.size();high=max(level,high.load());minimum=min(level,minimum.load());
   if(!ready){
-   if(level<opt(Water,4))return 0;
+   if(level<target)return 0;
    ready=take(x,gen)&&take(y,gen);phase=0;if(!ready)return 0;
   }
-  int adjust=clamp((level-opt(Water,4)+1)*160,-800,800);ppm=adjust;
+  int adjust=clamp((level-target+1)*160,-800,800);ppm=adjust;
   for(int j=0;j<n;j++){
-   while(phase>=1){x=y;if(!take(y,gen)){ready=false;under++;return j;}phase-=1;}
+   while(phase>=1){x=y;if(!take(y,gen)){ready=false;extra=min(2,extra+1);under++;return j;}phase-=1;}
    auto v=sumPair(scale(x,1-phase),scale(y,phase));
    out[2*j]=v.l;out[2*j+1]=v.r;phase+=1+adjust*.000001f;
   }
@@ -225,7 +226,7 @@ void distribute(const Packet& converted,bool silent,bool preview=false){
  for(int k=0;k<5;k++){
   auto& v=matrix.strips[k];
   if(k==1&&!locked){
-   i64 stamp=ai?ai->current.pts+ai->position-n:now-1156;
+   i64 stamp=ai?ai->current.pts+ai->position-n:now-latency90(match90);
    if(stamp<sendAfter)fill_n(stripsAudio[k],n,Pair{});
   }
   if(matrix.mono[k])sumMono(stripsAudio[k],n);
@@ -242,7 +243,7 @@ void distribute(const Packet& converted,bool silent,bool preview=false){
   if(k)meterBank[k].write(stripsAudio[k],n);
   if(v[3])solo=true;
  }
- i64 origin=ai?ai->current.pts+ai->position-n:now-1156;
+ i64 origin=ai?ai->current.pts+ai->position-n:now-latency90(match90);
  for(int b=0;b<5;b++){
   auto& out=mixed[b];out.pts=now;out.n=n;out.generation=b<3?earGeneration:generation;
   fill_n(out.data,n,Pair{});

@@ -25,6 +25,7 @@ API void halt(){
  checkLoop.stop();finish();
  for(auto& p:players)p.close();
  fx084::close();
+ destroy90(match90);match90=nullptr;
  delete ai;ai=nullptr;delete dsp;dsp=nullptr;
  publishIndex=-1;
 }
@@ -56,15 +57,15 @@ bool initPort(ma_device& d,int device,int bus){
   cfg.dataCallback=bus==-1?callback:captureLoop;
   if(bus==-3)cfg.pUserData=&auxFeed;
  }
- if(ma_device_init(&ctx,&cfg,&d)==MA_SUCCESS)return true;
+ if(openStream90(&ctx,cfg,&d,opt(Water,4))==MA_SUCCESS)return true;
  if(!out||cfg.playback.shareMode!=ma_share_mode_exclusive)return false;
  cfg.playback.shareMode=ma_share_mode_shared;cfg.wasapi.noAutoConvertSRC=MA_FALSE;
- return ma_device_init(&ctx,&cfg,&d)==MA_SUCCESS;
+ return openStream90(&ctx,cfg,&d,opt(Water,4))==MA_SUCCESS;
 }
 bool unsafeVoice(Params* p){
  return !isfinite(p->wet)||!isfinite(p->pitch)||!isfinite(p->formant)||p->wet<.9999f||(abs(p->pitch)<.05f&&abs(p->formant)<.05f);
 }
-API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runtime,const wchar_t* dir){
+int startImpl(int input,int head,int virt,Params* par,const wchar_t* runtime,const wchar_t* dir,const float* profile){
  halt();for(auto& sample:histogram)sample=0;
  bool hostCapture=cap084::captureHostEnabled();
  bool hostOutput=hostCapture&&hostout084::outputHostEnabled();
@@ -72,7 +73,7 @@ API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runti
  channel=Channel{};inputFollower=0;sendAfter=0;lastTick=0;recFrames=0;
  for(auto& meter:meters)meter.reset();
  preNow=preGain;resetRack();
- dryRisk=!dir&&unsafeVoice(par);
+ dryRisk=profile||(!dir&&unsafeVoice(par));
  busIDs[0]=head;busIDs[3]=virt;
  if(unsigned(input)>=ni||virtualDevice(ins[input].name))return 1;
  if(auxId>=0&&(unsigned(auxId)>=ni||auxId==input||virtualDevice(ins[auxId].name)))return 15;
@@ -88,6 +89,12 @@ API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runti
  try{
   if(!fx084::open()){halt();return 21;}
   if(dir)ai=new AiWorker(runtime,dir);
+  else if(profile){
+   if(matrix.strips[0][0]==0&&!matrix.strips[0][2])racks[0].gain=1;
+   match90=create90(profile);
+   if(!match90){halt();return 90;}
+   dryRisk=!safe90(match90);
+  }
   else{dsp=new DSP;dsp->v=dsp->target=*par;}
   for(int i=0;i<2;i++)if(!players[i].open(fileSources[i])){halt();return 7+i;}
  }catch(...){halt();return 5;}
@@ -109,7 +116,7 @@ API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runti
   const wchar_t* auxText=auxId>=0?ins[auxId].id.wasapi:L"";
   hostout084::OutputHostConfig outCfg{};
   if(hostOutput)for(int b=0;b<5;b++)if(busIDs[b]>=0){
-   auto& c=outCfg.cfg[b];c.present=1;lstrcpynW(c.id,outs[busIDs[b]].id.wasapi,512);
+   auto& c=outCfg.cfg[b];c.present=1;c.water=opt(Water,4);lstrcpynW(c.id,outs[busIDs[b]].id.wasapi,512);
    c.exclusive=(b>=3&&exclusiveCable&&cableDevice(outs[busIDs[b]].name))?1:0;
   }
   if(!cap084::startCaptureHost(ins[input].id.wasapi,micExclusive,auxText,loopKind,loopText,outCfg)){halt();return 1;}
@@ -118,6 +125,13 @@ API int startEngine(int input,int head,int virt,Params* par,const wchar_t* runti
   if(hostOutput)for(int b=0;b<5;b++)if(busIDs[b]>=0){opened[b]=true;hostBus[b]=true;}
  }else if(ma_device_start(&mic)){halt();return 4;}
  return 0;
+}
+API int startEngine(int i,int h,int v,Params* par,const wchar_t* runtime,const wchar_t* dir){
+ return startImpl(i,h,v,par,runtime,dir,nullptr);
+}
+API int start90(int i,int h,int v,const float* profile){
+ if(!profile){silenceSend();return 90;}
+ return startImpl(i,h,v,nullptr,nullptr,nullptr,profile);
 }
 API int start(int i,int h,int v,Params* par){return startEngine(i,h,v,par,nullptr,nullptr);}
 API int changeChecked(Params* par,int muted,int listen,int raw){

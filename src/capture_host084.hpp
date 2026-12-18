@@ -67,6 +67,7 @@ static void pushStereoFeed(Feed& feed,const host084::Block& b){
 struct HostOutputPlayer {
  hostout084::OutputBridge* bridge=nullptr;
  host084::Block cur{},x{},y{};
+ int water=4,extra=0;
  uint32_t idx=0,gen=0;
  bool have=false,ready=false;
  Pair xp{},yp{};float phase=0;
@@ -91,27 +92,29 @@ struct HostOutputPlayer {
    p->reset();
    host084::Block stale;
    while(p->bridge->ring.pop(stale)){}
-   p->gen=want;return;
+   p->extra=0;p->gen=want;return;
   }
   int level=(int)p->bridge->ring.size();
+  int target=min(10,p->water+p->extra);
   if(!p->ready){
-   if(level<4){p->bridge->under.fetch_add(1);return;}
+   if(level<target)return;
    if(!p->take(p->xp,want)||!p->take(p->yp,want)){
     p->bridge->under.fetch_add(1);p->reset();return;
    }
    p->phase=0;p->ready=true;
   }
-  int adjust=clamp((level-4+1)*160,-800,800);
+  int adjust=clamp((level-target+1)*160,-800,800);
   p->bridge->ppm.store((uint32_t)adjust,memory_order_relaxed);
   for(ma_uint32 j=0;j<count;j++){
    while(p->phase>=1){
     p->xp=p->yp;
-    if(!p->take(p->yp,want)){p->ready=false;p->bridge->under.fetch_add(1);return;}
+    if(!p->take(p->yp,want)){p->ready=false;p->extra=min(2,p->extra+1);p->bridge->under.fetch_add(1);fill_n(dst,2*count,0.f);return;}
     p->phase-=1;
    }
    auto v=sumPair(scale(p->xp,1-p->phase),scale(p->yp,p->phase));
    dst[2*j]=v.l;dst[2*j+1]=v.r;p->phase+=1+adjust*.000001f;
   }
+  if(!p->bridge->gate.load(memory_order_acquire)||want!=p->bridge->generation.load(memory_order_acquire)){fill_n(dst,2*count,0.f);p->reset();return;}
   p->bridge->frames.fetch_add(count);
   p->bridge->lastWrite.store(GetTickCount64(),memory_order_release);
  }
@@ -330,7 +333,11 @@ API int audioHost084(const wchar_t* pipeName,HANDLE ringHandle,const wchar_t* pr
  auxCtx.ring=ring;auxCtx.seq=&seq;auxCtx.streamId=2;auxCtx.channels=2;
  loopCtx.ring=ring;loopCtx.seq=&seq;loopCtx.streamId=3;loopCtx.channels=2;
  checkCtx.ring=ring;checkCtx.seq=&seq;checkCtx.streamId=4;checkCtx.channels=1;
- if(outBridge)for(int b=0;b<5;b++)outputPlayer[b].bridge=&outBridge->bus[b];
+ int streamWater=4;
+ if(outBridge)for(int b=0;b<5;b++){
+  outputPlayer[b].bridge=&outBridge->bus[b];
+  if(outBridge->cfg[b].present)streamWater=outputPlayer[b].water=clamp(int(outBridge->cfg[b].water),2,10);
+ }
  auto ensureContext=[&]()->bool{
   if(ctxReady)return true;
   ma_backend backend=ma_backend_wasapi;
@@ -360,7 +367,7 @@ API int audioHost084(const wchar_t* pipeName,HANDLE ringHandle,const wchar_t* pr
   cfg.sampleRate=48000;cfg.periodSizeInFrames=240;cfg.periods=3;cfg.wasapi.noAutoStreamRouting=MA_TRUE;
   if(excl)cfg.capture.shareMode=ma_share_mode_exclusive;
   cfg.dataCallback=hostCaptureCallback;cfg.pUserData=ctx;
-  if(ma_device_init(&capCtx,&cfg,&dev)!=MA_SUCCESS)return false;
+  if(openStream90(&capCtx,cfg,&dev,streamWater)!=MA_SUCCESS)return false;
   if(ma_device_start(&dev)!=MA_SUCCESS){ma_device_uninit(&dev);return false;}
   return true;
  };
@@ -383,10 +390,10 @@ API int audioHost084(const wchar_t* pipeName,HANDLE ringHandle,const wchar_t* pr
    cfg.sampleRate=48000;cfg.periodSizeInFrames=240;cfg.periods=3;cfg.wasapi.noAutoStreamRouting=MA_TRUE;
    if(outBridge->cfg[b].exclusive){cfg.playback.shareMode=ma_share_mode_exclusive;cfg.wasapi.noAutoConvertSRC=MA_TRUE;}
    cfg.dataCallback=hostOutputCallback;cfg.pUserData=&outputPlayer[b];
-   if(ma_device_init(&capCtx,&cfg,&outDev[b])!=MA_SUCCESS){
+   if(openStream90(&capCtx,cfg,&outDev[b],outputPlayer[b].water)!=MA_SUCCESS){
     if(!outBridge->cfg[b].exclusive)return false;
     cfg.playback.shareMode=ma_share_mode_shared;cfg.wasapi.noAutoConvertSRC=MA_FALSE;
-    if(ma_device_init(&capCtx,&cfg,&outDev[b])!=MA_SUCCESS)return false;
+    if(openStream90(&capCtx,cfg,&outDev[b],outputPlayer[b].water)!=MA_SUCCESS)return false;
    }
    if(ma_device_start(&outDev[b])!=MA_SUCCESS){ma_device_uninit(&outDev[b]);return false;}
    outputOpen[b]=true;

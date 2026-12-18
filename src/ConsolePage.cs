@@ -94,8 +94,8 @@ partial class MainWindow {
  F sourceBox(int i,List<Action> actions){
   if(i==0)return devicePicker(inputs,mic==null?conf.current.mic:mic.id,id=>mic=byId(inputs,id),false);
   if(i==1){
-   var engines=new[]{"低延迟 DSP","内置 RVC","参考音色"};
-   var picker=combo(engines,engines[refMode?2:aiMode?1:0],x=>selectEngine(x!=engines[0],x==engines[2]));
+   var engines=new[]{"低延迟 DSP","内置 RVC","参考音色","DSP Match"};
+   var picker=combo(engines,engines[matchMode?3:refMode?2:aiMode?1:0],x=>{if(x==engines[3])open90();else selectEngine(x!=engines[0],x==engines[2]);});
    picker.Height=33;picker.IsEnabled=!running&&!externalRvcActive;return picker;
   }
   if(i==2){
@@ -216,7 +216,7 @@ partial class MainWindow {
    meterBar(i,actions),gap(4),
    stripFader(v[0],x=>{v[0]=x;syncConsole();}),gap(9),row("35 * 43",T("声像",13,"sub"),styleInput084(pan,"声像",0),panText),gap(5),
    row("* 3 45 3 62",fx,null,open,null,mono),gap(5),
-   i<2?linkedVoice(i,fx):i==2?quickTone():null,gap(4),colorPad(v,fx,i));
+   i<2?linkedVoice(i,fx):i==2?quickTone():null,gap(4),i==1&&matchMode?stack(presets90(true),strength90(),miniButton("返回匹配编辑",open90)):colorPad(v,fx,i));
   var card=box(body,"card",11);card.BorderThickness=new Thickness(0,3,0,0);card.BorderBrush=color(i<2?"primary":"ok");card.Width=189;card.Margin=new Thickness(0,0,9,0);
   return card;
  }
@@ -371,7 +371,7 @@ partial class MainWindow {
    }
    if(boardView==4&&!rec)state.Text="内置 · "+sessionText();
    statusLine.Text=boardView==4?"控制对象   /   官方 Voicemeeter   ·   "+(vmLogin?vmInfo:remote==null?"未连接":"连接中")+"     |     内置急停不控制官方路由":
-    "内置调音台  0.8.7   ·   "+engineInfo()+"     B1 "+(board.cuts[3]?"静音":busInfo(3))+"    B2 "+(board.cuts[4]?"静音":busInfo(4))+"    外发"+(sendMuted?"关闭":"已启用")+"    /    48 kHz    CPU "+(cpuPercent<0?"—":cpuPercent.ToString("0.0")+"%")+"    ·    "+(vmLogin?vmInfo:"Remote 未连接");
+    "内置调音台  0.9.0   ·   "+engineInfo()+"     B1 "+(board.cuts[3]?"静音":busInfo(3))+"    B2 "+(board.cuts[4]?"静音":busInfo(4))+"    外发"+(sendMuted?"关闭":"已启用")+"    /    48 kHz    CPU "+(cpuPercent<0?"—":cpuPercent.ToString("0.0")+"%")+"    ·    "+(vmLogin?vmInfo:"Remote 未连接");
    statusLine.Foreground=color(boardView==4?"primary":sendMuted?"ink":"bad");
    statusLine.ToolTip=statusLine.Text;
    foreach(var refresh in actions)refresh();

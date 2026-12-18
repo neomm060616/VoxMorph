@@ -1,5 +1,5 @@
 #pragma once
-// R51 host-boundary protocol, revision 0x08420001. This is the first
+// R51 host-boundary protocol, revision 0x09000001. This is the first
 // process-boundary contract for the real-time audio host; the production
 // device host is not yet wired to it.
 #include <atomic>
@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <cstring>
 namespace host084 {
-constexpr uint32_t protocolVersion=0x08420001;
+constexpr uint32_t protocolVersion=0x09000001;
 constexpr uint32_t maxFrames=480;
 constexpr uint32_t ringDefault=16;
 enum : uint32_t {

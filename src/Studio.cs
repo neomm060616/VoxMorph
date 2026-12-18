@@ -12,7 +12,7 @@ partial class MainWindow {
  bool refMode,expanded,solo;
  int tab;
  TextBlock runtimeLabel;
- string kind{get{return refMode?"MeanVC2":aiMode?"RVC":"DSP";}}
+ string kind{get{return matchMode?"DSP Match":refMode?"MeanVC2":aiMode?"RVC":"DSP";}}
  bool validId(Mix m){return m!=null&&m.id!=null&&m.id.Length==256&&m.id.All(x=>Math.Abs(x)<10000)&&m.id.Any(x=>x!=0);}
  bool restart(Mix other){return new[]{18,19,23,24,25}.Any(i=>mix.k[i]!=other.k[i]);}
  string engineInfo(){
@@ -33,6 +33,7 @@ partial class MainWindow {
   return row(small?"68 * 5 48 4 26":"114 * 10 62 54 31",T(caption,small?14:15),input,null,t,small?null:pad(T(unit,13,"sub"),5),resetBtn);
  }
  F knob(string name,int lo,int hi,int i,string unit,bool small=false,bool whole=false){
+  if(matchMode&&i==23)return dial(name,conf.matchWater,2,10,2,unit,x=>{conf.matchWater=(int)x;syncMix();},small,true);
   var k=mix.k;
   return dial(name,k[i],lo,hi,(refMode?Mix.NewRef():new Mix()).k[i],unit,x=>{k[i]=x;syncMix();},small,whole);
  }
@@ -76,6 +77,7 @@ partial class MainWindow {
   using(var h=System.Security.Cryptography.SHA256.Create())return Convert.ToBase64String(h.ComputeHash(b));
  }
  Preset portablePreset(bool includeFeature){
+  if(matchMode)throw new InvalidDataException("请从智能音色匹配页单独保存曲线，场景请使用普通引擎");
   var item=new Preset{schemaVersion=2,engine=kind,values=aiMode?null:val,mix=cloneMix(mix)};
   item.mix.dir=item.mix.index="";item.mix.id=null;
   if(refMode){
@@ -118,9 +120,10 @@ partial class MainWindow {
   }else{
    m.id=null;conf.current.values=p.values;conf.current.mix=m;conf.selected="已导入";
   }
-  aiMode=p.engine!="DSP";refMode=p.engine=="MeanVC2";
+  matchMode=false;aiMode=p.engine!="DSP";refMode=p.engine=="MeanVC2";
  }
  void exchange(bool export){
+  if(matchMode){open90();return;}
   try{
    if(export){
     if(refMode&&!validId(mix))throw new Exception("请先创建参考音色");

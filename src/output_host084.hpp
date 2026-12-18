@@ -2,6 +2,16 @@
 // R51 stage 3B-3b: one-bus (CABLE send, bus 3) output-host bridge.
 #include "host084.hpp"
 #include <atomic>
+// Keep the device identity, sample rate and sharing mode on fallback.
+static ma_result openStream90(ma_context* ctx,ma_device_config cfg,ma_device* dev,int water){
+ if(water<=3 && cfg.playback.shareMode==ma_share_mode_shared && cfg.capture.shareMode==ma_share_mode_shared){
+  auto low=cfg;
+  low.periods=2;
+  low.wasapi.noAutoConvertSRC=MA_TRUE;
+  if(ma_device_init(ctx,&low,dev)==MA_SUCCESS)return MA_SUCCESS;
+ }
+ return ma_device_init(ctx,&cfg,dev);
+}
 namespace hostout084 {
 using namespace host084;
 struct OutputBridge {
@@ -12,7 +22,7 @@ struct OutputBridge {
 };
 struct OutputBusConfig {
  wchar_t id[512]{};
- uint32_t present=0,exclusive=0;
+ uint32_t present=0,exclusive=0,water=4;
 };
 struct OutputHostConfig {
  OutputBusConfig cfg[5];

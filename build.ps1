@@ -15,7 +15,7 @@ if($WindowHint){$WindowHint=[IO.Path]::GetFullPath($WindowHint)}
 Set-Location -LiteralPath $PSScriptRoot
 $portable=Join-Path $OutputRoot '免安装版'
 $setupDir=Join-Path $OutputRoot '安装包'
-$setup=Join-Path $setupDir 'VoxMorph-0.8.7-Setup-x64.exe'
+$setup=Join-Path $setupDir 'VoxMorph-0.9.0-Setup-x64.exe'
 $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 foreach($path in @('build',$portable,$setupDir)){New-Item -ItemType Directory -Path $path -Force|Out-Null}
 $definitions=@('-DMA_ENABLE_ONLY_SPECIFIC_BACKENDS','-DMA_ENABLE_WASAPI','-DMA_NO_ENGINE','-DMA_NO_RESOURCE_MANAGER','-DMA_NO_NODE_GRAPH','-DMA_NO_ENCODING')
@@ -24,15 +24,25 @@ if($Stage -in 'All','Native','Core'){
  gcc -O2 -c src\ma.c -o build\ma.o @definitions
  if($LASTEXITCODE){throw 'miniaudio compilation failed'}
  }
+ $objects=@()
+ foreach($unit in @('common','fft','matlabfunctions','dio','stonemask','cheaptrick','d4c','world90','match90')){
+  $dir=if($unit.EndsWith('90')){'src'}else{'vendor/World/src'}
+  $obj="build/$unit.o"
+  if($Stage -ne 'Core' -or $dir -eq 'src' -or !(Test-Path $obj)){
+   g++ -std=c++17 -O3 -Ivendor/World/src -c "$dir/$unit.cpp" -o $obj
+   if($LASTEXITCODE){throw "DSP Match dependency missing or failed: $unit"}
+  }
+  $objects+=$obj
+ }
  g++ @definitions -std=c++17 -O2 -Ivendor/vst3 -c src\audio.cpp -o build\audio.o
  if($LASTEXITCODE){throw 'audio compilation failed'}
- g++ -shared -static -s "-Wl,-Map,build/VoiceCore.map" build\audio.o build\ma.o -o build\VoiceCore.dll -lole32 -luuid -lwinmm -ldxgi -lmfreadwrite -lmfplat -lmfuuid
+ g++ -shared -static -s "-Wl,-Map,build/VoiceCore.map" build\audio.o build\ma.o @objects -o build\VoiceCore.dll -lole32 -luuid -lwinmm -ldxgi -lmfreadwrite -lmfplat -lmfuuid
  if($LASTEXITCODE){throw 'VoiceCore compilation failed'}
  Copy-Item -LiteralPath build\VoiceCore.dll -Destination $portable
  Write-Host "Compiled $portable\VoiceCore.dll"
 }
 if($Stage -in 'All','App'){
-$appFiles=@('App','Pages','Studio','Reference','Session','External','Workbench','Remote','ConsolePage','ConsoleState','Modules','VoiceValidation','Dubbing','Tuning','Workspace','MaskTools','Catalog','Scenes','VisualDesk','ScopeAnalysis','PlotSurface','DeskHistory','EngineHistory','Shell084','Appearance','Locale084','Runtime084','Offline084','Plugin084','EffectPresets084','Profile084','Migration084','MigrationPreview','Entry','Brand084','Icon084')|ForEach-Object {"src\$_.cs"}
+$appFiles=@('App','Match90','Pages','Studio','Reference','Session','External','Workbench','Remote','ConsolePage','ConsoleState','Modules','VoiceValidation','Dubbing','Tuning','Workspace','MaskTools','Catalog','Scenes','VisualDesk','ScopeAnalysis','PlotSurface','DeskHistory','EngineHistory','Shell084','Appearance','Locale084','Runtime084','Offline084','Plugin084','EffectPresets084','Profile084','Migration084','MigrationPreview','Entry','Brand084','Icon084')|ForEach-Object {"src\$_.cs"}
  $refs=@('/nologo','/utf8output','/codepage:65001','/platform:x64','/optimize+',"/lib:$fx\WPF",'/r:PresentationFramework.dll,PresentationCore.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.IO.Compression.dll,System.Drawing.dll,System.Web.Extensions.dll,System.Management.dll,System.Windows.Forms.dll','/resource:src\skin.xaml,skin','/resource:src\VoxMorph.ico,brandicon','/resource:src\TrayDark.ico,traydark','/resource:src\TrayLight.ico,traylight','/resource:src\TrayContrast.ico,traycontrast')
  if((Test-Path -LiteralPath "$CredentialRoot\username.txt") -and (Test-Path -LiteralPath "$CredentialRoot\account.dat")){
    $refs+=@("/resource:$CredentialRoot\username.txt,username","/resource:$CredentialRoot\account.dat,account")
@@ -50,7 +60,7 @@ if($Stage -in 'All','Package'){
    Copy-Item -LiteralPath $WindowHint -Destination $portable
    Copy-Item -LiteralPath $WindowHint -Destination $setupDir
  }
- $licenses=@('vendor\vst3\pluginterfaces\LICENSE.txt','docs\第三方来源.md','vendor\MeanVC2\NOTICE','vendor\MeanVC2\LICENSE.CC-BY-SA-3.0','vendor\MeanVC2\LICENSE.MIT-WavLM',
+ $licenses=@('vendor/World/LICENSE.txt','vendor/Stretch/LICENSE.txt','vendor/Stretch/signalsmith-linear/LICENSE.txt','vendor\vst3\pluginterfaces\LICENSE.txt','docs\第三方来源.md','vendor\MeanVC2\NOTICE','vendor\MeanVC2\LICENSE.CC-BY-SA-3.0','vendor\MeanVC2\LICENSE.MIT-WavLM',
  'vendor\mobile-rvc\LICENSE','vendor\mobile-rvc\RVC-MIT.txt','vendor\mobile-rvc\LICENSE-ContentVec','vendor\mobile-rvc\Apache-2.0.txt',
  'vendor\ort\LICENSE','vendor\ort\ThirdPartyNotices.txt','vendor\ort\DirectML-License.txt','vendor\ort\DirectML-ThirdParty.txt')
  Get-Content -LiteralPath $licenses | Set-Content -LiteralPath "$portable\LICENSE.txt" -Encoding utf8

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -42,6 +42,7 @@ partial class MainWindow {
   return missing(refDir,needSpeaker?refModels:refModels.Take(3).ToArray());
  }
  string missingEngine(){
+  if(matchMode){try{validate90(live90);return "";}catch{return "请先应用有效的匹配预设";}}
   if(!aiMode)return "";
   if(refMode)return missingRef(false);
   if(!File.Exists(Path.Combine(rootDir,"onnxruntime.dll")))return "应用目录缺少 onnxruntime.dll";
@@ -88,6 +89,8 @@ partial class MainWindow {
    if(data.scenes==null)throw new InvalidDataException();
    foreach(var pair in data.scenes){validateName(pair.Key);validateScene(pair.Value);}
    if(!factory.Contains(data.scene)&&!data.scenes.ContainsKey(data.scene??""))data.scene="自定义";
+   if(data.matches==null)data.matches=new System.Collections.Generic.Dictionary<string,MatchPreset>();
+   foreach(var key in data.matches.Keys.ToArray())try{validate90(data.matches[key]);}catch{data.matches.Remove(key);}
    conf=data;
    if(source!=cfg)save();
   }catch{canSave=false;}

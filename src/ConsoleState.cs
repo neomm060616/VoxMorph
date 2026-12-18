@@ -108,7 +108,8 @@ partial class MainWindow {
   if(effectState084()<0){error="请等待 VST3 加载完成";return;}
   if(aiMode&&phase!=3){error="请等待推理就绪";return;}
   if(usesVm()&&vmInstance(false)==""){error="混音器未运行，发送保持关闭";return;}
-  if(!aiMode&&Math.Abs(val[0])<.05&&Math.Abs(val[1])<.05){error="请先设置 DSP 音高或共振峰，禁止直接发送原声";return;}
+  if(matchMode&&(live90==null||live90.p[8]*Math.Max(Math.Abs(live90.p[0]),Math.Abs(live90.p[1]))<5)){error="匹配强度或变调不足，禁止原声外发";return;}
+  if(!matchMode&&!aiMode&&Math.Abs(val[0])<.05&&Math.Abs(val[1])<.05){error="请先设置 DSP 音高或共振峰，禁止直接发送原声";return;}
   var chosen=new List<string>();bool loopOut=false;
   for(int i=3;i<5;i++)if(openBus(i)){
    var labels=new List<string>();
@@ -122,12 +123,12 @@ partial class MainWindow {
   }
   if(chosen.Count==0){error="请先选择并启用 B 总线，分配需要发送的通道";return;}
   string msg=string.Join("\n",chosen);
-  if(!aiMode&&val[2]<100)msg+="\n将 DSP 效果强度调至 100% 后发送，避免混入干声。";
+  if(!matchMode&&!aiMode&&val[2]<100)msg+="\n将 DSP 效果强度调至 100% 后发送，避免混入干声。";
   if(loopOut)msg+="\n系统声音也将外发，请确保该设备不播放通话对端的声音。";
   if(usesVm())msg+="\n官方面板的其他输入与总线不由本开关控制。";
   if(MessageBox.Show(this,msg+"\n确认开启以上发送？","确认发送目标",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
   if(laneActive084||fxApplying084||fxUnsafe084||!running||externalRvcActive||muted||needScan||usesVm()&&vmInstance(false)=="")return;
-  if(!aiMode)val[2]=100;
+  if(!matchMode&&!aiMode)val[2]=100;
   sendMuted=false;error="";apply();publish(1);matrixRead(boardMeters);
   if(boardMeters[37]!=0)lockSend("尚未就绪，发送保持关闭");
   render();

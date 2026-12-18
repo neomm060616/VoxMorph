@@ -26,7 +26,7 @@ class Preset {
  public int schemaVersion=1;
 }
 partial class Config {
- public bool dark;
+ public bool dark=true;
  public int palette;
  public string resource082="";
  public bool studioLive,studioAnalysis;
@@ -37,7 +37,7 @@ partial class Config {
  public string aiName="默认音色";
  public Dictionary<string,Mix> voices=new Dictionary<string,Mix>();
  public string modelDir="",referenceDir="",publishId="";
- public string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"VoxMorph","0.8.4",Array.IndexOf(Environment.GetCommandLineArgs(),"--account")>=0?"Account":"Guest","Recordings");
+ public string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"VoxMorph","0.9.0",Array.IndexOf(Environment.GetCommandLineArgs(),"--account")>=0?"Account":"Guest","Recordings");
  public Dictionary<string,Preset> presets=new Dictionary<string,Preset>();
  public string selected="自然男声";
  public Preset current=new Preset{values=new float[]{-3,-2,90,1,1,0,1}};
@@ -52,13 +52,13 @@ partial class MainWindow:Window {
  string modelDir{get{return string.IsNullOrEmpty(conf.modelDir)?rootDir:conf.modelDir;}}
  void selectEngine(bool useAI,bool reference=false){
   if(takeButton!=null){error="试录中不能切换引擎";return;}
-  if(useAI==aiMode&&refMode==reference)return;
+  if(!matchMode&&useAI==aiMode&&refMode==reference)return;
   if(rec){error="请先停止录音再切换引擎";return;}
   if(clipBusy||externalRvcActive){error="请先结束文件处理或关闭 RVC 原窗，再使用内置引擎";return;}
   leavePreview();
   bool wasRunning=running;
   if(running)stop();
-  refMode=reference;aiMode=useAI;phase=0;workerMs=0;blocks=0;
+  matchMode=false;refMode=reference;aiMode=useAI;phase=0;workerMs=0;blocks=0;
   error=wasRunning?"已释放原设备，确认路由后请点开始变声":"";
   if(refMode&&!validId(mix)&&page==3)tab=2;
   render();
@@ -71,7 +71,7 @@ partial class MainWindow:Window {
  [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int record(string name);
  [DllImport(dll)] static extern void finish();
  static readonly bool guest=Array.IndexOf(Environment.GetCommandLineArgs(),"--account")<0;
- static string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VoxMorph","0.8.4",guest?"Guest":"Account");
+ static string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VoxMorph","0.9.0",guest?"Guest":"Account");
  string cfg,session,log;
  Config conf=new Config();
  JavaScriptSerializer json=new JavaScriptSerializer();
@@ -329,8 +329,10 @@ partial class MainWindow:Window {
    leavePreview();sendMuted=true;sync();syncMix();plan();state.Text="●  启动中";
    int h=head==null?-1:head.index,v=routed?dest.index:-1;
    if(!prepareEffect084()){render();return;}
-   int result=aiMode?startEngine(mic.index,h,v,args,Path.Combine(rootDir,"onnxruntime.dll"),refMode?refDir:modelDir):start(mic.index,h,v,args);
-   if(result!=0){error=result==21?"VST3 启动失败，请检查插件或移除后再启动":openError(result);needScan=result==1||result==4||(result>=10&&result!=21);note("start error="+result);}
+   int result;
+   try{result=matchMode?start90(mic.index,h,v,live90.p):aiMode?startEngine(mic.index,h,v,args,Path.Combine(rootDir,"onnxruntime.dll"),refMode?refDir:modelDir):start(mic.index,h,v,args);}
+   catch(EntryPointNotFoundException){error="缺少 DSP Match 0.9.0 原生接口";render();return;}
+   if(result!=0){error=result==90?"DSP Match 初始化失败，已阻断发送":result==21?"VST3 启动失败，请检查插件或移除后再启动":openError(result);needScan=result==1||result==4||(result>=10&&result!=21);note("start error="+result);}
    else{running=true;stream084++;
     if(previewOnly){restoreStacks();draft=postFrame();if(visual!=null)refreshPanels();notice084("流已重建，请重新试听");}
     note("start "+kind+" 48000 mono-stereo "+mic+" / "+head+" / "+dest+" / "+targetMic+" "+json.Serialize(args));}

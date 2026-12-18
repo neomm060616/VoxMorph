@@ -28,7 +28,9 @@ partial class MainWindow {
  bool syncMix(){
   var m=mix;
   syncConsole();
-  if(configure(m.k,refMode?m.id:null,aiMode&&!refMode?m.index:null)==0){error="音频主机拒绝当前参数";return false;}
+  var settings=m.k;
+  if(matchMode){settings=(float[])m.k.Clone();settings[23]=Math.Max(2,Math.Min(10,conf.matchWater));}
+  if(configure(settings,refMode?m.id:null,aiMode&&!refMode?m.index:null)==0){error="音频主机拒绝当前参数";return false;}
   mixSettings(new[]{m.input,m.send,m.ear,m.pitch,m.gate,m.chunk,m.blend},sendMuted?1:0);
   return true;
  }

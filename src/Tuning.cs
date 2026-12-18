@@ -38,6 +38,7 @@ partial class MainWindow {
   return offlineJob084(source,settings,parameters,dir,reference);
  }
  void compareNow(){
+  if(matchMode){open90();return;}
   if(trialClip==null){error="请导入或录制原声";return;}
   if((error=missingEngine())!="")return;
   if(refMode&&!validId(mix)){error="请先在参考音色面板提取或选择声纹";return;}

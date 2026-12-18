@@ -58,6 +58,7 @@ partial class MainWindow {
   advanced?stack(gap(),slider(5,"增益",-18,18),gap(),row("* 10 * 10 *",sw(3,"高通"),null,sw(4,"降噪"),null,sw(6,"软限幅"))):null));
  }
  void choose(string s){
+  if(matchMode){if(running){error="请停止匹配后切换 DSP";return;}matchMode=false;}
   if(defaults.ContainsKey(s))conf.current.values=(float[])defaults[s].Clone();
   else{
    var p=conf.presets[s];
@@ -66,6 +67,7 @@ partial class MainWindow {
   }conf.selected=s;apply();save();render();
  }
  void storePreset(){
+  if(matchMode){open90();return;}
   var w=new Window{Owner=this,Title="保存预设",Width=425,Height=220,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=color("card"),Foreground=color("ink"),ResizeMode=ResizeMode.NoResize,Resources=Resources};
   var name=new TextBox{Text=refMode?(conf.refName=="未创建"?"我的参考":conf.refName):aiMode?(conf.aiName=="默认音色"?"我的音色":conf.aiName):defaults.ContainsKey(conf.selected)?"我的预设":conf.selected,FontSize=18,Height=42,Padding=new Thickness(8),MaxLength=36,Background=color("field"),Foreground=color("ink"),CaretBrush=color("ink")};
   var saveBtn=btn("保存",delegate{
@@ -85,11 +87,11 @@ partial class MainWindow {
   engine=T(externalRvcActive?"原窗管理":kind+" · "+(missingEngine()!=""?"模型缺失":refMode&&!validId(mix)?"需提取音色":mic!=null&&!needScan?"已就绪":"待检测"),15,"sub");engine.HorizontalAlignment=H.Right;
   latency=T("未测量",15);latency.HorizontalAlignment=H.Right;
   var modes=box(stack(row("* 160",title("变声模式"),btn("RVC 调参",()=>go(5),"accent")),gap(14),
-   row("* 9 * 9 *",btn("低延迟 DSP",()=>selectEngine(false),!aiMode&&!externalRvcActive?"selected":""),null,
+   row("* 6 * 6 * 6 *",btn("DSP Match",open90,matchMode?"selected":""),null,btn("低延迟 DSP",()=>selectEngine(false),!aiMode&&!matchMode&&!externalRvcActive?"selected":""),null,
      btn("内置 RVC",()=>selectEngine(true),aiMode&&!refMode&&!externalRvcActive?"selected":""),null,
      btn(stack(T("AI 音色复刻",15,refMode?"primary":"ink",true),T("MeanVC2",12,"sub")),()=>selectEngine(true,true),refMode&&!externalRvcActive?"selected":"")),
    gap(12),T(externalRvcActive?"请在原窗设置设备和启停，关闭后再启动内置引擎。":
-    refMode?"MeanVC2   /   从授权录音提取音色，实时转换新语句":
+    matchMode?"Signalsmith Stretch   /   "+live90.name:refMode?"MeanVC2   /   从授权录音提取音色，实时转换新语句":
     aiMode?"RVC v2   /   本地 ONNX 模型，兼容 .pth 可在 RVC 页转换":"原生 DSP   /   适合低延迟通话，支持音高和共振峰调节",14,"sub")));
   var left=stack(modes,gap(),deviceBox(false),gap(),box(row("1.2* 10 114 *",run,null,mute,engine)),gap(),
    box(stack(row("* 140",title("实时电平"),btn("混音与送麦",()=>{navigateSection084(3,1);},"accent")),gap(14),meter(0),gap(12),meter(1),line(),
@@ -102,6 +104,7 @@ partial class MainWindow {
   var presets=box(stack(row("* 108",title(refMode?"本地音色":"当前预设"),btn("另存预设",storePreset)),gap(13),list,gap(),
     T(refMode?(validId(mix)?"音色特征已就绪":"请先导入本人或获授权的录音"):aiMode?(string.IsNullOrEmpty(conf.modelDir)?"VCTK · All F   /   40 kHz":"自选模型   /   "+new DirectoryInfo(modelDir).Name):
     "音高 "+val[0].ToString("+0.#;-0.#;0")+" 半音     共振峰 "+val[1].ToString("+0.#;-0.#;0")+"     强度 "+val[2].ToString("0")+"%",15,"sub"),gap(),quick));
+  if(matchMode)presets=box(stack(title("DSP Match   ·   "+live90.name),gap(),presets90(true),gap(),strength90(),gap(),matchBuffer90(),gap(),btn("返回智能音色匹配",open90,"accent")));
   var rb=btn(rec?"停止录音":"开始录音",recordToggle,rec?"selected":"");rb.IsEnabled=running;
   clock=T("",16,"sub");clock.HorizontalAlignment=H.Right;
   var compare=btn(raw?"结束原声对比":"按住对比原声",delegate{});compare.IsEnabled=listening;
@@ -140,7 +143,7 @@ partial class MainWindow {
  }
  void export(){
   var d=new Microsoft.Win32.SaveFileDialog{FileName="VoxMorph-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt",Filter="诊断日志|*.txt"};
-  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoxMorph 0.8.7 WASAPI 48000 stereo\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
+  if(d.ShowDialog()==true){note(report());File.WriteAllText(d.FileName,"VoxMorph 0.9.0 WASAPI 48000 stereo\n"+mic+" / "+dest+" / "+head+"\n"+File.ReadAllText(log));MessageBox.Show("已导出至 "+d.FileName);}
  }
  F settings(){
   var path=T(conf.path,14,"sub");path.ToolTip=conf.path;
@@ -149,12 +152,13 @@ partial class MainWindow {
    box(stack(title("录音文件"),gap(18),T("录音目录"),gap(),row("* 9 122",box(path,"field",10),null,chooseDir),gap(),row("* 140",T("WAV · 48 kHz / 立体声 PCM16",15,"sub"),btn("打开文件夹",folder)))),gap(16),
    networkPanel(),gap(16),box(stack(title("账号"),gap(18),row("* 140",label("account.user",user),btn(accountAction,logout)))));
   diag=T("",16);diag.LineHeight=36;
-  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.8.7"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{libraryTab(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
+  return row("1.54* 18 *",left,null,box(stack(title("诊断"),gap(32),T("音频设备     "+inputs.Count+" 输入  /  "+outputs.Count+" 输出"),line(),T("版本             0.9.0"),line(),T("配置             "+kind+" · 48 kHz · 立体声混音"),line(),diag,gap(16),btn("模型仓库",()=>{libraryTab(6);}),gap(),btn("↓   导出诊断",export,"accent"),gap(16),T("日志不包含音频内容或登录凭据",14,"sub"))));
  }
  void go(int n){navigateSection084(n,-1);}
  void navigateSection084(int target,int section){
   if(!allowNavigation())return;
   leavePreview();
+  matchPage=target==0&&section==2;
   if(section>=0){
    if(target==0)showLive=section==1;
    if(target==3)tab=section;
@@ -188,19 +192,20 @@ partial class MainWindow {
    System.Windows.Input.FocusManager.SetFocusedElement(this,restore);
    if(hadKeyboard&&IsActive)restore.Focus();
   };
-  finishTake(false);readers=null;activePrompt=null;reportPanel=null;trackHost=null;playMeter=null;playingLabel=null;int surface=10*page+(page==0&&showLive?1:page==3?tab:page==6?maskTab:0);
+  finishTake(false);readers=null;activePrompt=null;reportPanel=null;trackHost=null;playMeter=null;playingLabel=null;int surface=10*page+(page==0&&matchPage?2:page==0&&showLive?1:page==3?tab:page==6?maskTab:0);
   double oldY=lastSurface==surface&&currentScroll!=null?currentScroll.VerticalOffset:0;
   double oldX=lastSurface==surface&&currentScroll!=null?currentScroll.HorizontalOffset:0;
   lastSurface=surface;
   theme();routeLabel=null;if(!logged){login();return;}
   bool cloning=page==6&&maskTab==3;
-  var nav=stack(T("VoxMorph",25,"ink",true),gap(5),T("本地离线模式   ·   0.8.7",14,"sub"),gap(31));
+  var nav=stack(T("VoxMorph",25,"ink",true),gap(5),T("本地离线模式   ·   0.9.0",14,"sub"),gap(31));
   foreach(int i in new[]{0,7,6,4,1}){
-   int n=i;bool on=i==navPage()&&!cloning;string caption=i==0?"实时变声":titles[i];var b=btn(label(icons[i],caption,on?"primary":"ink"),()=>{if(n==6)libraryTab(8);else if(n==0)navigateSection084(0,1);else go(n);},on?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;
+   int n=i;bool on=i==navPage()&&!cloning&&!(page==0&&matchPage);string caption=i==0?"实时变声":titles[i];var b=btn(label(icons[i],caption,on?"primary":"ink"),()=>{if(n==6)libraryTab(8);else if(n==0)navigateSection084(0,1);else go(n);},on?"selected":"plain");b.Height=50;b.HorizontalContentAlignment=H.Stretch;
    System.Windows.Automation.AutomationProperties.SetName(b,local084(caption));
    identify(b,"nav-"+i);
    nav.Children.Add(b);nav.Children.Add(gap(5));
    if(i==0){
+    var matchNav=btn("智能音色匹配",open90,page==0&&matchPage?"selected":"plain");identify(matchNav,"nav-match");nav.Children.Add(matchNav);nav.Children.Add(gap(5));
     var clone=btn(row("28 * Auto",icon("media.record","primary"),T("AI 音色复刻",15,cloning?"primary":"ink",true),T("NEW",10,"primary",true)),()=>libraryTab(3),cloning?"selected":"plain");
     clone.Height=50;clone.Padding=new Thickness(5,4,5,4);clone.HorizontalContentAlignment=H.Stretch;
     System.Windows.Automation.AutomationProperties.SetName(clone,"AI 音色复刻");
@@ -222,7 +227,7 @@ partial class MainWindow {
   identify(settingsButton,"settings");
   var themeButton=btn(new[]{"极昼白","星云紫","录音棚黑","赛博霓虹"}[paletteId],()=>setPalette((paletteId+1)%4));
   identify(themeButton,"theme");
-  var header=row(cloning?"Auto 12 120 * 98 8 48":"Auto 12 156 * 111 10 52",T(cloning?"AI 音色复刻    MeanVC2":titles[page],27,"ink",true),null,state,warning,themeButton,null,settingsButton);
+  var header=row(cloning?"Auto 12 120 * 98 8 48":"Auto 12 156 * 111 10 52",T(page==0&&matchPage?"智能音色匹配   DSP Match":cloning?"AI 音色复刻    MeanVC2":titles[page],27,"ink",true),null,state,warning,themeButton,null,settingsButton);
   refreshBoard=null;showOfficial=null;remoteTab=false;
   F body=page==8?landing084():page==0?tuningPage():page==7?dubPage():page==1?routing():page==3?workbench():page==4?consolePage():page==5?rvcPage():page==6?maskPage():settings();
   if(page!=4&&page!=8)body=stack(sectionTabs(),gap(14),body);

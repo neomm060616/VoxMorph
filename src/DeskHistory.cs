@@ -29,7 +29,7 @@ partial class MainWindow {
  int lastEdit=-1;
  DateTime changedAt;
  string historyPath{get{return Path.Combine(home,"desk-"+deskMode+"-"+modelToken+".json");}}
- string deskEngine{get{return refMode?"reference":aiMode?"rvc":"dsp";}}
+ string deskEngine{get{return matchMode?"match90":refMode?"reference":aiMode?"rvc":"dsp";}}
  static readonly int[] deskLo={-18,0,-12,-12,-12,0,-80,0,-48,1,0,-18};
  static readonly int[] deskHi={12,1,12,12,12,1,-15,1,-3,12,1,0};
  bool validFrame(float[] x){

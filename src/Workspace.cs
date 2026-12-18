@@ -33,7 +33,8 @@ partial class MainWindow {
   var bar=new WrapPanel();
   Action<string,bool,Action> add=(name,on,action)=>bar.Children.Add(pad(btn(name,action,on?"selected":"plain"),0,0,6,0));
   if(navPage()==0){
-   add("调音对比",page==0&&!showLive,()=>{navigateSection084(0,0);});
+   add("智能音色匹配",page==0&&matchPage,open90);
+   add("调音对比",page==0&&!showLive&&!matchPage,()=>{navigateSection084(0,0);});
    add("实时变声",page==0&&showLive,()=>{navigateSection084(0,1);});
    add("专业参数",page==3,()=>go(3));add("RVC 参数",page==5,()=>go(5));
   }else if(navPage()==1){
@@ -70,6 +71,7 @@ partial class MainWindow {
   g.Freeze();return new Image{Height=126,Source=new DrawingImage(g),Stretch=Stretch.Fill};
  }
  F tuningPage(){
+  if(matchPage)return matchEditor();
   if(showLive)return desk();
   var r=reportAB;
   float[][] clips={trialClip,referenceClip==null?null:selection(),r==null?null:r.before,r==null?null:r.after};
@@ -78,7 +80,7 @@ partial class MainWindow {
   var clip=clips[listenSource];
   Func<float[]> activeAudio=()=>listenSource==1?selection():clip;
   var left=box(stack(title("音色选择"),gap(),T("当前引擎   /   "+kind,14,"primary",true),line(),
-   btn("低延迟 DSP",()=>selectEngine(false),!aiMode?"selected":""),gap(7),
+   btn("DSP Match",open90,matchMode?"selected":""),gap(7),btn("低延迟 DSP",()=>selectEngine(false),!aiMode&&!matchMode?"selected":""),gap(7),
    btn("男声  ·  p226",()=>chooseLocal("Mp226"),isRvc&&modelDir.EndsWith("Mp226")?"selected":""),gap(7),
    missing(bankDir(extraVoice),rvcModels)==""?btn("百灵女声",()=>chooseLocal(extraVoice),isRvc&&modelDir.EndsWith(extraVoice)?"selected":""):null,gap(7),btn("女声  ·  p231",()=>chooseLocal("Fp231"),isRvc&&modelDir.EndsWith("Fp231")?"selected":""),gap(7),
    btn(stack(T("AI 音色复刻",15,refMode?"primary":"ink",true),T("MeanVC2",12,"sub")),()=>selectEngine(true,true),refMode?"selected":""),line(),
@@ -162,7 +164,7 @@ partial class MainWindow {
      string file=path;int mode=group=="伴奏"?2:3;
      var listen=btn("试听",()=>bankPreview(file));
      add(Path.GetFileNameWithoutExtension(file),group=="参考人声"?"Kokoro  /  中文合成参考音":"Earshot  /  "+group,
-       group=="参考人声"?row("* 5 * 5 *",listen,null,btn("复刻",()=>bankUse(file,0),"accent"),null,btn("配音",()=>bankUse(file,1))):
+       group=="参考人声"?(F)stack(row("* 5 * 5 *",listen,null,btn("复刻",()=>bankUse(file,0),"accent"),null,btn("配音",()=>bankUse(file,1))),gap(6),btn("用我的声音匹配",()=>default90(Path.GetFileNameWithoutExtension(file)),"accent")):
        row("80 6 *",listen,null,btn("载入"+group+"通道",()=>bankUse(file,mode),"accent")));
     }
    }

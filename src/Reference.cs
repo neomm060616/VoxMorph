@@ -249,6 +249,7 @@ partial class MainWindow {
   });
  }
  void renderTrial(){
+  if(matchMode){listen90(2,live90);return;}
   if(running||clipBusy||trialClip==null)return;
   if(head==null||head.cable||!heads.Contains(head)){error="请在设备与路由中选择监听耳机";return;}
   if(refMode){

@@ -26,6 +26,7 @@ partial class MainWindow {
  DateTime noticeUntil;
  void notice084(string message){historyNotice=message;noticeUntil=DateTime.UtcNow.AddSeconds(5);}
  string modelContext(){
+  if(matchMode)return "match90";
   if(!aiMode)return "dsp";
   return refMode?"ref|"+refDir+"|"+conf.refName+"|"+fingerprint(mix.id):
    "rvc|"+modelDir+"|"+mix.index;
@@ -67,7 +68,8 @@ partial class MainWindow {
   }
   addKnob(16,"noise.in","输入降噪","dB",-80,0);
   addKnob(17,"noise.out","输出降噪","dB",-80,0);
-  addKnob(23,"stream.water","预填充","块",2,10,true,true);
+  if(matchMode)addParam("match.water","匹配预填充","块",2,10,2,()=>conf.matchWater,v=>conf.matchWater=(int)v,true,true);
+  else addKnob(23,"stream.water","预填充","块",2,10,true,true);
   if(aiMode){
    addKnob(19,"ai.threads","线程","个",1,12,true,true);
    addKnob(25,"ai.reserve","额外缓冲","ms",0,200,true,true);

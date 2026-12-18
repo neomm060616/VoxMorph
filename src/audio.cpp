@@ -71,6 +71,7 @@ bool micStripOff=false;
 #include "ai_worker.hpp"
 #include "output_host084.hpp"
 #include "effect084.hpp"
+#include "match90.h"
 #include "buses.hpp"
 DSP *dsp=nullptr;
 ma_context ctx;ma_device mic;bool init=false,m=false;
@@ -121,6 +122,10 @@ void callback(ma_device* d,void* out,const void* in,ma_uint32 count){
    // A transient empty packet queue yields silence. sendBlocked() gates all
    // virtual outputs until fresh model output arrives. A fault latches mute.
    if(!ai->process(block)){silenceSend();return;}
+  }
+  else if(match90){
+   if(!process90(match90,block.in,block.out,n)){fault=2;silenceSend();return;}
+   dspTransition=!safe90(match90);
   }
   else{
    if(!dsp->process(block)){fault=2;return;}

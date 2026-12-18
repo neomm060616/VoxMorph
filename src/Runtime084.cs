@@ -20,13 +20,13 @@ partial class MainWindow {
  bool retried084,retrying084;
  int currentSpeed(){
   for(int i=0;i<4;i++)
-   if(mix.k[23]==water084[i]&&(!aiMode||mix.k[25]==reserve084[i])&&(!isRvc||mix.chunk==chunk084[i]))return i;
+   if((matchMode?conf.matchWater:mix.k[23])==water084[i]&&(!aiMode||mix.k[25]==reserve084[i])&&(!isRvc||mix.chunk==chunk084[i]))return i;
   return 4;
  }
  void speed084(int i){
   if(i<0||i>4||running||clipBusy||previewOnly||externalRvcActive)return;
   if(i==4){navigateSection084(3,0);return;}
-  observeDesk();mix.k[23]=water084[i];
+  observeDesk();if(matchMode)conf.matchWater=water084[i];else mix.k[23]=water084[i];
   if(aiMode)mix.k[25]=reserve084[i];
   if(isRvc)mix.chunk=chunk084[i];
   observeDesk();rememberDesk();if(visual!=null)refreshPanels();
@@ -111,8 +111,8 @@ partial class MainWindow {
   backup.IsEnabled=aiMode&&!running&&!emergency&&defaults.ContainsKey(conf.fallback084);
   return box(stack(title("性能与故障恢复"),gap(),effectPanel084(),gap(),
    row("122 *",T("性能档位"),speeds),gap(),
-   T("停机设置 · 下次启动生效 · 自定义进入专业参数",13,"sub"),
-   T(kind+"  /  预填 "+mix.k[23]+" 块"+(aiMode?"  /  额外 "+mix.k[25]+" ms":"")+
+   T(matchMode?"匹配独立档位 · 欠载自动增加缓冲 · 自定义进入专业参数":"停机设置 · 下次启动生效 · 自定义进入专业参数",13,"sub"),
+   T(kind+"  /  预填 "+(matchMode?conf.matchWater:mix.k[23])+" 块"+(aiMode?"  /  额外 "+mix.k[25]+" ms":"")+
     (isRvc?"  /  GPU "+(mix.chunk==0?"自动":mix.chunk+" ms"):""),14),
    gap(),resources084,gap(),
    btn("手动游戏保护 · 本次会话  "+(game084?"开":"关"),delegate{
@@ -310,7 +310,7 @@ partial class MainWindow {
     menu.Items.Add("一键离线",null,(o,e)=>setNetwork(-1,false));
     menu.Items.Add("内置外发急停",null,(o,e)=>{if(logged&&!emergency)emergencyAction(false);});
     menu.Items.Add("退出",null,(o,e)=>Close());
-    tray084=new Forms.NotifyIcon{Icon=trayIcon084(),Text="VoxMorph 0.8.7",ContextMenuStrip=menu,Visible=true};
+    tray084=new Forms.NotifyIcon{Icon=trayIcon084(),Text="VoxMorph 0.9.0",ContextMenuStrip=menu,Visible=true};
     refreshTrayText084();
     tray084.DoubleClick+=delegate{show();};
     try{Microsoft.Win32.SystemEvents.UserPreferenceChanged+=trayPreferenceChanged;trayPref084=true;}catch{trayPref084=false;}
